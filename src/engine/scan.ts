@@ -3,8 +3,10 @@ import type { ControlType, FieldDescriptor, Required } from './types';
 // Reads the page into FieldDescriptors. Reading never dispatches events: optional demographic
 // questions must receive none at all.
 
+export type Blocker = 'captcha' | 'account' | 'sign_in';
 export interface Scanned {
   fields: FieldDescriptor[];
+  blockers: Blocker[]; // things on the page left to me (hard rule 5)
   els: Map<string, Element>; // id → control (radio/checkbox groups: first member; split dates and phones: their group)
 }
 
@@ -17,10 +19,16 @@ const PART = /^(month|year|day|mm|yyyy|yy|dd)\b/i;
 const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 
 // Text of a node without the form controls inside it (a <select> inside a <label> would add its options).
+// Read in place: cloning would run the page's custom-element code and start image loads.
+const SKIP_TEXT = 'select, option, input, textarea, [role=listbox], script, style';
 function textOf(node: Node): string {
-  const clone = node.cloneNode(true) as Element;
-  clone.querySelectorAll?.('select, option, input, textarea, [role=listbox], script, style').forEach((n) => n.remove());
-  return clean(clone.textContent);
+  const doc = node.ownerDocument ?? (node as Document);
+  const walk = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT, {
+    acceptNode: (t) => (t.parentElement?.closest(SKIP_TEXT) && node.contains(t.parentElement.closest(SKIP_TEXT)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  let out = '';
+  for (let t = walk.nextNode(); t; t = walk.nextNode()) out += `${t.textContent} `;
+  return clean(out);
 }
 
 const rootOf = (el: Element) => el.getRootNode() as Document | ShadowRoot;
@@ -39,9 +47,12 @@ function deepAll(root: Document | ShadowRoot | Element): Element[] {
 export function visible(el: Element): boolean {
   const h = el as HTMLElement;
   if (h.closest('[aria-hidden="true"], [hidden], [inert]')) return false;
-  if (typeof h.checkVisibility === 'function' && !h.checkVisibility({ opacityProperty: false, visibilityProperty: true })) return false;
+  // Choices and file inputs are often styled invisible on purpose (their label is shown); text-like
+  // controls that are transparent or 1px clipped are honeypots.
+  const styled = h instanceof HTMLInputElement && /^(radio|checkbox|file)$/.test(h.type);
+  if (typeof h.checkVisibility === 'function' && !h.checkVisibility({ opacityProperty: !styled, visibilityProperty: true })) return false;
   const r = h.getBoundingClientRect();
-  if (r.width < 1 || r.height < 1) return false;
+  if (styled ? r.width < 1 || r.height < 1 : r.width <= 2 || r.height <= 2) return false;
   // Offscreen tricks are a common honeypot.
   return r.right > 0 && r.bottom > -h.ownerDocument.documentElement.scrollHeight && r.left < (h.ownerDocument.defaultView?.innerWidth ?? 1e6) + 1;
 }
@@ -165,7 +176,7 @@ function controlType(el: Element): ControlType | null {
 let counter = 0;
 // Stable per element across rescans, so a label that changes after filling ("Resume/CV file.pdf") is the same field.
 const ids = new WeakMap<Element, string>();
-const idOf = (el: Element) => ids.get(el) ?? (ids.set(el, `f${++counter}`), ids.get(el)!);
+export const idOf = (el: Element) => ids.get(el) ?? (ids.set(el, `f${++counter}`), ids.get(el)!);
 
 export function scan(doc: Document, isVisible: (el: Element) => boolean = visible): Scanned {
   const all = deepAll(doc);
@@ -195,6 +206,8 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
       currentValue: readValue(group && type === 'date_split' ? group : el, type),
       autocomplete: el.getAttribute('autocomplete') ?? undefined,
       ...(repeat ? { repeatIndex: repeat } : {}),
+      // Hard rule 5 by control type, not label: any password input is left to me.
+      ...(el instanceof HTMLInputElement && el.type === 'password' ? { hint: { field: 'password', confidence: 1, source: 'adapter' as const, evidence: 'password input' } } : {}),
       ...extra,
     });
   };
@@ -256,5 +269,15 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
 
   // A form that marks some fields required means unmarked ones are optional; otherwise we can't tell.
   if (fields.some((f) => f.required === 'yes')) for (const f of fields) if (f.required === 'unknown') f.required = 'no';
-  return { fields, els };
+  return { fields, els, blockers: blockers(all, isVisible) };
+}
+
+const CAPTCHA = 'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], iframe[src*="challenges.cloudflare"], iframe[title*="captcha" i], .g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey]';
+function blockers(all: Element[], isVisible: (el: Element) => boolean): Blocker[] {
+  const out: Blocker[] = [];
+  if (all.some((e) => e.matches(CAPTCHA))) out.push('captcha');
+  const pw = all.filter((e) => e instanceof HTMLInputElement && e.type === 'password' && isVisible(e));
+  if (pw.length >= 2 || pw.some((e) => /create|confirm|re-?enter|verify/i.test(labelOf(e)))) out.push('account');
+  else if (pw.length && all.some((e) => e.matches('button, input[type=submit], [role=button], a') && /^\s*(sign|log) ?in\b/i.test((e as HTMLInputElement).value || e.textContent || ''))) out.push('sign_in');
+  return out;
 }

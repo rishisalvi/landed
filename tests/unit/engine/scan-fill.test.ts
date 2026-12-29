@@ -147,3 +147,50 @@ describe('safeClick (hard rule 1)', () => {
     expect(submitted).toBe(0);
   });
 });
+
+describe('audit fixes', () => {
+  it('a label pointing at a submit button is refused (finding 1)', () => {
+    document.body.innerHTML = '<form id="f"><label id="l" for="go"><input type="checkbox" id="c"> I agree</label><button id="go">Submit</button></form>';
+    let n = 0;
+    document.getElementById('f')!.addEventListener('submit', (e) => (e.preventDefault(), n++));
+    expect(() => safeClick(document.getElementById('l')!)).toThrow();
+    expect(n).toBe(0);
+  });
+
+  it('a styled checkbox is ticked via its own label, but not via a label for something else', async () => {
+    document.body.innerHTML = '<form id="f"><label id="l" for="go"><input type="checkbox" id="c" style="display:none"> I agree</label><button id="go">Submit</button></form>';
+    let n = 0;
+    document.getElementById('f')!.addEventListener('submit', (e) => (e.preventDefault(), n++));
+    const s = scan(document, () => true);
+    const f = s.fields.find((x) => x.type === 'checkbox')!;
+    expect(await fillOne(s.els.get(f.id)!, { id: f.id, type: 'checkbox', value: 'checked' })).toMatchObject({ status: expect.not.stringMatching(/^filled$/) });
+    expect(n).toBe(0);
+  });
+
+  it('password inputs are always the password field, whatever the label (finding 4)', () => {
+    const s = page('<label>Choose a passphrase <input type="password"></label>');
+    expect(s.fields[0]).toMatchObject({ hint: { field: 'password' } });
+  });
+
+  it('reports CAPTCHAs and account-creation forms (finding 5)', () => {
+    const s = page('<div class="g-recaptcha"><iframe title="reCAPTCHA" src="about:blank"></iframe></div><label>Email <input></label><label>Password <input type="password"></label><label>Confirm password <input type="password"></label>');
+    expect(s.blockers).toEqual(expect.arrayContaining(['captcha', 'account']));
+  });
+
+  it('a split date whose year is cleared on blur is failed (finding 7)', async () => {
+    const s = page('<fieldset><legend>Graduation date</legend><label>Month <select><option value="">Month</option><option>May</option></select></label><label>Year <input id="y"></label></fieldset>');
+    document.getElementById('y')!.addEventListener('blur', (e) => ((e.target as HTMLInputElement).value = ''));
+    const f = s.fields[0]!;
+    expect(await fillOne(s.els.get(f.id)!, { id: f.id, type: 'date_split', value: '2025-05' })).toMatchObject({ status: 'failed' });
+  });
+
+  it('reading labels does not clone page elements (finding 9)', () => {
+    let built = 0;
+    customElements.define('x-probe', class extends HTMLElement { constructor() { super(); built++; } });
+    page('<label>Name <x-probe>hint</x-probe><input></label>');
+    const before = built;
+    scan(document, vis);
+    expect(built).toBe(before);
+    expect(scan(document, vis).fields[0]!.label).toBe('Name hint');
+  });
+});

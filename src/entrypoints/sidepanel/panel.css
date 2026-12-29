@@ -9,3 +9,6 @@
 .panel .inline input { flex: 1; min-width: 0; }
 .panel .err { color: #cf222e; }
 .panel summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
+.panel .pause { border-left: 3px solid #9a6700; padding-left: 8px; }
+.panel .ready { color: #1a7f37; font-size: 16px; }
+.panel h3 { font-size: 13px; margin: 8px 0 2px; }

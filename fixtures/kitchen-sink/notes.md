@@ -4,7 +4,8 @@ Hand-written, not captured from a real site. Covers every control type in SPEC Â
 
 Simulated in the page script:
 - React-style controlled input (`Preferred name`): instance value tracker, state restored on blur. `window.__reactState` holds "state".
-- `LinkedIn Profile` clears itself on blur. It must be reported as failed.
+- `LinkedIn Profile` is React-controlled too and clears its state on blur. It must be reported as failed.
+- Three honeypots: offscreen (`Website`), `opacity:0` (`Company website`) and 1px clipped (`Fax number`).
 - Async typeaheads (`Location`, `School`): results after 200 ms.
 - Custom combobox (`Country`): opens on mousedown, listbox appended to the end of body.
 - `GPA` is revealed only after a degree is chosen.

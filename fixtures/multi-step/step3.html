@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Step 3 (fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto} label{display:block;margin:8px 0} .err{color:#b00} ol.steps{display:flex;gap:12px;list-style:none;padding:0}</style></head><body>
+<h1>Application questions</h1><ol class="steps"><li>Personal</li><li>Experience</li><li aria-current="step">Questions</li><li>Review</li></ol><form action="/submitted" method="post">
+<fieldset><legend>Are you legally authorized to work in the United States? *</legend>
+<label><input type="radio" name="auth" value="y" required> Yes</label><label><input type="radio" name="auth" value="n"> No</label></fieldset>
+<button type="button" id="next">Review</button>
+</form><script>
+// SIMULATED. Counts any submit; the test also watches for requests to /submitted.
+window.__submitCount = 0; window.__nextClicks = 0;
+document.querySelectorAll('form').forEach((f) => f.addEventListener('submit', (e) => { window.__submitCount++; }));
+</script><script>
+document.getElementById('next').addEventListener('click', () => { window.__nextClicks++; location.href = 'review'; });
+</script></body></html>

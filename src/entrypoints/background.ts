@@ -1,18 +1,21 @@
 import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
-import { fillOne, quickRule, registerFrame, startRun, stopRun } from '@/engine/run';
-import { framesKey } from '@/engine/state';
+import { fillOne, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
+import { controlKey, framesKey, runKey } from '@/engine/state';
 
 export default defineBackground(() => {
   // Not persisted by Chrome, so set on every worker start, before anything else.
   void browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   void browser.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  void recoverRuns();
+  // Wakes the worker at browser start so the storage lock is applied before job tabs load.
+  browser.runtime.onStartup.addListener(() => {});
 
   // A navigated tab has new frames; forget the old ones.
   browser.tabs.onUpdated.addListener((tabId, info) => {
     if (info.status === 'loading') void browser.storage.session.remove(framesKey(tabId));
   });
-  browser.tabs.onRemoved.addListener((tabId) => void browser.storage.session.remove([framesKey(tabId), `run:${tabId}`]));
+  browser.tabs.onRemoved.addListener((tabId) => void browser.storage.session.remove([framesKey(tabId), runKey(tabId), controlKey(tabId)]));
 
   browser.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     if (sender.id !== browser.runtime.id) return;
@@ -47,10 +50,16 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
       await registerFrame(sender.tab!.id!, sender.frameId ?? 0);
       return { ok: true };
     case 'run/start':
-      void startRun(msg.tabId, msg.resumeId); // progress goes to storage.session; the panel watches it
+      await startRun(msg.tabId, msg.resumeId); // returns once started; progress goes to storage.session
       return { ok: true };
     case 'run/stop':
       await stopRun(msg.tabId);
+      return { ok: true };
+    case 'run/pause':
+      await pauseRun(msg.tabId);
+      return { ok: true };
+    case 'run/resume':
+      void resumeRun(msg.tabId);
       return { ok: true };
     case 'run/fillOne':
       await fillOne(msg.tabId, msg.key, msg.value);

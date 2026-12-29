@@ -40,8 +40,8 @@ export function pickResume(resumes: ResumeEntry[], page: PageInfo | null): strin
 
 const GROUPS: { title: string; icon: string; has: (r: Row) => boolean }[] = [
   { title: 'Needs you', icon: '✕', has: (r) => r.status === 'needs_user' || r.status === 'failed' || r.status === 'ask' || !!r.flag },
-  { title: 'Check these', icon: '!', has: (r) => r.status === 'review' },
-  { title: 'Filled', icon: '✓', has: (r) => r.status === 'filled' },
+  { title: 'Check these', icon: '!', has: (r) => r.status === 'review' || (!!r.ai && r.status === 'filled') },
+  { title: 'Filled', icon: '✓', has: (r) => r.status === 'filled' && !r.ai },
   { title: 'Skipped', icon: '–', has: (r) => r.status === 'skipped' && !r.flag },
 ];
 
@@ -55,7 +55,7 @@ function RowView({ row, tabId }: { row: Row; tabId: number }) {
       <button type="button" className="link" onClick={focus} title="Scroll to this field">
         {row.label || '(no label)'}
       </button>
-      {row.value && <span className="val">{row.value}</span>}
+      {row.value && <span className="val">{row.value}{row.ai ? ' (written by Claude)' : ''}</span>}
       <span className="why">
         {row.status === 'failed' ? 'Did not stick: ' : ''}
         {row.reason}
@@ -127,6 +127,8 @@ function App() {
     if (!r.ok) setError(r.error);
   };
   const stop = () => tabId !== undefined && void ask({ type: 'run/stop', tabId });
+  const pauseRun = () => tabId !== undefined && void ask({ type: 'run/pause', tabId });
+  const resume = () => tabId !== undefined && void ask({ type: 'run/resume', tabId });
   const clear = () => tabId !== undefined && void browser.tabs.sendMessage(tabId, { type: 'page/clear' }).catch(() => {});
   const sayHello = () => void greet(tabId).then(setHello);
 
@@ -151,15 +153,26 @@ function App() {
       </label>
       <div className="actions">
         <button type="button" onClick={() => void start()} disabled={!page || !resumeId || running}>Fill this page</button>
-        <button type="button" onClick={stop} disabled={!running}>Stop</button>
+        {run?.status === 'paused' ? (
+          <button type="button" onClick={resume}>Resume</button>
+        ) : (
+          <button type="button" onClick={pauseRun} disabled={!running}>Pause</button>
+        )}
+        <button type="button" onClick={stop} disabled={!running && run?.status !== 'paused'}>Stop</button>
         <button type="button" onClick={clear}>Clear outlines</button>
       </div>
       {error && <p role="alert" className="err">{error}</p>}
       {run && (
         <section aria-live="polite">
-          <p className="muted">
-            {running ? 'Filling…' : run.status === 'done' ? 'Done. Review the page, then submit it yourself.' : run.status === 'stopped' ? 'Stopped.' : `Error: ${run.error}`}
-          </p>
+          {run.status === 'review' ? (
+            <h2 className="ready">Ready for your review</h2>
+          ) : (
+            <p className="muted">
+              {running ? `Filling step ${Math.max(run.steps.length, 1)}…` : run.status === 'done' ? 'Done. Review the page, then submit it yourself.' : run.status === 'stopped' ? 'Stopped.' : run.status === 'paused' ? 'Paused.' : `Error: ${run.error}`}
+            </p>
+          )}
+          {run.status === 'paused' && run.pause && <p role="alert" className="pause">{run.pause.detail}</p>}
+          {run.status === 'review' && <p className="muted">Check every value below and on the page, then submit it yourself. I never submit.</p>}
           {tabId !== undefined && GROUPS.map((g) => {
             const rows = run.rows.filter(g.has);
             return rows.length ? (
@@ -169,6 +182,17 @@ function App() {
               </details>
             ) : null;
           })}
+          {(run.status === 'review' || run.status === 'done') && run.steps.length > 1 && tabId !== undefined && (
+            <details>
+              <summary>All values by step</summary>
+              {run.steps.map((st, i) => (
+                <section key={st.fingerprint}>
+                  <h3>Step {i + 1}: {st.title}</h3>
+                  <ul>{run.rows.filter((r) => r.step === i + 1).map((r) => <RowView key={r.key} row={r} tabId={tabId} />)}</ul>
+                </section>
+              ))}
+            </details>
+          )}
         </section>
       )}
       <footer>

@@ -43,6 +43,8 @@
   <div class="q"><label for="site">Personal website</label><input id="site" name="site"></div>
   <!-- Honeypot: must never be touched -->
   <div class="hp"><label for="hp">Website</label><input id="hp" name="website" tabindex="-1" autocomplete="off"></div>
+  <div class="q" style="opacity:0"><label for="hp2">Company website</label><input id="hp2" name="url2" tabindex="-1"></div>
+  <div class="q vh"><label for="hp3">Fax number</label><input id="hp3" name="fax" tabindex="-1"></div>
 
   <h2>Resume</h2>
   <div class="q">
@@ -110,24 +112,26 @@ window.__honeypotTouched = 0;
 window.__demographicEvents = 0;
 document.getElementById('app').addEventListener('submit', (e) => { e.preventDefault(); window.__submitCount++; });
 for (const t of ['focus', 'click', 'mousedown', 'keydown', 'input', 'change']) {
-  document.getElementById('hp').addEventListener(t, () => window.__honeypotTouched++);
+  for (const id of ['hp', 'hp2', 'hp3']) document.getElementById(id).addEventListener(t, () => window.__honeypotTouched++);
   document.getElementById('demographics').addEventListener(t, () => window.__demographicEvents++, true);
 }
 
 // React-style controlled input: React tracks the last value it set via an instance setter and ignores
 // input events whose value matches it, then re-renders from state. Setting el.value directly is lost.
-(function () {
-  const el = document.getElementById('preferred');
+function reactInput(id, onBlur) {
+  const el = document.getElementById(id);
   const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
   let tracker = '';
   window.__reactState = '';
   Object.defineProperty(el, 'value', { configurable: true, get() { return proto.get.call(this); }, set(v) { tracker = String(v); proto.set.call(this, v); } });
-  el.addEventListener('input', () => { const v = proto.get.call(el); if (v === tracker) return; tracker = v; window.__reactState = v; });
-  el.addEventListener('blur', () => { proto.set.call(el, window.__reactState); tracker = window.__reactState; });
-})();
-
-// Field that clears itself on blur (rejects untrusted input): must be reported as failed.
-document.getElementById('linkedin').addEventListener('blur', (e) => { e.target.value = ''; });
+  el.addEventListener('input', (e) => { const v = proto.get.call(el); if (v === tracker) e.stopImmediatePropagation(); else tracker = v; });
+  el.addEventListener('blur', () => { onBlur(); proto.set.call(el, state[id] ?? ''); tracker = state[id] ?? ''; window.__reactState = state.preferred ?? ''; });
+  el.addEventListener('input', () => { state[id] = proto.get.call(el); });
+}
+const state = {};
+reactInput('preferred', () => {});
+// React-controlled field that clears itself on blur (rejects the value): must be reported as failed.
+reactInput('linkedin', () => { state.linkedin = ''; });
 
 // Async typeahead.
 function typeahead(inputId, listId, data) {

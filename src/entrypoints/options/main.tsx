@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Profile } from '@/profile/schema';
 import { loadProfile, saveProfile } from '@/profile/store';
@@ -20,12 +20,34 @@ function App() {
   const [version, setVersion] = useState(0); // remounts editors so local text state can't go stale
   const [status, setStatus] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [conflict, setConflict] = useState(false); // changed elsewhere while I had unsaved edits
 
   useEffect(() => {
     loadProfile().then(
       (p) => (setSaved(p), setDraft(p)),
       () => setLoadError('Your saved profile could not be read. Nothing was changed. Import a YAML backup to replace it.'),
     );
+  }, []);
+
+  // The worker's quick menu can save the profile while this page is open: adopt that copy instead of
+  // overwriting it later. With unsaved edits here, warn instead.
+  const current = useRef({ saved, draft });
+  useEffect(() => void (current.current = { saved, draft }), [saved, draft]);
+  useEffect(() => {
+    const onChange = (changes: Record<string, { newValue?: unknown }>) => {
+      if (!changes.profile?.newValue) return;
+      const r = Profile.safeParse(changes.profile.newValue);
+      if (!r.success) return;
+      const { saved: old, draft: d } = current.current;
+      if (JSON.stringify(old) === JSON.stringify(r.data)) return;
+      setSaved(r.data);
+      if (JSON.stringify(d) === JSON.stringify(old)) {
+        setDraft(r.data);
+        setVersion((v) => v + 1);
+      } else setConflict(true);
+    };
+    browser.storage.local.onChanged.addListener(onChange);
+    return () => browser.storage.local.onChanged.removeListener(onChange);
   }, []);
 
   async function save(p: Profile) {
@@ -38,6 +60,7 @@ function App() {
     setSaved(r.data);
     setDraft(r.data);
     setVersion((v) => v + 1);
+    setConflict(false);
     setStatus('Saved');
   }
 
@@ -61,7 +84,10 @@ function App() {
           <div className="row sticky">
             <button type="button" className="primary" disabled={!dirty} onClick={() => void save(draft)}>Save profile</button>
             <button type="button" disabled={!dirty} onClick={() => (setDraft(saved), setVersion((v) => v + 1))}>Discard changes</button>
-            <span aria-live="polite">{dirty ? 'Unsaved changes' : status}</span>
+            <span aria-live="polite">
+              {conflict ? 'The profile was changed in another window. Saving keeps your edits and replaces those changes. ' : ''}
+              {dirty ? 'Unsaved changes' : status}
+            </span>
           </div>
         </>
       )}

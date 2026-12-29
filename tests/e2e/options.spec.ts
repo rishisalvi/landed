@@ -108,3 +108,22 @@ test('saved answers persist', async () => {
   await page.getByRole('button', { name: 'Save answers' }).click();
   await expect.poll(async () => (await stored()).savedAnswers).toMatchObject([{ question: 'Why {{company}}?' }]);
 });
+
+test('a rule saved from the side panel is not lost when the open options page saves (audit finding 11)', async () => {
+  await page.getByLabel('Phone').fill('+1 555 010 0199');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  // Another context (the worker's quick menu) writes a rule while options is open.
+  const other = await context.newPage();
+  await other.goto(`chrome-extension://${extId}/options.html`);
+  await other.evaluate(async () => {
+    const { profile } = (await chrome.storage.local.get('profile')) as { profile: Profile };
+    profile.rules.fields.gpa = { policy: 'always' };
+    await chrome.storage.local.set({ profile });
+  });
+  await other.close();
+  await page.getByLabel('Phone').fill('+1 555 010 0100');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  const p = (await stored()).profile!;
+  expect(p.contact.phone).toBe('+1 555 010 0100');
+  expect(p.rules.fields.gpa).toEqual({ policy: 'always' });
+});

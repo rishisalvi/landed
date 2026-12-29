@@ -60,7 +60,9 @@ export function isSubmitLike(el: Element): boolean {
 }
 
 export function safeClick(el: Element, mousedown = false): void {
-  if (isSubmitLike(el)) throw new Error('Refused to click a control that could submit or navigate');
+  // A label click activates its control, which may be a submit button elsewhere in the form.
+  const label = el.closest('label');
+  if (isSubmitLike(el) || (label?.control && isSubmitLike(label.control))) throw new Error('Refused to click a control that could submit or navigate');
   if (mousedown) {
     el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
@@ -94,8 +96,9 @@ function choiceText(input: HTMLInputElement): string {
 }
 function setChecked(input: HTMLInputElement, on: boolean) {
   if (input.checked === on) return;
-  const label = input.closest('label') ?? (input.id ? rootOf(input).querySelector(`label[for="${CSS.escape(input.id)}"]`) : null);
-  safeClick(input.offsetParent === null && label ? label : input);
+  const label = input.labels?.[0];
+  // Only a label whose own control is this input; anything else could activate another control.
+  safeClick(input.offsetParent === null && label?.control === input ? label : input);
 }
 
 function optionsOf(trigger: Element): HTMLElement[] {
@@ -121,6 +124,23 @@ function setPart(ctl: Element, want: string, monthIndex?: number) {
   typeText(ctl as HTMLInputElement, want);
   (ctl as HTMLElement).blur();
   return true;
+}
+
+const DATE = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/;
+function dateParts(group: Element) {
+  const ctls = [...group.querySelectorAll('input:not([type=hidden]), select')];
+  const part = (re: RegExp) => ctls.find((c) => re.test(normalize(c.closest('label')?.textContent ?? c.getAttribute('aria-label') ?? (c as HTMLInputElement).placeholder ?? '')));
+  return { year: part(/^(year|yyyy|yy)/), month: part(/^(month|mm)/), day: part(/^(day|dd)/) };
+}
+// Does a date part hold this number? Selects may show "May", "05" or "5".
+function partHolds(ctl: Element | undefined, n: string | undefined, monthIndex?: number) {
+  if (!ctl || !n) return !ctl;
+  const v = (ctl as HTMLInputElement | HTMLSelectElement).value;
+  if (ctl instanceof HTMLSelectElement && monthIndex !== undefined) {
+    const t = normalize(ctl.selectedOptions[0]?.text ?? '');
+    return Number(v) === monthIndex + 1 || t.startsWith(MONTHS[monthIndex]!.slice(0, 3));
+  }
+  return Number(v) === Number(n);
 }
 
 // Returns an early outcome, the exact text the page should now show (pickers), or null.
@@ -211,10 +231,8 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
       return pick;
     }
     case 'date_split': {
-      const m = one(value).match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/);
-      const ctls = [...el.querySelectorAll('input:not([type=hidden]), select')];
-      const part = (re: RegExp) => ctls.find((c) => re.test(normalize(c.closest('label')?.textContent ?? c.getAttribute('aria-label') ?? (c as HTMLInputElement).placeholder ?? '')));
-      const [year, month, day] = [part(/^(year|yyyy|yy)/), part(/^(month|mm)/), part(/^(day|dd)/)];
+      const m = one(value).match(DATE);
+      const { year, month, day } = dateParts(el);
       if (!m || !year || (month && !m[2]) || (day && !m[3])) return { id: item.id, status: 'needs_user', reason: 'Date parts do not match your saved date' };
       if (month && !setPart(month, m[2]!, Number(m[2]) - 1)) return { id: item.id, status: 'needs_user', reason: 'Month option not found' };
       if (day) setPart(day, m[3]!);
@@ -283,7 +301,11 @@ function holds(el: Element, item: FillItem, shown: string | null): boolean {
   }
   const got = readValue(el, item.type);
   if (got === null) return item.type === 'checkbox' && !/^(checked|yes|true)$/i.test(one(item.value));
-  if (item.type === 'date_split') return true; // parts verified as set; the group has no single value
+  if (item.type === 'date_split') {
+    const m = one(item.value).match(DATE);
+    const { year, month, day } = dateParts(el);
+    return !!m && partHolds(year, m[1]) && partHolds(month, m[2], Number(m[2]) - 1) && partHolds(day, m[3]);
+  }
   if (shown !== null) return normalize(one(got)) === normalize(shown);
   if (Array.isArray(item.value)) return [...item.value].map(normalize).sort().join('|') === [got].flat().map(normalize).sort().join('|');
   return normalize(one(got)) === normalize(item.value);

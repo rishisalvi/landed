@@ -1,21 +1,31 @@
-import { ATS_MATCHES } from '@/adapters/hosts';
 import { adapterFor } from '@/adapters';
+import { ATS_MATCHES } from '@/adapters/hosts';
 import { fillOne, type FillOutcome } from '@/engine/fill';
-import { ToContent, type ContentHello, type PageInfo } from '@/engine/messages';
+import { ToContent, type ContentHello, type NavReply, type PageInfo } from '@/engine/messages';
+import { clickNext, findNav, stepInfo } from '@/engine/navigation';
 import { clearMarks, mark, pulse } from '@/engine/outline';
-import { scan } from '@/engine/scan';
+import { idOf, labelOf, scan, visible } from '@/engine/scan';
 
 export default defineContentScript({
   matches: ATS_MATCHES,
   allFrames: true, // embedded Greenhouse boards live in iframes
   main() {
     let els = new Map<string, Element>();
+    const navEls = new Map<string, HTMLElement>();
     let stopped = false;
     const adapter = () => adapterFor(new URL(location.href), document);
 
     const info = (): PageInfo => {
       const a = adapter();
-      return { url: location.href, ats: a.id, job: a.jobInfo(document) };
+      return { url: location.href, ats: a.id, job: a.jobInfo(document), viewport: { w: innerWidth, h: innerHeight } };
+    };
+
+    const title = () => (document.querySelector('h1, h2, [role=heading]')?.textContent ?? document.title).trim().slice(0, 300);
+    // What identifies a step: where we are, its heading, its step number and the questions on it.
+    const fingerprint = () => {
+      const s = scan(document);
+      const step = stepInfo(document, adapter());
+      return [location.origin + location.pathname, title(), step.index ?? '', s.fields.map((f) => `${f.section}|${f.label}`).sort().join('~')].join('#').slice(0, 5000);
     };
 
     async function handle(msg: ToContent): Promise<unknown> {
@@ -31,8 +41,8 @@ export default defineContentScript({
           const a = adapter();
           const s = scan(document);
           els = s.els;
-          const fields = a.mapField ? s.fields.map((f) => ({ ...f, hint: a.mapField!(f) ?? undefined })) : s.fields;
-          return { ...info(), fields };
+          const fields = a.mapField ? s.fields.map((f) => ({ ...f, hint: f.hint ?? a.mapField!(f) ?? undefined })) : s.fields;
+          return { ...info(), fields, blockers: s.blockers };
         }
         case 'page/fill': {
           const out: FillOutcome[] = [];
@@ -48,6 +58,28 @@ export default defineContentScript({
             out.push((custom && (await custom(el, item))) || (await fillOne(el, item)));
           }
           return out;
+        }
+        case 'page/nav': {
+          const a = adapter();
+          const n = findNav(document, visible, a);
+          const el = 'el' in n ? n.el : undefined;
+          if (el) navEls.set(idOf(el), el);
+          return {
+            action: n.action, id: el ? idOf(el) : undefined, evidence: n.evidence.slice(0, 500),
+            step: stepInfo(document, a), title: title(), fingerprint: fingerprint(),
+          } satisfies NavReply;
+        }
+        case 'page/next': {
+          const el = navEls.get(msg.id);
+          if (!el || stopped) return { kind: 'unknown', evidence: stopped ? 'Stopped' : 'The button is gone' };
+          return clickNext(el, document, adapter());
+        }
+        case 'page/errors': {
+          const found = [...document.querySelectorAll('[role=alert], [aria-live=assertive], [aria-invalid="true"], .error, .field-error, [class*="error-message"]')]
+            .filter((e) => visible(e) || e.getAttribute('aria-invalid') === 'true')
+            .map((e) => (e.getAttribute('aria-invalid') === 'true' ? `${labelOf(e)}: invalid` : (e.textContent ?? '').trim()))
+            .filter(Boolean);
+          return [...new Set(found)].slice(0, 50).map((t) => t.slice(0, 300));
         }
         case 'page/marks':
           for (const m of msg.marks) {

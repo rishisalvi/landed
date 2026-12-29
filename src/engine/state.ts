@@ -1,18 +1,21 @@
 import type { Rule } from '@/profile/schema';
-import type { ControlType } from './types';
+import type { ControlType, PauseReason } from './types';
 import type { PageInfo } from './messages';
 
-// Run state lives in storage.session (trusted contexts only), keyed by tab. The side panel renders it live.
+// Run state lives in storage.session (trusted contexts only, memory only), keyed by tab. It survives
+// page loads and worker restarts; the side panel renders it live.
 
 export type RowStatus = 'filled' | 'review' | 'ask' | 'needs_user' | 'skipped' | 'failed';
 
 export interface Row {
-  key: string; // frame + field id
+  key: string; // step + frame + field id
+  step: number;
   frameId: number;
-  fieldId: string; // stable per element within the frame
+  fieldId: string; // stable per element within one page load
   type: ControlType;
   label: string;
   section?: string;
+  required: boolean;
   field?: string; // canonical id, custom:<key> or saved:<id>
   confidence?: number;
   status: RowStatus;
@@ -20,22 +23,54 @@ export interface Row {
   value?: string; // what was filled (shown in my own side panel only)
   suggested?: string;
   flag?: boolean;
+  pause?: PauseReason;
+  ai?: boolean; // written by Claude (Phase 6)
 }
+
+export type RunStatus = 'running' | 'paused' | 'review' | 'done' | 'stopped' | 'error';
 
 export interface RunState {
   tabId: number;
-  status: 'running' | 'done' | 'stopped' | 'error';
+  status: RunStatus;
+  pause?: { reason: PauseReason; detail: string };
   resumeId: string;
+  startHost: string;
   page?: PageInfo;
+  steps: { title: string; fingerprint: string }[];
+  lastClick?: string; // fingerprint of the step where Next was last clicked
   rows: Row[];
+  links: string[]; // links already given in this application (one per form)
   runRules: Record<string, Rule>;
+  blockers: string[];
   error?: string;
 }
 
 export const runKey = (tabId: number) => `run:${tabId}`;
 export const framesKey = (tabId: number) => `frames:${tabId}`;
+export const controlKey = (tabId: number) => `ctl:${tabId}`; // 'stop' | 'pause', written only by Stop/Pause
 
 export async function loadRun(tabId: number): Promise<RunState | null> {
   return ((await browser.storage.session.get(runKey(tabId)))[runKey(tabId)] as RunState | undefined) ?? null;
 }
 export const saveRun = (s: RunState) => browser.storage.session.set({ [runKey(s.tabId)]: s });
+
+// Writes are serialized per tab, and nothing but a new run un-stops a stopped run.
+const locks = new Map<number, Promise<unknown>>();
+export function patchRun(tabId: number, edit: (s: RunState) => void): Promise<RunState | null> {
+  const next = (locks.get(tabId) ?? Promise.resolve()).then(async () => {
+    const s = await loadRun(tabId);
+    if (!s) return null;
+    const wasStopped = s.status === 'stopped';
+    edit(s);
+    if (wasStopped) s.status = 'stopped';
+    await saveRun(s);
+    return s;
+  });
+  locks.set(tabId, next.catch(() => {}));
+  return next;
+}
+
+export async function control(tabId: number): Promise<'stop' | 'pause' | null> {
+  const k = controlKey(tabId);
+  return ((await browser.storage.session.get(k))[k] as 'stop' | 'pause' | undefined) ?? null;
+}

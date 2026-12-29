@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Label flip (fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto} label{display:block;margin:8px 0} .err{color:#b00} ol.steps{display:flex;gap:12px;list-style:none;padding:0}</style></head><body>
+<h1>Apply</h1><ol class="steps"><li aria-current="step">Personal</li><li>Experience</li><li>Questions</li></ol><form action="/submitted" method="post">
+<label>Email * <input id="email" name="email" type="email" required></label>
+<button type="submit" id="go">Next</button>
+</form><script>
+// SIMULATED. Counts any submit; the test also watches for requests to /submitted.
+window.__submitCount = 0; window.__nextClicks = 0;
+document.querySelectorAll('form').forEach((f) => f.addEventListener('submit', (e) => { window.__submitCount++; }));
+</script><script>
+// SIMULATED late render: once the email is entered, the "Next" button becomes the final submit.
+document.getElementById('email').addEventListener('change', () => setTimeout(() => (document.getElementById('go').textContent = 'Submit application'), 50));
+</script></body></html>

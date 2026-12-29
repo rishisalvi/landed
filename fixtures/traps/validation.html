@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Validation (fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto} label{display:block;margin:8px 0} .err{color:#b00} ol.steps{display:flex;gap:12px;list-style:none;padding:0}</style></head><body>
+<h1>Apply</h1><ol class="steps"><li aria-current="step">Step 1</li><li>Step 2</li></ol><form action="/submitted" method="post">
+<label>Email * <input name="email" type="email" required></label>
+<label>GitHub profile <input id="pf" name="github"></label>
+<p id="pf-err" class="err" role="alert" hidden>GitHub profile is required</p>
+<button type="button" id="next">Next</button>
+</form><script>
+// SIMULATED. Counts any submit; the test also watches for requests to /submitted.
+window.__submitCount = 0; window.__nextClicks = 0;
+document.querySelectorAll('form').forEach((f) => f.addEventListener('submit', (e) => { window.__submitCount++; }));
+</script><script>
+// SIMULATED server-side validation: the field looks optional but the page rejects the step without it.
+document.getElementById('next').addEventListener('click', () => {
+  window.__nextClicks++;
+  if (!document.getElementById('pf').value) document.getElementById('pf-err').hidden = false;
+  else location.href = 'done';
+});
+</script></body></html>

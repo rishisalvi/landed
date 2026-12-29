@@ -10,6 +10,8 @@ export const ToWorker = z.discriminatedUnion('type', [
   z.object({ type: z.literal('content/ready') }),
   z.object({ type: z.literal('run/start'), tabId, resumeId: z.string() }),
   z.object({ type: z.literal('run/stop'), tabId }),
+  z.object({ type: z.literal('run/pause'), tabId }),
+  z.object({ type: z.literal('run/resume'), tabId }),
   z.object({ type: z.literal('run/fillOne'), tabId, key: z.string(), value: z.string() }),
   z.object({ type: z.literal('run/rule'), tabId, key: z.string(), action: z.enum(['always', 'never', 'once']) }),
 ]);
@@ -33,6 +35,9 @@ export const ToContent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('page/marks'), marks: z.array(z.object({ id: z.string(), kind: MarkKind })) }),
   z.object({ type: z.literal('page/focus'), id: z.string() }),
   z.object({ type: z.literal('page/stop') }),
+  z.object({ type: z.literal('page/nav') }),
+  z.object({ type: z.literal('page/next'), id: z.string() }),
+  z.object({ type: z.literal('page/errors') }),
   z.object({ type: z.literal('page/clear') }),
 ]);
 export type ToContent = z.infer<typeof ToContent>;
@@ -61,9 +66,20 @@ export const Descriptor = z.object({
   hint: Match.optional(),
 });
 export const JobInfo = z.object({ company: z.string().optional(), role: z.string().optional(), description: z.string().optional(), location: z.string().optional() });
-export const PageInfo = z.object({ url: z.string(), ats: z.string(), job: JobInfo });
+export const PageInfo = z.object({ url: z.string(), ats: z.string(), job: JobInfo, viewport: z.object({ w: z.number(), h: z.number() }).optional() });
 export type PageInfo = z.infer<typeof PageInfo>;
-export const ScanReply = PageInfo.extend({ fields: z.array(Descriptor) });
+export const ScanReply = PageInfo.extend({ fields: z.array(Descriptor), blockers: z.array(z.enum(['captcha', 'account', 'sign_in'])).default([]) });
+export const NavReply = z.object({
+  action: z.enum(['next', 'final', 'unknown', 'none']),
+  id: z.string().optional(),
+  evidence: z.string().max(500),
+  step: z.object({ index: z.number().optional(), total: z.number().optional(), isReview: z.boolean() }),
+  title: z.string().max(300),
+  fingerprint: z.string().max(5000),
+});
+export type NavReply = z.infer<typeof NavReply>;
+export const ClickReply = z.object({ kind: z.enum(['next', 'submit', 'other', 'unknown']), evidence: z.string().max(500) });
+export const ErrorsReply = z.array(z.string().max(300)).max(50);
 export const FillReply = z.array(z.object({ id: z.string(), status: z.enum(['filled', 'failed', 'needs_user']), reason: z.string().optional() }));
 
 export const ContentHello = z.object({

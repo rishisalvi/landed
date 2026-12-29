@@ -1,20 +1,26 @@
-import { FIELD_BY_ID, sensitivityOf } from '@/rules/fields';
-import { match } from '@/rules/match';
-import { resolveForm, resolve, ruleKey, type ResolveCtx } from '@/rules/resolve';
-import { loadSavedAnswers } from '@/rules/saved';
 import type { CustomField } from '@/profile/schema';
 import { loadProfile, saveProfile, StoredFile } from '@/profile/store';
-import { FillReply, PageInfo, ScanReply, type ToContent } from './messages';
-import { framesKey, loadRun, saveRun, type Row, type RunState } from './state';
-import type { Decision, FieldDescriptor } from './types';
+import { FIELD_BY_ID, sensitivityOf } from '@/rules/fields';
+import { match } from '@/rules/match';
+import { resolve, resolveForm, ruleKey, type ResolveCtx } from '@/rules/resolve';
+import { loadSavedAnswers } from '@/rules/saved';
+import { ClickReply, ErrorsReply, FillReply, NavReply, PageInfo, ScanReply, type ToContent } from './messages';
+import { control, controlKey, framesKey, loadRun, patchRun, saveRun, type Row, type RunState } from './state';
+import type { Decision, FieldDescriptor, PauseReason } from './types';
 
-// Worker side of a fill run: scan every frame, match and resolve, send each frame only its values,
-// verify, rescan for revealed fields. Single page only; advancing is Phase 4.
+// Worker side of a run (SPEC §4-5): on each step scan every frame, match and resolve, send each frame
+// only its values, verify, rescan for revealed fields; then classify navigation and either stop for
+// review, pause for me, or click a confirmed Next and wait for the page to change.
 
 type Field = FieldDescriptor & { frameId: number };
 
 const MAX_PASSES = 5;
-const rowKey = (f: Field) => `${f.frameId}|${f.id}`; // scan ids are stable per element
+const MAX_STEPS = 25;
+const CHANGE_MS = 15_000;
+const MIN_FRAME = 200 * 200; // shortcut: hidden ATS iframes are skipped by size only; opacity tricks would need the parent page's help
+
+const send = (tabId: number, frameId: number, msg: ToContent) => browser.tabs.sendMessage(tabId, msg, { frameId });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function frames(tabId: number): Promise<number[]> {
   const k = framesKey(tabId);
@@ -29,17 +35,21 @@ export async function registerFrame(tabId: number, frameId: number) {
   await browser.storage.session.set({ [k]: [...ids] });
 }
 
-const send = (tabId: number, frameId: number, msg: ToContent) => browser.tabs.sendMessage(tabId, msg, { frameId });
+async function waitForFrames(tabId: number, ms = 5000): Promise<number[]> {
+  for (const end = Date.now() + ms; ; await sleep(200)) {
+    const ids = await frames(tabId);
+    if (ids.length || Date.now() > end) return ids;
+  }
+}
 
 async function context(state: RunState): Promise<ResolveCtx & { custom: CustomField[] }> {
   const profile = await loadProfile();
-  const saved = await loadSavedAnswers();
   const entry = profile.resumes.find((r) => r.id === state.resumeId);
   if (!entry) throw new Error('Pick a resume first');
   return {
     profile,
     resume: entry.resume,
-    saved,
+    saved: await loadSavedAnswers(),
     custom: profile.custom_fields,
     resumeFile: entry.file_name || undefined,
     ats: state.page?.ats,
@@ -49,22 +59,29 @@ async function context(state: RunState): Promise<ResolveCtx & { custom: CustomFi
   };
 }
 
-function toRow(f: Field, d: Decision, m: ReturnType<typeof match>): Row {
-  const base = { key: rowKey(f), frameId: f.frameId, fieldId: f.id, type: f.type, label: f.label, section: f.section, field: m?.field, confidence: m?.confidence };
+function toRow(step: number, f: Field, d: Decision, m: ReturnType<typeof match>): Row {
+  const base = {
+    key: `${step}|${f.frameId}|${f.id}`,
+    step,
+    frameId: f.frameId,
+    fieldId: f.id,
+    type: f.type,
+    label: f.label,
+    section: f.section,
+    required: f.required === 'yes',
+    field: m?.field,
+    confidence: m?.confidence,
+  };
   switch (d.kind) {
     case 'fill': return { ...base, status: d.review ? 'review' : 'filled', reason: d.evidence, value: [d.value].flat().join(', ') };
     case 'ask': return { ...base, status: 'ask', reason: d.reason, suggested: d.suggested };
     case 'skip': return { ...base, status: 'skipped', reason: d.reason, flag: d.flag };
-    case 'needs_user': return { ...base, status: 'needs_user', reason: d.reason };
+    case 'needs_user': return { ...base, status: 'needs_user', reason: d.reason, pause: d.pause };
   }
 }
 
 const markOf = (r: Row): 'filled' | 'review' | 'needs_user' | null =>
   r.status === 'filled' ? 'filled' : r.status === 'review' || r.status === 'ask' ? 'review' : r.status === 'needs_user' || r.status === 'failed' ? 'needs_user' : null;
-
-async function stopped(tabId: number) {
-  return (await loadRun(tabId))?.status === 'stopped';
-}
 
 async function fillFrame(tabId: number, frameId: number, items: { id: string; type: Field['type']; value: string | string[]; file?: StoredFile }[]) {
   if (!items.length) return [];
@@ -77,77 +94,233 @@ async function fileFor(state: RunState) {
   return raw ? StoredFile.parse(raw) : undefined;
 }
 
-async function pushMarks(state: RunState) {
-  for (const frameId of new Set(state.rows.map((r) => r.frameId))) {
-    const marks = state.rows.filter((r) => r.frameId === frameId && markOf(r)).map((r) => ({ id: r.fieldId, kind: markOf(r)! }));
+async function pushMarks(state: RunState, step: number) {
+  const rows = state.rows.filter((r) => r.step === step);
+  for (const frameId of new Set(rows.map((r) => r.frameId))) {
+    const marks = rows.filter((r) => r.frameId === frameId && markOf(r)).map((r) => ({ id: r.fieldId, kind: markOf(r)! }));
     await send(state.tabId, frameId, { type: 'page/marks', marks }).catch(() => {});
   }
 }
 
-function applyOutcomes(rows: Row[], frameId: number, outcomes: ReturnType<typeof FillReply.parse>) {
-  for (const o of outcomes) {
-    const row = rows.find((r) => r.frameId === frameId && r.fieldId === o.id);
-    if (!row) continue;
-    if (o.status !== 'filled') Object.assign(row, { status: o.status, reason: o.reason ?? o.status, value: undefined });
+const sameField = (a: Row, b: Row) => a.label === b.label && a.section === b.section && a.type === b.type;
+
+// Fills one step. Returns false if Stop or Pause was pressed.
+async function fillStep(tabId: number, step: number): Promise<boolean> {
+  const state = (await loadRun(tabId))!;
+  const ctx = await context(state);
+  const file = await fileFor(state);
+  const links = new Set(state.links);
+  const handled = new Set<string>();
+  const earlier = state.rows.filter((r) => r.step === step); // re-processing this step after Resume
+  await patchRun(tabId, (s) => (s.rows = s.rows.filter((r) => r.step !== step)));
+
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    if (await control(tabId)) return false;
+    const fields: Field[] = [];
+    const blockers = new Set<string>();
+    for (const frameId of await frames(tabId)) {
+      const reply = await send(tabId, frameId, { type: 'page/scan' }).catch(() => null);
+      if (!reply) continue;
+      const scanned = ScanReply.parse(reply);
+      const vp = scanned.viewport;
+      if (frameId !== 0 && vp && vp.w * vp.h < MIN_FRAME) continue; // a hidden frame is not part of what I see
+      scanned.blockers.forEach((b) => blockers.add(b));
+      fields.push(...scanned.fields.map((f) => ({ ...f, frameId })));
+    }
+    // Sign-in and account creation are mine entirely: don't fill part of them (hard rule 5).
+    if (blockers.has('sign_in') || blockers.has('account')) {
+      await patchRun(tabId, (s) => (s.blockers = [...blockers]));
+      return true;
+    }
+    const fresh = fields.filter((f) => !handled.has(`${f.frameId}|${f.id}`));
+    if (!fresh.length) {
+      await patchRun(tabId, (s) => (s.blockers = [...blockers]));
+      break;
+    }
+    const matches = fresh.map((f) => match(f, { adapter: f.hint, custom: ctx.custom, saved: ctx.saved }));
+    const decisions = resolveForm(fresh.map((f, i) => ({ field: f, match: matches[i]! })), ctx, links);
+    const rows = fresh.map((f, i) => {
+      handled.add(`${f.frameId}|${f.id}`);
+      let d = decisions[i]!;
+      // Only the resume field takes a file; nothing else can be typed into an upload.
+      if (f.type === 'file' && d.kind === 'fill' && matches[i]?.field !== 'resume_file') d = decisions[i] = { kind: 'needs_user', reason: 'File upload' };
+      const row = toRow(step, f, d, matches[i]!);
+      // After Resume, a field I filled before now "already has a value": keep what it was.
+      const before = row.reason === 'Already has a value' && earlier.find((e) => sameField(e, row) && (e.status === 'filled' || e.status === 'review'));
+      return before ? { ...row, status: before.status, reason: before.reason, value: before.value } : row;
+    });
+    await patchRun(tabId, (s) => ((s.rows = [...s.rows, ...rows]), (s.links = [...links]), (s.blockers = [...blockers])));
+
+    for (const frameId of new Set(fresh.map((f) => f.frameId))) {
+      if (await control(tabId)) return false;
+      const items = fresh
+        .map((f, i) => ({ f, d: decisions[i]! }))
+        .filter(({ f, d }) => f.frameId === frameId && d.kind === 'fill')
+        .map(({ f, d }) => ({ id: f.id, type: f.type, value: (d as Extract<Decision, { kind: 'fill' }>).value, ...(f.type === 'file' ? { file } : {}) }));
+      const outcomes = await fillFrame(tabId, frameId, items);
+      await patchRun(tabId, (s) => {
+        for (const o of outcomes) {
+          const row = s.rows.find((r) => r.step === step && r.frameId === frameId && r.fieldId === o.id);
+          if (row && o.status !== 'filled') Object.assign(row, { status: o.status, reason: o.reason ?? o.status, value: undefined });
+        }
+      });
+    }
+    await pushMarks((await loadRun(tabId))!, step);
+  }
+  return true;
+}
+
+const PAUSE_TEXT: Record<PauseReason, string> = {
+  missing_required: 'A required question needs your answer.',
+  ask_rule: 'A rule says to ask you about a field.',
+  validation: 'The page did not accept this step. Fix the errors shown, then Resume.',
+  sign_in: 'Sign in on the page, then Resume.',
+  account: 'Create the account or set the password yourself, then Resume.',
+  captcha: 'Complete the CAPTCHA yourself, then Resume.',
+  signature: 'Sign this step yourself, then Resume.',
+  attestation: 'Read and accept the attestation yourself, then Resume.',
+  sensitive_id: 'Enter the ID number yourself, then Resume.',
+  unknown_nav: 'I could not tell whether the button advances or submits. Click it yourself if it is safe, then Resume.',
+  stalled: 'The page did not change after Next.',
+  user: 'Paused by you.',
+  interrupted: 'The run was interrupted (the browser restarted the extension). Resume to continue.',
+  too_many_steps: 'Stopped after 25 steps to avoid a loop.',
+};
+
+async function pause(tabId: number, reason: PauseReason, detail?: string) {
+  await patchRun(tabId, (s) => ((s.status = 'paused'), (s.pause = { reason, detail: detail ?? PAUSE_TEXT[reason] })));
+}
+
+function blocking(state: RunState, step: number): { reason: PauseReason; detail?: string } | null {
+  // A CAPTCHA blocks Next; on the final screen it is just part of my review.
+  if (state.blockers.includes('captcha')) return { reason: 'captcha' };
+  const rows = state.rows.filter((r) => r.step === step);
+  const p = rows.find((r) => r.pause && r.pause !== 'missing_required');
+  if (p) return { reason: p.pause!, detail: `${p.label}: ${PAUSE_TEXT[p.pause!]}` };
+  const req = rows.find((r) => r.required && (r.status === 'needs_user' || r.status === 'failed'));
+  if (req) return { reason: 'missing_required', detail: `“${req.label}” is required: ${req.reason}` };
+  const ask = rows.find((r) => r.status === 'ask');
+  if (ask) return { reason: 'ask_rule', detail: `“${ask.label}”: ${ask.reason}` };
+  return null;
+}
+
+async function nav(tabId: number, frameId: number) {
+  return NavReply.parse(await send(tabId, frameId, { type: 'page/nav' }));
+}
+
+// After Next: true once the step's fingerprint changes (SPA re-render or a full page load).
+async function waitForChange(tabId: number, before: string): Promise<boolean> {
+  const start = Date.now();
+  while (Date.now() - start < CHANGE_MS) {
+    if (await control(tabId)) return true; // let the loop notice Stop/Pause
+    await sleep(400);
+    const [top] = await frames(tabId);
+    if (top === undefined) continue; // navigating
+    const now = await nav(tabId, top).catch(() => null);
+    if (now && now.fingerprint !== before) return true;
+    // Validation errors and no change for 2 s: no point waiting the full 15.
+    if (now && Date.now() - start > 2000) {
+      const errs = ErrorsReply.parse(await send(tabId, top, { type: 'page/errors' }).catch(() => []));
+      if (errs.length) return false;
+    }
+  }
+  return false;
+}
+
+async function drive(tabId: number) {
+  try {
+    for (;;) {
+      let s = await loadRun(tabId);
+      if (!s || s.status !== 'running') return;
+      const ctl = await control(tabId);
+      if (ctl === 'pause') return pause(tabId, 'user');
+      if (ctl === 'stop') return;
+
+      const ids = await waitForFrames(tabId);
+      if (!ids.length) throw new Error('No application form found in this tab. Reload the page and try again.');
+      const top = ids[0]!;
+      const info = PageInfo.parse(await send(tabId, top, { type: 'page/info' }));
+      if (new URL(info.url).host !== s.startHost) throw new Error('This tab moved to a different site. Start a new run.');
+      const here = await nav(tabId, top);
+      const last = s.steps.at(-1);
+      const step = last?.fingerprint === here.fingerprint ? s.steps.length : s.steps.length + 1;
+      if (step > MAX_STEPS) return pause(tabId, 'too_many_steps');
+      if (step > s.steps.length) s = (await patchRun(tabId, (x) => ((x.page = info), x.steps.push({ title: here.title, fingerprint: here.fingerprint }))))!;
+
+      if (!(await fillStep(tabId, step))) {
+        if ((await control(tabId)) === 'pause') await pause(tabId, 'user');
+        return;
+      }
+      s = (await loadRun(tabId))!;
+      const after = await nav(tabId, top);
+      await patchRun(tabId, (x) => (x.steps[step - 1] = { title: after.title, fingerprint: after.fingerprint }));
+
+      const gate = s.blockers.find((b) => b === 'sign_in' || b === 'account');
+      if (gate) return pause(tabId, gate as PauseReason);
+      if (after.step.isReview || after.action === 'final') {
+        await patchRun(tabId, (x) => (x.status = 'review'));
+        return;
+      }
+      if (after.action === 'none') {
+        await patchRun(tabId, (x) => (x.status = 'done'));
+        return;
+      }
+      const block = blocking(s, step);
+      if (block) return pause(tabId, block.reason, block.detail);
+      if (after.action === 'unknown' || !after.id) return pause(tabId, 'unknown_nav', `${PAUSE_TEXT.unknown_nav} (${after.evidence})`);
+      if (s.lastClick === after.fingerprint) return pause(tabId, 'validation'); // never click Next twice on an unchanged step
+
+      if (await control(tabId)) continue; // checked before every click
+      await patchRun(tabId, (x) => (x.lastClick = after.fingerprint));
+      const clicked = ClickReply.parse(await send(tabId, top, { type: 'page/next', id: after.id }));
+      if (clicked.kind !== 'next') return pause(tabId, 'unknown_nav', `The button changed before I clicked it (${clicked.evidence}).`);
+      if (!(await waitForChange(tabId, after.fingerprint))) {
+        const errs = ErrorsReply.parse(await send(tabId, top, { type: 'page/errors' }).catch(() => []));
+        return pause(tabId, errs.length ? 'validation' : 'stalled', errs.length ? `${PAUSE_TEXT.validation} ${errs.slice(0, 3).join(' · ')}` : undefined);
+      }
+    }
+  } catch (e) {
+    await patchRun(tabId, (x) => ((x.status = 'error'), (x.error = (e as Error).message)));
   }
 }
 
 export async function startRun(tabId: number, resumeId: string) {
-  const state: RunState = { tabId, status: 'running', resumeId, rows: [], runRules: {} };
-  await saveRun(state);
-  try {
-    const frameIds = await frames(tabId);
-    if (!frameIds.length) throw new Error('No application form found in this tab. Reload the page and try again.');
-    state.page = PageInfo.parse(await send(tabId, frameIds[0]!, { type: 'page/info' }));
-    const ctx = await context(state);
-    const file = await fileFor(state);
-    const handled = new Set<string>();
-    const links = new Set<string>();
-
-    for (let pass = 0; pass < MAX_PASSES; pass++) {
-      if (await stopped(tabId)) return;
-      const fields: Field[] = [];
-      for (const frameId of frameIds) {
-        const reply = await send(tabId, frameId, { type: 'page/scan' }).catch(() => null);
-        if (!reply) continue;
-        fields.push(...ScanReply.parse(reply).fields.map((f) => ({ ...f, frameId })));
-      }
-      const fresh = fields.filter((f) => !handled.has(rowKey(f)));
-      if (!fresh.length) break;
-      const matches = fresh.map((f) => match(f, { adapter: f.hint, custom: ctx.custom, saved: ctx.saved }));
-      const decisions = resolveForm(fresh.map((f, i) => ({ field: f, match: matches[i]! })), ctx, links);
-      fresh.forEach((f, i) => {
-        handled.add(rowKey(f));
-        let d = decisions[i]!;
-        // Only the resume field takes a file; nothing else can be typed into an upload.
-        if (f.type === 'file' && d.kind === 'fill' && matches[i]?.field !== 'resume_file') d = { kind: 'needs_user', reason: 'File upload' };
-        state.rows.push(toRow(f, d, matches[i]!));
-      });
-      await saveRun(state);
-
-      for (const frameId of frameIds) {
-        if (await stopped(tabId)) return;
-        const items = state.rows
-          .filter((r) => r.frameId === frameId && (r.status === 'filled' || r.status === 'review') && fresh.some((f) => f.id === r.fieldId))
-          .map((r) => {
-            const d = decisions[fresh.findIndex((f) => f.id === r.fieldId)] as Extract<Decision, { kind: 'fill' }>;
-            return { id: r.fieldId, type: r.type, value: d.value, ...(r.type === 'file' ? { file } : {}) };
-          });
-        applyOutcomes(state.rows, frameId, await fillFrame(tabId, frameId, items));
-      }
-      await saveRun(state);
-      await pushMarks(state);
-    }
-    if (!(await stopped(tabId))) await saveRun({ ...state, status: 'done' });
-  } catch (e) {
-    await saveRun({ ...state, status: 'error', error: (e as Error).message });
-  }
+  const ids = await frames(tabId);
+  const info = ids.length ? await send(tabId, ids[0]!, { type: 'page/info' }).then((r) => PageInfo.parse(r)).catch(() => null) : null;
+  await browser.storage.session.remove(controlKey(tabId));
+  await saveRun({
+    tabId, status: 'running', resumeId, startHost: info ? new URL(info.url).host : '', page: info ?? undefined,
+    steps: [], rows: [], links: [], runRules: {}, blockers: [],
+  });
+  if (!info) return void (await patchRun(tabId, (x) => ((x.status = 'error'), (x.error = 'No application form found in this tab. Reload the page and try again.'))));
+  void drive(tabId);
 }
 
 export async function stopRun(tabId: number) {
-  const s = await loadRun(tabId);
-  if (s) await saveRun({ ...s, status: 'stopped' });
+  await browser.storage.session.set({ [controlKey(tabId)]: 'stop' });
+  await patchRun(tabId, (s) => (s.status = 'stopped'));
   for (const frameId of await frames(tabId)) await send(tabId, frameId, { type: 'page/stop' }).catch(() => {});
+}
+
+export async function pauseRun(tabId: number) {
+  await browser.storage.session.set({ [controlKey(tabId)]: 'pause' });
+  for (const frameId of await frames(tabId)) await send(tabId, frameId, { type: 'page/stop' }).catch(() => {});
+}
+
+export async function resumeRun(tabId: number) {
+  const s = await loadRun(tabId);
+  if (!s || s.status !== 'paused') return;
+  await browser.storage.session.remove(controlKey(tabId));
+  await patchRun(tabId, (x) => ((x.status = 'running'), (x.pause = undefined), (x.lastClick = undefined)));
+  void drive(tabId);
+}
+
+// A new worker has no run loop, so any run still marked running was cut off.
+export async function recoverRuns() {
+  const all = await browser.storage.session.get(null);
+  for (const [k, v] of Object.entries(all)) {
+    if (k.startsWith('run:') && (v as RunState).status === 'running') await pause((v as RunState).tabId, 'interrupted');
+  }
 }
 
 // I approved a value in the side panel ("ask" or "needs you"): fill just that field.
@@ -159,34 +332,36 @@ export async function fillOne(tabId: number, key: string, value: string) {
   if (row.field && sensitivityOf(row.field) === 'left_to_you') return;
   const file = row.type === 'file' ? await fileFor(s) : undefined;
   const [o] = await fillFrame(tabId, row.frameId, [{ id: row.fieldId, type: row.type, value, ...(file ? { file } : {}) }]);
-  Object.assign(row, o?.status === 'filled' ? { status: 'filled', reason: 'Filled by you', value } : { status: o?.status ?? 'failed', reason: o?.reason ?? 'Not filled' });
-  await saveRun(s);
-  await pushMarks(s);
+  const done = await patchRun(tabId, (x) => {
+    const r = x.rows.find((y) => y.key === key);
+    if (r) Object.assign(r, o?.status === 'filled' ? { status: 'filled', reason: 'Filled by you', value, pause: undefined } : { status: o?.status ?? 'failed', reason: o?.reason ?? 'Not filled' });
+  });
+  if (done) await pushMarks(done, row.step);
 }
 
 // Quick menu: "always fill this", "never fill this", "only this time".
 export async function quickRule(tabId: number, key: string, action: 'always' | 'never' | 'once') {
   const s = await loadRun(tabId);
   const row = s?.rows.find((r) => r.key === key);
-  if (!s || !row?.field || !FIELD_BY_ID.has(row.field) && !row.field.includes(':')) return;
+  if (!s || !row?.field || (!FIELD_BY_ID.has(row.field) && !row.field.includes(':'))) return;
   const rk = ruleKey(row.field);
-  if (action === 'once') s.runRules[rk] = { policy: 'always' };
+  if (action === 'once') await patchRun(tabId, (x) => (x.runRules[rk] = { policy: 'always' }));
   else {
     const profile = await loadProfile();
     profile.rules.fields[rk] = { ...profile.rules.fields[rk], policy: action };
     await saveProfile(profile);
   }
-  await saveRun(s);
   if (action === 'never') return;
   // Re-resolve this one field under the new rule and fill it if it now resolves to a value.
-  const ctx = await context(s);
+  const ctx = await context((await loadRun(tabId))!);
   const reply = ScanReply.parse(await send(tabId, row.frameId, { type: 'page/scan' }));
-  const f = reply.fields.map((x) => ({ ...x, frameId: row.frameId })).find((x) => rowKey(x) === key);
+  const f = reply.fields.map((x) => ({ ...x, frameId: row.frameId })).find((x) => x.id === row.fieldId);
   if (!f) return;
   const m = match(f, { adapter: f.hint, custom: ctx.custom, saved: ctx.saved });
   const d = resolve(f, m, ctx);
-  Object.assign(row, toRow(f, d, m));
-  await saveRun(s);
+  await patchRun(tabId, (x) => {
+    const r = x.rows.find((y) => y.key === key);
+    if (r) Object.assign(r, toRow(row.step, f, d, m));
+  });
   if (d.kind === 'fill') await fillOne(tabId, key, [d.value].flat().join(', '));
-  else await pushMarks(s);
 }
