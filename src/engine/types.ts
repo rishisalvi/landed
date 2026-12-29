@@ -1,0 +1,42 @@
+// Core engine types (approved in Phase 0). Pure data: safe to pass between content script and worker.
+
+export type ControlType =
+  | 'text' | 'textarea' | 'number' | 'select' | 'radio' | 'checkbox' | 'combobox' | 'typeahead'
+  | 'multiselect' | 'date' | 'date_split' | 'phone' | 'file' | 'richtext';
+
+export type Required = 'yes' | 'no' | 'unknown';
+
+export interface FieldDescriptor {
+  id: string;
+  frameId: number;
+  label: string;
+  help?: string;
+  section?: string;
+  type: ControlType;
+  options?: string[];
+  required: Required;
+  currentValue: string | string[] | null;
+  autocomplete?: string;
+  repeatIndex?: number;
+}
+
+export type MatchSource = 'adapter' | 'autocomplete' | 'synonym' | 'saved' | 'fuzzy' | 'ai';
+
+export interface FieldMatch {
+  field: string; // a canonical field id, `custom:<key>` or `saved:<id>`
+  confidence: number;
+  source: MatchSource;
+  evidence: string;
+  negated?: boolean; // "Can you work WITHOUT sponsorship?" flips the stored answer
+  country?: string; // eligibility questions that name a country
+}
+
+export type PauseReason =
+  | 'missing_required' | 'ask_rule' | 'validation' | 'sign_in' | 'account' | 'captcha'
+  | 'signature' | 'attestation' | 'unknown_nav' | 'stalled' | 'sensitive_id';
+
+export type Decision =
+  | { kind: 'fill'; value: string | string[]; review: boolean; evidence: string }
+  | { kind: 'ask'; suggested?: string; reason: string }
+  | { kind: 'skip'; reason: string; flag?: boolean } // flag: list it for my review
+  | { kind: 'needs_user'; reason: string; pause?: PauseReason };

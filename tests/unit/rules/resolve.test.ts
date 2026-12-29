@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import type { FieldDescriptor } from '@/engine/types';
+import { emptyProfile, type Profile, type Rule } from '@/profile/schema';
+import { match } from '@/rules/match';
+import { resolve, resolveForm, type ResolveCtx } from '@/rules/resolve';
+
+const field = (label: string, extra: Partial<FieldDescriptor> = {}): FieldDescriptor => ({
+  id: label, frameId: 0, label, type: 'text', required: 'no', currentValue: null, ...extra,
+});
+
+function setup(edit: (p: Profile) => void = () => {}, ctx: Partial<ResolveCtx> = {}) {
+  const profile = emptyProfile();
+  profile.contact.first_name = 'Jordan';
+  profile.education_extras.gpa = '3.7';
+  profile.links.website = 'https://jordanrivera.example.com';
+  profile.links.github = 'https://github.com/jordan-rivera-example';
+  profile.eligibility = [{ country: 'United States', authorized_to_work: true, needs_sponsorship_now: false, needs_sponsorship_future: false, visa_status: '' }];
+  profile.rules.fields = { gpa: { policy: 'always' } };
+  edit(profile);
+  const resume = { education: [], experience: [], projects: [], awards: [], skills: {}, publications: [{ citation: 'Rivera J. Paper.', url: 'https://doi.example.org/123' }] };
+  const full: ResolveCtx = { profile, resume, ...ctx };
+  const run = (f: FieldDescriptor) => resolve(f, match(f), full);
+  return { run, ctx: full };
+}
+
+describe('resolve: acceptance checks', () => {
+  it('gpa: always fills an optional GPA; required_only leaves it blank', () => {
+    expect(setup().run(field('GPA'))).toMatchObject({ kind: 'fill', value: '3.7' });
+    const { run } = setup((p) => (p.rules.fields.gpa = { policy: 'required_only' }));
+    expect(run(field('GPA'))).toMatchObject({ kind: 'skip' });
+    expect(run(field('GPA', { required: 'yes' }))).toMatchObject({ kind: 'fill', value: '3.7' });
+  });
+
+  it('optional demographic questions are untouched; required ones decline; no decline option asks', () => {
+    const { run } = setup();
+    const opts = ['Male', 'Female', 'Decline to self-identify'];
+    expect(run(field('Gender', { type: 'select', options: opts, required: 'no' }))).toMatchObject({ kind: 'skip', reason: expect.stringContaining('untouched') });
+    expect(run(field('Gender', { type: 'select', options: opts, required: 'yes' }))).toEqual(expect.objectContaining({ kind: 'fill', value: 'Decline to self-identify' }));
+    expect(run(field('Gender', { type: 'select', options: ['Male', 'Female'], required: 'yes' }))).toMatchObject({ kind: 'needs_user' });
+    expect(run(field('Veteran status', { type: 'radio', options: ['I am a veteran', 'I am not a veteran'], required: 'yes' }))).toMatchObject({ kind: 'needs_user' });
+    expect(run(field('Gender', { type: 'select', options: opts, required: 'unknown' }))).toMatchObject({ kind: 'skip', flag: true });
+  });
+
+  it('a general always rule never applies to demographics; a named one does', () => {
+    expect(setup((p) => (p.rules.default = 'always')).run(field('Gender', { type: 'select', options: ['Woman', 'Man', 'Decline'], required: 'no' }))).toMatchObject({ kind: 'skip' });
+    const named = setup((p) => ((p.rules.fields.gender = { policy: 'always' }), (p.demographics.gender = 'Woman')));
+    expect(named.run(field('Gender', { type: 'select', options: ['Woman', 'Man', 'Decline'], required: 'no' }))).toMatchObject({ kind: 'fill', value: 'Woman' });
+    const group = setup((p) => ((p.rules.fields.demographics = { policy: 'always' }), (p.demographics.gender = 'Woman')));
+    expect(group.run(field('Gender', { type: 'select', options: ['Woman', 'Man', 'Decline to self-identify'], required: 'yes' }))).toMatchObject({ value: 'Decline to self-identify' });
+  });
+
+  it('pronouns: never leaves a required question blank and flagged', () => {
+    const { run } = setup((p) => (p.rules.fields.pronouns = { policy: 'never' }));
+    expect(run(field('Pronouns', { required: 'yes', type: 'select', options: ['she/her', 'Prefer not to say'] }))).toMatchObject({ kind: 'skip', flag: true });
+  });
+
+  it('website fields get my site; one link per form; never a publication URL', () => {
+    const { ctx } = setup((p) => (p.rules.default = 'always'));
+    const fields = [field('Website'), field('Portfolio URL'), field('Other link'), field('GitHub')];
+    const out = resolveForm(fields.map((f) => ({ field: f, match: match(f) })), ctx);
+    expect(out[0]).toMatchObject({ kind: 'fill', value: 'https://jordanrivera.example.com' });
+    expect(out[1]).toMatchObject({ kind: 'skip' }); // portfolio falls back to the same site
+    expect(out[2]).toMatchObject({ kind: 'skip' });
+    expect(out[3]).toMatchObject({ kind: 'fill', value: 'https://github.com/jordan-rivera-example' });
+    const pub = setup((p) => ((p.rules.default = 'always'), (p.links.website = 'https://doi.example.org/123')));
+    const guarded = resolveForm([{ field: field('Website'), match: match(field('Website')) }], pub.ctx);
+    expect(guarded[0]).toMatchObject({ kind: 'needs_user' });
+  });
+
+  it('opposite-meaning sponsorship questions never take the authorization value', () => {
+    const { run } = setup((p) => (p.rules.default = 'always'));
+    const yn = { type: 'radio' as const, options: ['Yes', 'No'], required: 'yes' as const };
+    expect(run(field('Are you legally authorized to work in the United States?', yn))).toMatchObject({ value: 'Yes' });
+    expect(run(field('Will you now or in the future require sponsorship to work in the US?', yn))).toMatchObject({ value: 'No' });
+    expect(run(field('Can you work in the US without sponsorship?', yn))).toMatchObject({ value: 'Yes' });
+  });
+
+  it('sponsorship: unknown future answer asks instead of answering "no"', () => {
+    const { run } = setup((p) => (p.eligibility[0]!.needs_sponsorship_future = null));
+    expect(run(field('Will you now or in the future require sponsorship in the US?', { type: 'radio', options: ['Yes', 'No'], required: 'yes' }))).toMatchObject({ kind: 'needs_user' });
+  });
+
+  it('eligibility with no country in the question or job location is not answered', () => {
+    const { run } = setup();
+    expect(run(field('Are you legally authorized to work?', { type: 'radio', options: ['Yes', 'No'], required: 'yes' }))).toMatchObject({ kind: 'needs_user' });
+    const withJob = setup(() => {}, { jobCountry: 'United States' });
+    expect(withJob.run(field('Are you legally authorized to work?', { type: 'radio', options: ['Yes', 'No'], required: 'yes' }))).toMatchObject({ value: 'Yes' });
+  });
+});
+
+describe('resolve: rules', () => {
+  const rule = (policy: Rule['policy'], value?: string): Rule => ({ policy, ...(value ? { value } : {}) });
+
+  it('precedence: run > company > ATS > field > default', () => {
+    const base = (p: Profile) => {
+      p.contact.phone = '+1 555 010 0199';
+      p.rules.fields.phone = rule('always', 'field');
+      p.rules.ats.greenhouse = { phone: rule('always', 'ats') };
+      p.rules.companies['Acme Corp'] = { phone: rule('always', 'company') };
+    };
+    const value = (ctx: Partial<ResolveCtx>) => (setup(base, ctx).run(field('Phone')) as { value?: string }).value;
+    expect(value({})).toBe('field');
+    expect(value({ ats: 'greenhouse' })).toBe('ats');
+    expect(value({ ats: 'greenhouse', company: 'acme corp' })).toBe('company');
+    expect(value({ ats: 'greenhouse', company: 'Acme Corp', runRules: { phone: rule('always', 'run') } })).toBe('run');
+    expect(setup((p) => (p.contact.phone = '+1 555'), {}).run(field('Phone'))).toMatchObject({ kind: 'skip' }); // default required_only
+  });
+
+  it('when: gpa_at_least gates the rule', () => {
+    const { run } = setup((p) => (p.rules.fields.gpa = { policy: 'always', when: { gpa_at_least: 3.8 } }));
+    expect(run(field('GPA'))).toMatchObject({ kind: 'skip' });
+  });
+
+  it('never, ask, overwrite', () => {
+    expect(setup((p) => (p.rules.fields.gpa = rule('never'))).run(field('GPA', { required: 'yes' }))).toMatchObject({ kind: 'skip', flag: true });
+    expect(setup((p) => (p.rules.fields.gpa = rule('ask'))).run(field('GPA'))).toMatchObject({ kind: 'ask', suggested: '3.7' });
+    expect(setup().run(field('GPA', { currentValue: '3.9' }))).toMatchObject({ kind: 'skip', reason: 'Already has a value' });
+    expect(setup((p) => (p.rules.fields.gpa = { policy: 'always', overwrite: true })).run(field('GPA', { currentValue: '3.9' }))).toMatchObject({ kind: 'fill', value: '3.7' });
+  });
+
+  it('left-to-you and never-answered fields pause or wait for me', () => {
+    const { run } = setup((p) => (p.rules.default = 'always'));
+    expect(run(field('Signature', { required: 'yes' }))).toMatchObject({ kind: 'needs_user', pause: 'signature' });
+    expect(run(field('Social Security Number'))).toMatchObject({ kind: 'needs_user', pause: 'sensitive_id' });
+    expect(run(field('Current salary', { required: 'yes' }))).toMatchObject({ kind: 'needs_user' });
+  });
+
+  it('worked here before: asks when the company is on my resume', () => {
+    const { ctx } = setup((p) => ((p.rules.default = 'always'), (p.common_answers.worked_here_before = false)), { company: 'Blue Heron Labs' });
+    ctx.resume.experience.push({ company: 'Blue Heron Labs', title: 'Intern', location: '', start: '2022-05', end: '2022-08', current: false, bullets: [] });
+    const f = field('Have you previously worked for this company?', { type: 'radio', options: ['Yes', 'No'] });
+    expect(resolve(f, match(f), ctx)).toMatchObject({ kind: 'ask' });
+  });
+
+  it('custom field fills by its own rule; saved fuzzy match only suggests', () => {
+    const custom = [{ key: 'highest_degree', label: 'Highest degree earned so far', synonyms: [], value: 'High school diploma' }];
+    const { ctx } = setup((p) => ((p.custom_fields = custom), (p.rules.fields.highest_degree = { policy: 'always' })));
+    const f = field('Highest degree earned so far', { type: 'select', options: ['High school diploma', "Bachelor's"] });
+    expect(resolve(f, match(f, { custom }), ctx)).toMatchObject({ kind: 'fill', value: 'High school diploma' });
+
+    const saved = [{ id: 'a', question: 'Why are you interested in this role at {{company}}?', answer: 'Because {{company}} builds maps.' }];
+    const c2 = { ...ctx, saved, company: 'Acme', profile: { ...ctx.profile, rules: { ...ctx.profile.rules, default: 'always' as const } } };
+    const exact = field('Why are you interested in this role at {{company}}?');
+    expect(resolve(exact, match(exact, { saved }), c2)).toMatchObject({ kind: 'fill', value: 'Because Acme builds maps.' });
+    const near = field('Why are you interested in the role at {{company}}?');
+    expect(resolve(near, match(near, { saved }), c2)).toMatchObject({ kind: 'ask', suggested: 'Because Acme builds maps.' });
+    expect(resolve(exact, match(exact, { saved }), { ...c2, company: undefined })).toMatchObject({ kind: 'skip' }); // token without a value
+  });
+});

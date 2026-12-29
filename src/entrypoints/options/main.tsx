@@ -6,9 +6,11 @@ import { profileFromYaml, profileToYaml } from '@/profile/yaml';
 import { DiffReview } from './DiffReview';
 import { ProfileTab } from './ProfileTab';
 import { ResumesTab } from './ResumesTab';
+import { RulesTab } from './RulesTab';
+import { SavedTab } from './SavedTab';
 import './style.css';
 
-const TABS = ['Profile', 'Resumes', 'Import / export'] as const;
+const TABS = ['Profile', 'Resumes', 'Rules', 'Saved answers', 'Import / export'] as const;
 type Tab = (typeof TABS)[number];
 
 function App() {
@@ -64,6 +66,8 @@ function App() {
         </>
       )}
       {tab === 'Resumes' && <ResumesTab key={version} profile={saved} onSave={save} />}
+      {tab === 'Rules' && <RulesTab key={version} profile={saved} onSave={save} />}
+      {tab === 'Saved answers' && <SavedTab />}
       {tab === 'Import / export' && <ImportExport key={version} current={saved} onSave={save} />}
     </main>
   );

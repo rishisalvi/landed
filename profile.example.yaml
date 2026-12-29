@@ -79,6 +79,12 @@ common_answers:
   worked_here_before: null     # true / false; null asks you
   relatives_at_company: null
 
+custom_fields:         # your own questions to fill; set a policy for each key under rules.fields
+  - key: highest_degree
+    label: "Highest degree earned so far"
+    synonyms: ["Highest level of education", "Education level"]
+    value: ""          # e.g. "High school diploma"
+
 extra_facts:           # true details Claude may use in drafts
   - ""                 # e.g. "Led a 4-person capstone; cut load time 40%"
 
@@ -101,5 +107,9 @@ rules:
     date_of_birth: { policy: ask }
     website: { policy: always }
     demographics: { policy: required_only }   # optional: untouched. required: decline
+    highest_degree: { policy: always }        # rules for custom fields use their key
+    saved_answers: { policy: always }         # exact saved-answer matches
+  ats: {}
+    # greenhouse: { gpa: { policy: never } }
   companies: {}
     # "Example Corp": { salary: { policy: never } }

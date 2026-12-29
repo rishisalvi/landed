@@ -1,0 +1,251 @@
+import type { Decision, FieldDescriptor, FieldMatch, PauseReason } from '@/engine/types';
+import type { Policy, Profile, ResumeData, Rule } from '@/profile/schema';
+import { FIELD_BY_ID, NEVER_ANSWER, sensitivityOf } from './fields';
+import { normalize } from './normalize';
+import { isDecline, matchOption } from './options';
+import { renderAnswer, type SavedAnswer } from './saved';
+
+export interface ResolveCtx {
+  profile: Profile;
+  resume: ResumeData; // the resume picked for this run
+  ats?: string;
+  company?: string;
+  role?: string;
+  jobCountry?: string; // from the job's location, when the adapter knows it
+  runRules?: Record<string, Rule>; // "only this time"
+  saved?: SavedAnswer[];
+}
+
+type Value = string | number | boolean | string[] | null;
+type Field = Pick<FieldDescriptor, 'type' | 'options' | 'required' | 'currentValue' | 'repeatIndex'>;
+
+const PAUSE: Record<string, PauseReason> = {
+  signature: 'signature',
+  attestation: 'attestation',
+  government_id: 'sensitive_id',
+  password: 'account',
+};
+
+const blank = (v: Value) => v === null || v === '' || (Array.isArray(v) && v.length === 0);
+const hasValue = (v: FieldDescriptor['currentValue']) => (Array.isArray(v) ? v.length > 0 : !!v && v.trim() !== '');
+
+// The key a rule is stored under: canonical id, custom field key, or `saved_answers` for the whole bank.
+export const ruleKey = (field: string) =>
+  field.startsWith('custom:') ? field.slice(7) : field.startsWith('saved:') ? 'saved_answers' : field;
+
+function gpaOf(ctx: ResolveCtx): string {
+  return ctx.profile.education_extras.gpa || ctx.resume.education[0]?.gpa || '';
+}
+
+function eligibilityFor(m: FieldMatch, ctx: ResolveCtx) {
+  const blocks = ctx.profile.eligibility;
+  // Country: stated in the question, else the job's location. Never assumed from my profile.
+  const country = m.country ?? ctx.jobCountry;
+  if (!country) return null;
+  return blocks.find((b) => normalize(b.country) === normalize(country)) ?? null;
+}
+
+export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
+  const { profile: p, resume: r } = ctx;
+  const id = m.field;
+  if (id.startsWith('custom:')) return p.custom_fields.find((c) => `custom:${c.key}` === id)?.value ?? null;
+  if (id.startsWith('saved:')) {
+    const s = ctx.saved?.find((x) => `saved:${x.id}` === id);
+    return s ? renderAnswer(s.answer, { company: ctx.company, role: ctx.role }) : null;
+  }
+  if (NEVER_ANSWER.has(id)) return null;
+
+  const edu = r.education[f.repeatIndex ?? 0];
+  const job = r.experience[f.repeatIndex ?? 0];
+  const current = r.experience.find((j) => j.current);
+  const c = p.contact;
+  const elig = () => eligibilityFor(m, ctx);
+
+  switch (id) {
+    case 'first_name': return c.first_name;
+    case 'last_name': return c.last_name;
+    case 'full_name': return c.first_name && c.last_name ? `${c.first_name} ${c.last_name}` : '';
+    case 'preferred_name': return c.preferred_name;
+    case 'email': return c.email;
+    case 'phone': return c.phone;
+    case 'phone_country_code': return c.phone.match(/^\+\d{1,3}/)?.[0] ?? null;
+    case 'street': return c.address.street;
+    case 'city': return c.address.city;
+    case 'state': return c.address.state;
+    case 'postal_code': return c.address.postal_code;
+    case 'country': return c.address.country;
+    case 'location': return c.address.city && c.address.state ? `${c.address.city}, ${c.address.state}` : '';
+    case 'linkedin': return p.links.linkedin;
+    case 'github': return p.links.github;
+    case 'portfolio': return p.links.portfolio || p.links.website;
+    case 'website':
+    case 'other_link': return p.links.website;
+    case 'publications': return r.publications.map((x) => (x.url ? `${x.citation} ${x.url}` : x.citation)).join('\n');
+    case 'school': return edu?.school ?? null;
+    case 'degree': return edu?.degree ?? null;
+    case 'major': return edu?.majors.join(', ') ?? null;
+    case 'edu_start': return edu?.start ?? null;
+    case 'edu_end': return edu?.end ?? null;
+    case 'gpa': return gpaOf(ctx);
+    case 'gpa_scale': return p.education_extras.gpa_scale;
+    case 'graduation_date': return p.education_extras.graduation_date || r.education[0]?.end || '';
+    case 'exp_company': return job?.company ?? null;
+    case 'exp_title': return job?.title ?? null;
+    case 'exp_location': return job?.location ?? null;
+    case 'exp_start': return job?.start ?? null;
+    case 'exp_end': return job && !job.current ? job.end : null;
+    case 'exp_current': return job ? job.current : null;
+    case 'exp_description': return job?.bullets.join('\n') ?? null;
+    case 'current_company': return current?.company ?? null; // a past job is not a current one
+    case 'current_title': return current?.title ?? null;
+    case 'earliest_start': return p.availability.earliest_start;
+    case 'relocate': return p.availability.willing_to_relocate;
+    case 'travel_percent': return p.availability.travel_percent;
+    case 'salary': return p.compensation.text_answer || p.compensation.target;
+    case 'authorized_to_work': return elig()?.authorized_to_work ?? null;
+    case 'sponsorship_now': return elig()?.needs_sponsorship_now ?? null;
+    case 'sponsorship_now_or_future': {
+      const e = elig();
+      if (!e) return null;
+      if (e.needs_sponsorship_now === true || e.needs_sponsorship_future === true) return true;
+      return e.needs_sponsorship_now === false && e.needs_sponsorship_future === false ? false : null;
+    }
+    case 'visa_status': return elig()?.visa_status ?? null;
+    case 'over_18': return p.age.over_18;
+    case 'over_21': return p.age.over_21;
+    case 'date_of_birth': return p.age.date_of_birth;
+    case 'how_did_you_hear': return p.common_answers.how_did_you_hear;
+    case 'worked_here_before': return p.common_answers.worked_here_before;
+    case 'relatives_at_company': return p.common_answers.relatives_at_company;
+    case 'gender': return p.demographics.gender;
+    case 'race_ethnicity': return p.demographics.race_ethnicity;
+    case 'hispanic_latino': return p.demographics.hispanic_latino;
+    case 'veteran_status': return p.demographics.veteran_status;
+    case 'disability_status': return p.demographics.disability_status;
+    case 'sexual_orientation':
+    case 'transgender': return 'decline'; // no profile field: only ever declined
+    case 'pronouns': return c.pronouns;
+    case 'resume_file': return null; // filled from the stored file by the engine, not as text
+    case 'cover_letter': return null; // Phase 6 drafts
+    default: return null;
+  }
+}
+
+// Precedence, highest first: this run, company, ATS, field. A rule whose `when` fails is skipped.
+export function pickRule(key: string, ctx: ResolveCtx): { rule: Rule; level: 'run' | 'company' | 'ats' | 'field' } | null {
+  const rules = ctx.profile.rules;
+  const companyRules = Object.entries(rules.companies).find(([name]) => ctx.company && normalize(name) === normalize(ctx.company))?.[1];
+  const levels = [
+    ['run', ctx.runRules?.[key]],
+    ['company', companyRules?.[key]],
+    ['ats', ctx.ats ? rules.ats[ctx.ats]?.[key] : undefined],
+    ['field', rules.fields[key]],
+  ] as const;
+  for (const [level, rule] of levels) if (rule && when(rule, ctx)) return { rule, level };
+  return null;
+}
+
+function when(rule: Rule, ctx: ResolveCtx): boolean {
+  const w = rule.when;
+  if (!w) return true;
+  if (w.gpa_at_least !== undefined && !(parseFloat(gpaOf(ctx)) >= w.gpa_at_least)) return false;
+  if (w.ats && !(ctx.ats && w.ats.includes(ctx.ats))) return false;
+  if (w.company && !(ctx.company && w.company.some((c) => normalize(c) === normalize(ctx.company!)))) return false;
+  return true;
+}
+
+// Turn a profile value into what the control takes. null = no option fits.
+function present(v: Exclude<Value, null>, f: Field, sensitive: boolean): string | string[] | null {
+  if (f.options?.length) {
+    if (Array.isArray(v)) {
+      const picked = v.map((x) => matchOption(x, f.options!, { sensitive }));
+      return picked.every((x) => x !== null) ? (picked as string[]) : null;
+    }
+    return matchOption(v, f.options, { sensitive });
+  }
+  if (v === 'decline') return null; // a decline needs a decline option to choose
+  if (typeof v === 'boolean') return f.type === 'checkbox' ? (v ? 'checked' : 'unchecked') : v ? 'Yes' : 'No';
+  return Array.isArray(v) ? v.join(', ') : String(v);
+}
+
+const fill = (value: string | string[], m: FieldMatch, review = false): Decision => ({ kind: 'fill', value, review, evidence: m.evidence });
+
+export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
+  const required = f.required !== 'no'; // unknown counts as required, except for demographics below
+  if (!m || m.confidence < 0.6)
+    return required ? { kind: 'needs_user', reason: 'No confident match', pause: 'missing_required' } : { kind: 'skip', reason: 'No confident match', flag: true };
+
+  const sens = sensitivityOf(m.field);
+  if (sens === 'left_to_you') return { kind: 'needs_user', reason: `${FIELD_BY_ID.get(m.field)!.label}: left to you`, pause: PAUSE[m.field] };
+  if (NEVER_ANSWER.has(m.field)) return { kind: 'needs_user', reason: `${FIELD_BY_ID.get(m.field)!.label}: never answered automatically` };
+  if (hasValue(f.currentValue) && !pickRule(ruleKey(m.field), ctx)?.rule.overwrite)
+    return { kind: 'skip', reason: 'Already has a value' };
+  if (sens === 'demographic') return demographic(f, m, ctx);
+
+  if (m.field === 'worked_here_before' && ctx.company) {
+    const co = normalize(ctx.company);
+    const known = [...ctx.resume.experience.map((j) => j.company), ...ctx.resume.education.map((e) => e.school)];
+    if (known.some((k) => k && normalize(k) === co)) return { kind: 'ask', reason: `${ctx.company} is on your resume` };
+  }
+
+  const picked = pickRule(ruleKey(m.field), ctx);
+  const policy: Policy = picked?.rule.policy ?? ctx.profile.rules.default;
+  if (policy === 'never') return { kind: 'skip', reason: 'Rule: never fill', flag: true };
+  if (policy === 'required_only' && !required) return { kind: 'skip', reason: 'Optional, and the rule is required only' };
+
+  let v: Value = picked?.rule.value ?? valueOf(m, f, ctx);
+  if (blank(v)) return required ? { kind: 'needs_user', reason: 'No saved value', pause: 'missing_required' } : { kind: 'skip', reason: 'No saved value' };
+  if (typeof v === 'boolean' && m.negated) v = !v; // "work WITHOUT sponsorship?" answers the opposite
+  const shown = present(v!, f, sens !== 'none');
+  const suggested = Array.isArray(shown) ? shown.join(', ') : (shown ?? String(v));
+
+  if (policy === 'ask') return { kind: 'ask', suggested, reason: 'Rule: ask me' };
+  if (m.source === 'fuzzy' && m.field.startsWith('saved:')) return { kind: 'ask', suggested, reason: m.evidence };
+  if (m.confidence < 0.9 && sens !== 'none') return { kind: 'ask', suggested, reason: `Sensitive and not certain: ${m.evidence}` };
+  if (shown === null) return { kind: 'needs_user', reason: 'No option matches your saved answer', pause: 'missing_required' };
+  return fill(shown, m, m.confidence < 0.9);
+}
+
+function demographic(f: Field, m: FieldMatch, ctx: ResolveCtx): Decision {
+  const named = pickRule(m.field, ctx);
+  const group = pickRule('demographics', ctx);
+  const isReq = f.required === 'yes';
+  const profileValue = valueOf(m, f, ctx);
+
+  if (named) {
+    const { policy, value } = named.rule;
+    if (policy === 'never') return { kind: 'skip', reason: `Rule: never fill ${m.field}`, flag: true };
+    if (policy === 'ask') return { kind: 'ask', suggested: String(value ?? profileValue ?? ''), reason: 'Rule: ask me' };
+    if (policy === 'required_only' && !isReq)
+      return f.required === 'unknown' ? { kind: 'skip', reason: 'Demographic; required status unclear', flag: true } : { kind: 'skip', reason: 'Optional demographic question' };
+    const v = value ?? profileValue;
+    const shown = blank(v) ? null : present(v!, f, true);
+    return shown === null ? { kind: 'ask', reason: 'No option matches your saved answer' } : fill(shown, m);
+  }
+
+  // No rule names this field: optional is untouched, required declines, unclear is listed. `always` never applies here.
+  if (group?.rule.policy === 'never') return { kind: 'skip', reason: 'Rule: never fill demographics', flag: true };
+  if (group?.rule.policy === 'ask') return { kind: 'ask', reason: 'Rule: ask me' };
+  if (f.required === 'no') return { kind: 'skip', reason: 'Optional demographic question: left untouched' };
+  if (f.required === 'unknown') return { kind: 'skip', reason: 'Demographic; required status unclear', flag: true };
+  const declines = (f.options ?? []).filter(isDecline);
+  return declines.length === 1 ? fill(declines[0]!, m) : { kind: 'needs_user', reason: 'Required, and there is no decline option', pause: 'missing_required' };
+}
+
+// Whole-page checks: one link per value across website fields, and no publication URL outside a publications field.
+export function resolveForm(items: { field: Field; match: FieldMatch | null }[], ctx: ResolveCtx): Decision[] {
+  const pubUrls = ctx.resume.publications.map((p) => p.url).filter(Boolean);
+  const linksGiven = new Set<string>();
+  return items.map(({ field, match: m }) => {
+    const d = resolve(field, m, ctx);
+    if (d.kind !== 'fill' || !m) return d;
+    const text = Array.isArray(d.value) ? d.value.join(' ') : d.value;
+    if (m.field !== 'publications' && pubUrls.some((u) => text.includes(u)))
+      return { kind: 'needs_user', reason: 'Would put a publication link in a non-publication field' };
+    if (FIELD_BY_ID.get(m.field)?.group === 'website') {
+      if (linksGiven.has(text)) return { kind: 'skip', reason: 'Link already given in another field' };
+      linksGiven.add(text);
+    }
+    return d;
+  });
+}

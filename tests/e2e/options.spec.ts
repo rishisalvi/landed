@@ -76,3 +76,35 @@ test('profile edits save and survive a reload', async () => {
   await expect(page.getByLabel('Phone')).toHaveValue('+1 555 010 0199');
   expect((await stored()).profile!.custom_fields[0]).toMatchObject({ key: 'highest_degree_earned_so_far', value: 'High school diploma' });
 });
+
+test('rules table: search, set GPA always and pronouns never, company rule, survive reload', async () => {
+  await page.getByRole('tab', { name: 'Rules' }).click();
+  await page.getByLabel('Search fields').fill('gpa');
+  await expect(page.getByLabel('Policy for Pronouns')).toHaveCount(0); // filtered out
+  await page.getByLabel('Policy for GPA', { exact: true }).selectOption('always');
+  await page.getByLabel('Search fields').fill('pronoun');
+  await page.getByLabel('Policy for Pronouns').selectOption('never');
+  await page.getByLabel('Search fields').fill('');
+  await expect(page.getByText('Always left to you').first()).toBeVisible(); // signature etc. are locked
+
+  await page.getByLabel('New company name').fill('Acme Corp');
+  await page.getByRole('button', { name: 'Add company' }).click();
+  await page.getByLabel('Policy for Desired salary').selectOption('never');
+  await page.getByRole('button', { name: 'Save rules' }).click();
+
+  await page.reload();
+  await page.getByRole('tab', { name: 'Rules' }).click();
+  await expect(page.getByLabel('Policy for GPA', { exact: true })).toHaveValue('always');
+  await expect(page.getByLabel('Policy for Pronouns')).toHaveValue('never');
+  const rules = (await stored()).profile!.rules;
+  expect(rules.companies['Acme Corp']).toEqual({ salary: { policy: 'never' } });
+});
+
+test('saved answers persist', async () => {
+  await page.getByRole('tab', { name: 'Saved answers' }).click();
+  await page.getByRole('button', { name: 'Add saved answer' }).click();
+  await page.getByLabel('Question').fill('Why {{company}}?');
+  await page.getByLabel('Answer').fill('Because {{company}} ships maps.');
+  await page.getByRole('button', { name: 'Save answers' }).click();
+  await expect.poll(async () => (await stored()).savedAnswers).toMatchObject([{ question: 'Why {{company}}?' }]);
+});

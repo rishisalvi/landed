@@ -1,0 +1,123 @@
+// The canonical field list. Patterns run on normalize()d labels. A wrong answer is worse than a blank one,
+// so patterns are narrow and confusable pairs are handled in match.ts with explicit code.
+
+export type Sensitivity = 'none' | 'demographic' | 'eligibility' | 'legal' | 'compensation' | 'left_to_you';
+
+// Where a field is allowed to match. 'personal' fields never match under References or Emergency contact.
+export type Scope = 'personal' | 'experience' | 'education' | 'any';
+
+export interface FieldDef {
+  id: string;
+  label: string;
+  sensitivity: Sensitivity;
+  scope: Scope;
+  patterns: RegExp[];
+  autocomplete?: string[];
+  group?: 'website';
+}
+
+const f = (
+  id: string,
+  label: string,
+  patterns: RegExp[],
+  extra: Partial<Omit<FieldDef, 'id' | 'label' | 'patterns'>> = {},
+): FieldDef => ({ id, label, patterns, sensitivity: 'none', scope: 'personal', ...extra });
+
+export const FIELDS: FieldDef[] = [
+  // Identity
+  f('first_name', 'First name', [/^(legal )?first name( legal)?$/, /^given name$/, /^first$/, /^first name as it appears/], { autocomplete: ['given-name'] }),
+  f('last_name', 'Last name', [/^(legal )?(last|family) name( legal)?$/, /^surname$/, /^last$/], { autocomplete: ['family-name'] }),
+  f('full_name', 'Full name', [/^(your )?(full )?(legal )?(full )?name$/, /^full legal name$/, /^name first and last$/], { autocomplete: ['name'] }),
+  f('preferred_name', 'Preferred name', [/\bpreferred (first )?name\b/, /\bnickname\b/, /\bname you (prefer|go by)\b/], { autocomplete: ['nickname'] }),
+  f('email', 'Email', [/^(confirm |re ?enter )?(your )?e ?mail( address)?$/, /^(personal |preferred )e ?mail/], { autocomplete: ['email'] }),
+  f('phone', 'Phone', [/^(your )?(mobile |cell |primary |home )?(phone|telephone|mobile|cell)( number| no)?$/, /^phone number primary$/], { autocomplete: ['tel', 'tel-national'] }),
+  f('phone_country_code', 'Phone country code', [/^(phone )?country (calling )?code$/, /^dial code$/], { autocomplete: ['tel-country-code'] }),
+  f('street', 'Street address', [/^(street )?address( line 1| 1)?$/, /^street( address)?$/, /^mailing address$/], { autocomplete: ['street-address', 'address-line1'] }),
+  f('city', 'City', [/^(current )?city( of residence)?$/, /^town( city)?$/], { autocomplete: ['address-level2'] }),
+  f('state', 'State', [/^(state|province|state province|state or province|region)( of residence)?$/], { autocomplete: ['address-level1'] }),
+  f('postal_code', 'Postal code', [/^(zip|postal|post)( ?code)?$/, /^zip postal code$/, /^postcode$/], { autocomplete: ['postal-code'] }),
+  f('country', 'Country', [/^country( of residence)?$/, /^current country$/], { autocomplete: ['country', 'country-name'] }),
+  f('location', 'Location (city, state)', [/^(current )?location$/, /^where are you (currently )?(located|based)$/, /^city and state$/, /^current city and state$/]),
+
+  // Links
+  f('linkedin', 'LinkedIn', [/\blinked ?in\b/]),
+  f('github', 'GitHub', [/\bgit ?hub\b/]),
+  f('portfolio', 'Portfolio', [/\bportfolio\b/], { group: 'website' }),
+  f('website', 'Website', [/^(personal )?(web ?site|homepage|home page|blog)( url| link)?$/, /^(your )?personal (site|web ?site)/], { autocomplete: ['url'], group: 'website' }),
+  f('other_link', 'Other link', [/^other (link|url|web ?site)/, /^additional (link|url)/, /^(url|link|links)$/], { group: 'website' }),
+  f('publications', 'Publications', [/\bpublications?\b/, /\bpublished (papers|work)\b/], { scope: 'any' }),
+
+  // Education (newest entry unless the form gives a repeat index)
+  f('school', 'School', [/^(school|university|college|institution)( name)?$/, /^name of (school|university|college|institution)$/, /^most recent (school|university|college)$/], { scope: 'education' }),
+  f('degree', 'Degree', [/^degree( type| earned| name)?$/, /^type of degree$/], { scope: 'education' }),
+  f('major', 'Major', [/^(major|majors|field of study|area of study|discipline|concentration)$/, /^major field of study$/], { scope: 'education' }),
+  f('edu_start', 'Education start', [/^start (date|year|month)$/, /^from$/, /^(date|year) started$/], { scope: 'education' }),
+  f('edu_end', 'Education end', [/^end (date|year|month)$/, /^to$/, /^(date|year) (ended|completed)$/], { scope: 'education' }),
+  f('gpa', 'GPA', [/\bgpa\b(?! scale)/, /\bgrade point average\b/, /^cumulative gpa/], { scope: 'any' }),
+  f('gpa_scale', 'GPA scale', [/\bgpa scale\b/, /^gpa out of$/], { scope: 'any' }),
+  f('graduation_date', 'Graduation date', [/\b(expected )?graduation (date|year|month)\b/, /\bwhen (do|did|will) you graduate\b/], { scope: 'any' }),
+
+  // Experience (repeat group)
+  f('exp_company', 'Employer', [/^(company|employer|organization|organisation)( name)?$/], { scope: 'experience' }),
+  f('exp_title', 'Job title', [/^(job |position )?title$/, /^(position|role)$/], { scope: 'experience' }),
+  f('exp_location', 'Job location', [/^(location|city)$/], { scope: 'experience' }),
+  f('exp_start', 'Job start', [/^start (date|month|year)$/, /^from$/], { scope: 'experience' }),
+  f('exp_end', 'Job end', [/^end (date|month|year)$/, /^to$/], { scope: 'experience' }),
+  f('exp_current', 'I currently work here', [/^i currently work here$/, /^current(ly)? (job|role|position|employer)$/], { scope: 'experience' }),
+  f('exp_description', 'Job description', [/^(role |job )?(description|responsibilities|summary)( of responsibilities)?$/], { scope: 'experience' }),
+  f('current_company', 'Current employer', [/^(current|present|most recent) (company|employer|organization)( name)?$/]),
+  f('current_title', 'Current title', [/^(current|present|most recent) (job )?(title|role|position)$/]),
+
+  // Availability
+  f('earliest_start', 'Earliest start date', [/\b(earliest|desired|available|availability|preferred) (start|starting) date\b/, /\bwhen (can|could) you start\b/, /\bavailable to start\b/, /^start date$/, /\bnotice period\b/]),
+  f('relocate', 'Willing to relocate', [/\brelocat(e|ion|ing)\b/]),
+  f('travel_percent', 'Travel %', [/\b(percent|percentage) (of )?travel\b/, /\btravel (percent|percentage)\b/, /\bhow much travel\b/]),
+
+  // Compensation. current_salary is matched only to refuse it.
+  f('salary', 'Desired salary', [/\b(desired|expected|target) (annual |base )?(salary|compensation|pay)\b/, /\b(salary|compensation|pay) (expectations?|requirements?)\b/, /\bexpected (annual |base )?(salary|compensation)\b/], { sensitivity: 'compensation' }),
+  f('current_salary', 'Current salary', [/\b(current|present|previous|most recent) (annual |base )?(salary|compensation|pay)\b/, /\bsalary history\b/], { sensitivity: 'compensation' }),
+
+  // Eligibility (classified in match.ts for polarity; patterns here only list them)
+  f('authorized_to_work', 'Authorized to work', [], { sensitivity: 'eligibility' }),
+  f('sponsorship_now', 'Needs sponsorship now', [], { sensitivity: 'eligibility' }),
+  f('sponsorship_now_or_future', 'Needs sponsorship now or in future', [], { sensitivity: 'eligibility' }),
+  f('visa_status', 'Visa status', [/\b(visa|immigration|citizenship) (status|type)\b/, /\bcurrent visa\b/], { sensitivity: 'eligibility' }),
+  f('over_18', 'Over 18', [], { sensitivity: 'legal' }),
+  f('over_21', 'Over 21', [], { sensitivity: 'legal' }),
+  f('date_of_birth', 'Date of birth', [/\bdate of birth\b/, /\bbirth ?date\b/, /\bdob\b/, /\bbirthday\b/], { sensitivity: 'legal', autocomplete: ['bday'] }),
+
+  // Common
+  f('how_did_you_hear', 'How did you hear about us', [/\bhow did you (hear|find|learn)\b/, /\bwhere did you (hear|find|learn)\b/, /^(referral |application )?source$/, /\bhow were you referred\b/]),
+  f('worked_here_before', 'Worked here before', [/\b(have you )?(ever |previously |formerly )(been )?(worked|employed)\b/, /\b(former|previous|past) employee\b/, /\bcurrent or former employee\b/, /\b(worked|been employed) (here|for us|at this company)\b/, /\bworked (for|at|with) (us|this company|.+) (before|previously)\b/]),
+  f('applied_before', 'Applied here before', [/\b(ever |previously )applied\b/, /\bapplied (to|with|at|for) .*(before|previously)\b/]),
+  f('relatives_at_company', 'Relatives at the company', [/\brelatives?\b/, /\bfamily members?\b.*\b(work|employ)/, /\brelated to (anyone|an employee|any employee)\b/]),
+  f('referred_by', 'Referred by', [/\b(who )?referred (you|by)\b/, /\breferrer\b/, /\bemployee referral\b/, /\breferral name\b/]),
+
+  // Demographic (race vs Hispanic handled in match.ts)
+  f('gender', 'Gender', [/\bgender\b(?! identity same)/, /^sex$/], { sensitivity: 'demographic', autocomplete: ['sex'] }),
+  f('race_ethnicity', 'Race / ethnicity', [], { sensitivity: 'demographic' }),
+  f('hispanic_latino', 'Hispanic or Latino', [], { sensitivity: 'demographic' }),
+  f('veteran_status', 'Veteran status', [/\bveteran\b/, /\bmilitary (service|status)\b/, /\barmed forces\b/], { sensitivity: 'demographic' }),
+  f('disability_status', 'Disability status', [/\bdisabilit(y|ies)\b/, /\bhandicap/], { sensitivity: 'demographic' }),
+  f('sexual_orientation', 'Sexual orientation', [/\bsexual orientation\b/, /\blgbt/], { sensitivity: 'demographic' }),
+  f('transgender', 'Transgender', [/\btransgender\b/, /\btrans experience\b/, /\bgender identity same as\b/], { sensitivity: 'demographic' }),
+  f('pronouns', 'Pronouns', [/\bpronouns?\b/], { sensitivity: 'demographic' }),
+
+  // Legal, and things I always do myself (hard rule 5)
+  f('criminal_history', 'Criminal history', [/\bconvicted\b/, /\bfelony\b/, /\bcriminal\b/, /\bmisdemeanor\b/], { sensitivity: 'legal' }),
+  f('signature', 'Signature', [/\bsignature\b/, /\b(e ?sign|electronic(ally)? sign)/, /^sign (here|your name)/, /\btype your (full )?name to sign\b/], { sensitivity: 'left_to_you', scope: 'any' }),
+  f('attestation', 'Attestation', [/^i (certify|attest|acknowledge|agree|confirm|understand|have read)\b/, /\bterms (and|of) (conditions|service|use)\b/, /\bprivacy (policy|notice)\b/, /\bconsent\b/], { sensitivity: 'left_to_you', scope: 'any' }),
+  f('government_id', 'SSN or government ID', [/\bsocial security\b/, /\bssn\b/, /\bnational (id|insurance)\b/, /\bgovernment (issued )?id\b/, /\bpassport number\b/, /\bdrivers? licen[cs]e number\b/, /\btax id\b/], { sensitivity: 'left_to_you', scope: 'any' }),
+  f('password', 'Password', [/\bpassword\b/, /\bpasscode\b/], { sensitivity: 'left_to_you', scope: 'any' }),
+
+  // Files and long answers
+  f('resume_file', 'Resume', [/^(resume|cv|resume cv|cv resume)( upload| attachment| file)?$/, /\b(upload|attach) (your )?(resume|cv)\b/]),
+  f('cover_letter', 'Cover letter', [/\bcover letter\b/]),
+];
+
+export const FIELD_BY_ID = new Map(FIELDS.map((d) => [d.id, d]));
+export const DEMOGRAPHIC_IDS = FIELDS.filter((d) => d.sensitivity === 'demographic').map((d) => d.id);
+// Never answered from the profile: always "needs you".
+export const NEVER_ANSWER = new Set(['current_salary', 'applied_before', 'referred_by', 'criminal_history']);
+
+export const sensitivityOf = (field: string): Sensitivity => FIELD_BY_ID.get(field)?.sensitivity ?? 'none';

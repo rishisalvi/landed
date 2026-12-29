@@ -64,3 +64,13 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .sides pre:last-child { background: var(--add); }
 .unparsed { margin: 0; padding-left: 18px; }
 @media (max-width: 600px) { .sides { grid-template-columns: 1fr; } }
+.search { width: 100%; box-sizing: border-box; margin-top: 4px; }
+.rules { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+.rules th, .rules td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rules thead th { position: sticky; top: 0; background: var(--bg); }
+.rules tbody th { font-weight: 500; }
+.rules code { font-size: 11px; color: var(--muted); margin-left: 4px; }
+.badge { margin-left: 6px; font-size: 11px; padding: 1px 6px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-fg); }
+.block { display: block; }
+.narrow { width: 5em; }
+@media (max-width: 700px) { .rules thead { display: none; } .rules tr, .rules th, .rules td { display: block; } }

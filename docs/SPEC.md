@@ -156,3 +156,14 @@ After I submit, detect the confirmation page or offer "Mark as applied". Save co
 - **ATS-prefilled values** (such as a Workday resume parse) are kept. Mismatches are flagged for review and are overwritten only with `overwrite: true`.
 - **"Zero network requests"** means requests from extension contexts. The page's own requests, such as typeahead lookups, are not counted.
 - **Match and resolve run in the service worker.** The content script receives only the values it fills, never the whole profile.
+
+## Decisions (Phases 1 and 2)
+
+- **Several resumes:** each resume keeps its own parsed history (`resumes[]` in the profile). A single `resume:` section in profile.yaml imports as the resume labelled "Default".
+- **Custom fields** (`custom_fields`): your own questions, with a label, synonyms and a value. They match by exact wording first and fuzzily below 0.9, which fills with a review highlight. Their rules use the field's key.
+- **Saved answers** follow the rule `saved_answers` (default `required_only`). A token without a value, such as `{{company}}` on an unknown company, makes the answer unusable.
+- **Sponsorship:** "Do you require sponsorship?" with no time stated is read as now or in the future, and it is answered Yes if either stored answer is Yes. If either answer is unset, it asks.
+- **Eligibility country** comes from the question, then the job's location, and is never assumed from the profile. Otherwise it asks.
+- **A rule whose `when` fails** is skipped, and the next precedence level applies.
+- **Two plausible fields for one label** (for example "GitHub or portfolio link") means no match: ask me.
+- **"Current company" and "current title"** come only from a job marked current, never from the most recent past job.

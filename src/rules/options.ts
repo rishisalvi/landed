@@ -1,0 +1,74 @@
+import { normalize } from './normalize';
+
+// Map my value to the page's wording. Returns the option text, or null when nothing fits confidently.
+
+const DECLINE = [
+  'decline', 'decline to self identify', 'decline to identify', 'decline to answer', 'decline to state', 'decline to disclose',
+  'i dont wish to answer', 'i do not wish to answer', 'i dont want to answer', 'i do not want to answer',
+  'prefer not to say', 'prefer not to answer', 'i prefer not to answer', 'i prefer not to say', 'prefer not to disclose',
+  'i choose not to disclose', 'choose not to disclose', 'i choose not to answer', 'not wish to self identify',
+  'i do not wish to self identify', 'i dont wish to self identify', 'i do not wish to provide this information',
+];
+// "No", "Other" and "I am not a veteran" are answers, not declines.
+export const isDecline = (option: string) => {
+  const n = normalize(option);
+  return DECLINE.some((d) => n === d || n.startsWith(d + ' '));
+};
+
+const YES = ['yes', 'y', 'true', 'i am', 'i do', 'i have', 'i will', 'correct'];
+const NO = ['no', 'n', 'false', 'i am not', 'i do not', 'i dont', 'i have not', 'i will not', 'i wont'];
+const leads = (n: string, words: string[]) => words.some((w) => n === w || n.startsWith(w + ' '));
+// Negatives first: "I am not a veteran" starts with "I am".
+const polarity = (o: string) => (leads(normalize(o), NO) ? false : leads(normalize(o), YES) ? true : null);
+
+const ALIASES: string[][] = [
+  ['united states', 'united states of america', 'usa', 'us', 'u s', 'u s a', 'america'],
+  ['united kingdom', 'uk', 'great britain', 'britain', 'england'],
+  ['canada', 'ca'],
+  ['remote', 'fully remote', 'work from home'],
+  ['onsite', 'on site', 'in office', 'in person'],
+];
+const US_STATES: Record<string, string> = {
+  al: 'alabama', ak: 'alaska', az: 'arizona', ar: 'arkansas', ca: 'california', co: 'colorado', ct: 'connecticut', de: 'delaware',
+  dc: 'district of columbia', fl: 'florida', ga: 'georgia', hi: 'hawaii', id: 'idaho', il: 'illinois', in: 'indiana', ia: 'iowa',
+  ks: 'kansas', ky: 'kentucky', la: 'louisiana', me: 'maine', md: 'maryland', ma: 'massachusetts', mi: 'michigan', mn: 'minnesota',
+  ms: 'mississippi', mo: 'missouri', mt: 'montana', ne: 'nebraska', nv: 'nevada', nh: 'new hampshire', nj: 'new jersey',
+  nm: 'new mexico', ny: 'new york', nc: 'north carolina', nd: 'north dakota', oh: 'ohio', ok: 'oklahoma', or: 'oregon',
+  pa: 'pennsylvania', ri: 'rhode island', sc: 'south carolina', sd: 'south dakota', tn: 'tennessee', tx: 'texas', ut: 'utah',
+  vt: 'vermont', va: 'virginia', wa: 'washington', wv: 'west virginia', wi: 'wisconsin', wy: 'wyoming',
+};
+for (const [abbr, name] of Object.entries(US_STATES)) ALIASES.push([name, abbr]);
+
+const aliasesOf = (n: string) => ALIASES.find((a) => a.includes(n)) ?? [n];
+
+// "3 years" fits "2-4 years", "3+ years", "less than 5 years".
+function inRange(value: number, option: string): boolean {
+  const n = normalize(option);
+  let m = n.match(/^(\d+) (?:to )?(\d+)\b/);
+  if (m) return value >= Number(m[1]) && value <= Number(m[2]);
+  m = n.match(/^(\d+) (?:plus|or more)\b/) ?? option.match(/^(\d+)\s*\+/);
+  if (m) return value >= Number(m[1]);
+  m = n.match(/^(?:less than|under|fewer than) (\d+)\b/);
+  if (m) return value < Number(m[1]);
+  return false;
+}
+
+export function matchOption(value: string | boolean | number, options: string[], opts: { sensitive?: boolean } = {}): string | null {
+  const real = options.filter((o) => normalize(o) !== '' && !/^(select|choose|please select)\b/i.test(o.trim()));
+  const one = (xs: string[]) => (xs.length === 1 ? xs[0]! : null);
+
+  if (value === 'decline') return one(real.filter(isDecline));
+  if (typeof value === 'boolean') return one(real.filter((o) => polarity(o) === value));
+  if (typeof value === 'number') return opts.sensitive ? null : one(real.filter((o) => inRange(value, o)));
+
+  const v = normalize(value);
+  const exact = real.filter((o) => normalize(o) === v);
+  if (exact.length) return one(exact);
+  const alias = aliasesOf(v);
+  const viaAlias = real.filter((o) => alias.includes(normalize(o)));
+  if (viaAlias.length) return one(viaAlias);
+  const years = v.match(/^(\d+(?:\.\d+)?) (years?|yrs?)$/);
+  if (years && !opts.sensitive) return one(real.filter((o) => inRange(Number(years[1]), o)));
+  // Never "Other" or the closest option for sensitive fields.
+  return null;
+}
