@@ -35,7 +35,9 @@ const countryIn = (n: string) => COUNTRIES.find(([re]) => re.test(n))?.[1];
 
 // Confusable pairs get explicit code, not patterns: these answers are often opposites.
 function classify(n: string): Omit<FieldMatch, 'source' | 'confidence'> | null {
-  if (/\bsponsor(ship|ed)?\b|\bh ?1 ?b\b|\bvisa (support|transfer)\b/.test(n)) {
+  // "Require employer support to obtain authorization" asks about sponsorship, not current authorization.
+  const support = /\b(require|need)\b.*\b(employer|company|immigration|visa) support\b|\bimmigration support\b|\bsupport to (obtain|maintain|get)\b.*\b(authori[sz]ation|visa|work permit|status)\b/.test(n);
+  if (support || /\bsponsor(ship|ed)?\b|\bh ?1 ?b\b|\bvisa (support|transfer)\b/.test(n)) {
     const negated = /\bwithout\b.*\bsponsor|\bnot (need|require)\b|\bno sponsorship\b/.test(n);
     const future = /\bfuture\b|\bat any (point|time)\b|\bgoing forward\b|\bwill you\b|\bnow or later\b/.test(n);
     const nowOnly = /\b(currently|right now|at this time|presently|today)\b|\bnow\b(?! or)/.test(n) && !future;

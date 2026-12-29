@@ -49,9 +49,11 @@ export function visible(el: Element): boolean {
   if (h.closest('[aria-hidden="true"], [hidden], [inert]')) return false;
   // Choices and file inputs are often styled invisible on purpose (their label is shown); text-like
   // controls that are transparent or 1px clipped are honeypots.
-  const styled = h instanceof HTMLInputElement && /^(radio|checkbox|file)$/.test(h.type);
+  // react-select also hides its input (opacity 0) behind the chosen value.
+  const styled = h instanceof HTMLInputElement && (/^(radio|checkbox|file)$/.test(h.type) || h.getAttribute('role') === 'combobox');
   if (typeof h.checkVisibility === 'function' && !h.checkVisibility({ opacityProperty: !styled, visibilityProperty: true })) return false;
-  const r = h.getBoundingClientRect();
+  // Typeahead inputs shrink to their text (react-select): judge them by their box instead.
+  const r = (h.getAttribute('role') === 'combobox' && h instanceof HTMLInputElement ? h.parentElement ?? h : h).getBoundingClientRect();
   if (styled ? r.width < 1 || r.height < 1 : r.width <= 2 || r.height <= 2) return false;
   // Offscreen tricks are a common honeypot.
   return r.right > 0 && r.bottom > -h.ownerDocument.documentElement.scrollHeight && r.left < (h.ownerDocument.defaultView?.innerWidth ?? 1e6) + 1;
@@ -65,11 +67,30 @@ export function labelOf(el: Element, group?: Element): string {
     const t = clean(lb.split(/\s+/).map((id) => byId(target, id)).filter(Boolean).map((n) => textOf(n!)).join(' '));
     if (t) return t;
   }
+  // A listbox button's aria-label repeats its current value ("Country United States Required").
+  if (!group && el.getAttribute('aria-haspopup') === 'listbox') {
+    const forLabel = el.id ? rootOf(el).querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+    if (forLabel && textOf(forLabel)) return textOf(forLabel);
+    const legend = el.closest('fieldset')?.querySelector(':scope > legend');
+    if (legend && textOf(legend)) return textOf(legend);
+    const own = clean(el.textContent);
+    const rest = clean((el.getAttribute('aria-label') ?? '').replace(own, '').replace(/\brequired\b/i, ''));
+    if (rest) return rest;
+  }
   const al = clean(target.getAttribute('aria-label'));
+  // A bare part ("Year") inside a labelled fieldset: "To (Actual or Expected) Year".
+  if (al && PART.test(al) && al.split(/\s+/).length === 1) {
+    const legend = target.closest('fieldset')?.querySelector(':scope > legend');
+    if (legend && textOf(legend)) return `${textOf(legend)} ${al}`;
+  }
   if (al) return al;
   if (group?.tagName === 'FIELDSET') {
     const legend = group.querySelector(':scope > legend');
     if (legend) return textOf(legend);
+    // No legend: a leading <label> that names no choice is the question.
+    const lead = group.querySelector(':scope > label');
+    const own = lead?.getAttribute('for');
+    if (lead && textOf(lead) && !(own && group.querySelector(`#${CSS.escape(own)}[type=radio], #${CSS.escape(own)}[type=checkbox]`))) return textOf(lead);
   }
   if (group && group.tagName !== 'FIELDSET') {
     // Choice groups without a legend: the question is the text just before the choices.
@@ -131,7 +152,7 @@ export function readValue(el: Element, type: ControlType): string | string[] | n
     }
     case 'checkbox': {
       const input = el as HTMLInputElement;
-      const group = input.name ? [...rootOf(el).querySelectorAll<HTMLInputElement>(`input[type=checkbox][name="${CSS.escape(input.name)}"]`)] : [input];
+      const group = checkboxGroup(input, input.name ? [...rootOf(el).querySelectorAll<HTMLInputElement>(`input[type=checkbox][name="${CSS.escape(input.name)}"]`)] : [input]);
       if (group.length > 1) return group.filter((c) => c.checked).map(choiceLabel);
       return input.checked ? 'checked' : null;
     }
@@ -142,8 +163,13 @@ export function readValue(el: Element, type: ControlType): string | string[] | n
       return type === 'multiselect' ? picked : (picked[0] ?? null);
     }
     case 'combobox': {
-      const t = el instanceof HTMLInputElement ? el.value : clean(el.textContent);
+      const t = el instanceof HTMLInputElement ? el.value || chosenValue(el) : clean(el.textContent);
       return t && !PLACEHOLDER.test(t) ? t : null;
+    }
+    case 'typeahead': {
+      const chosen = selectedList(el);
+      if (chosen) return chosen.length ? chosen.join(', ') : null;
+      return (el as HTMLInputElement).value || chosenValue(el) || null;
     }
     case 'richtext':
       return clean(el.textContent) || null;
@@ -158,11 +184,39 @@ export function readValue(el: Element, type: ControlType): string | string[] | n
   }
 }
 
+// react-select shows the chosen option in a "single-value" element and leaves its input empty.
+function chosenValue(el: Element): string {
+  for (let n = el.parentElement, i = 0; n && i < 4; n = n.parentElement, i++) {
+    const v = n.querySelector('[class*="single-value" i], [class*="singleValue"]');
+    if (v) return clean(v.textContent);
+  }
+  return '';
+}
+
+// A search box that keeps the chosen items in a list beside it (multi-select pickers).
+function selectedList(el: Element): string[] | null {
+  for (let n = el.parentElement, i = 0; n && i < 3; n = n.parentElement, i++) {
+    const list = n.querySelector('[role=listbox][aria-label*="selected" i]');
+    if (list) {
+      const items = list.querySelectorAll('[role=option]').length ? list.querySelectorAll('[role=option]') : list.querySelectorAll(':scope > li');
+      return [...new Set([...items].map((li) => clean(li.textContent)).filter(Boolean))];
+    }
+  }
+  return null;
+}
+
+const DATE_FORMAT = /\b(MM|DD)[/.-](DD|MM)[/.-](YYYY|YY)\b|\bYYYY[/.-]MM[/.-]DD\b/i;
+
 function controlType(el: Element): ControlType | null {
   const role = el.getAttribute('role');
+  if (el instanceof HTMLButtonElement) return el.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : null;
   if (el instanceof HTMLInputElement) {
     if (SKIP_INPUT.has(el.type)) return null;
     if (role === 'combobox') return /list|both/.test(el.getAttribute('aria-autocomplete') ?? '') ? 'typeahead' : 'combobox';
+    // The value box a listbox button keeps beside itself (Workday) is part of that button.
+    const prev = el.previousElementSibling;
+    if (prev?.getAttribute('aria-haspopup') === 'listbox' && (el.value === '' || el.value === prev.getAttribute('value'))) return null;
+    if (role !== 'spinbutton' && el.type !== 'tel' && selectedList(el)) return 'typeahead';
     return ({ radio: 'radio', checkbox: 'checkbox', file: 'file', number: 'number', date: 'date', month: 'date', tel: 'phone' } as Record<string, ControlType>)[el.type] ?? 'text';
   }
   if (el instanceof HTMLSelectElement) return el.multiple ? 'multiselect' : 'select';
@@ -178,6 +232,22 @@ let counter = 0;
 const ids = new WeakMap<Element, string>();
 export const idOf = (el: Element) => ids.get(el) ?? (ids.set(el, `f${++counter}`), ids.get(el)!);
 
+// Same-name checkboxes count as one question only inside one block; repeated sections reuse names.
+// Nameless ones are one question when they share a fieldset or group.
+export function checkboxGroup(input: HTMLInputElement, sameName: HTMLInputElement[]): HTMLInputElement[] {
+  if (input.name) {
+    for (let n = input.parentElement, i = 0; n && i < 4; n = n.parentElement, i++) {
+      const inside = sameName.filter((m) => n!.contains(m));
+      if (inside.length > 1) return inside;
+      if (/^(SECTION|FIELDSET|FORM)$/.test(n.tagName)) break;
+    }
+    return [input];
+  }
+  const box = input.closest('fieldset, [role=group], [role=grid]');
+  const all = box ? [...box.querySelectorAll<HTMLInputElement>('input[type=checkbox]:not([name])')] : [];
+  return all.length > 1 ? all : [input];
+}
+
 export function scan(doc: Document, isVisible: (el: Element) => boolean = visible): Scanned {
   const all = deepAll(doc);
   const consumed = new Set<Element>();
@@ -189,10 +259,15 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
   const push = (el: Element, type: ControlType, group: Element | undefined, extra: Partial<FieldDescriptor> = {}) => {
     const rawLabel = labelOf(el, group);
     const label = rawLabel.replace(/\s*\*\s*/g, ' ').replace(/\(required\)/i, '').trim();
-    const section = sectionOf(el, group);
-    const key = `${section}|${label}`;
-    const repeat = sectionCount.get(key) ?? 0; // "Company" in the 2nd experience block
-    sectionCount.set(key, repeat + 1);
+    const rawSection = sectionOf(el, group);
+    // "Work Experience 2" is the second repeat of "Work Experience", whatever came before it.
+    const numbered = rawSection?.match(/^(.*\S)\s+(\d{1,2})$/);
+    const section = numbered ? numbered[1] : rawSection;
+    const key = `${rawSection}|${label}`;
+    const counted = sectionCount.get(key) ?? 0; // "Company" in the 2nd experience block
+    sectionCount.set(key, counted + 1);
+    const repeat = numbered ? Number(numbered[2]) - 1 + counted : counted;
+    const part = (el.getAttribute('aria-label') ?? '').trim().toLowerCase();
     const required: Required = /\(optional\)/i.test(rawLabel) ? 'no' : marked(rawLabel) || isReq(group ?? el) ? 'yes' : 'unknown';
     const id = idOf(group ?? el);
     els.set(id, group && (type === 'date_split' || type === 'phone') ? group : el);
@@ -206,7 +281,9 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
       currentValue: readValue(group && type === 'date_split' ? group : el, type),
       autocomplete: el.getAttribute('autocomplete') ?? undefined,
       ...(repeat ? { repeatIndex: repeat } : {}),
+      ...(type !== 'date_split' && /^(year|month|day)$/.test(part) ? { datePart: part as 'year' | 'month' | 'day' } : {}),
       ...((el as HTMLInputElement).maxLength > 0 ? { maxLength: (el as HTMLInputElement).maxLength } : {}),
+      ...(DATE_FORMAT.test((el as HTMLInputElement).placeholder ?? '') ? { dateFormat: (el as HTMLInputElement).placeholder.match(DATE_FORMAT)![0].toUpperCase() } : {}),
       // Hard rule 5 by control type, not label: any password input is left to me.
       ...(el instanceof HTMLInputElement && el.type === 'password' ? { hint: { field: 'password', confidence: 1, source: 'adapter' as const, evidence: 'password input' } } : {}),
       ...extra,
@@ -217,9 +294,11 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
   for (const g of all.filter((e) => e.matches('fieldset, [role=group]'))) {
     const ctls = [...g.querySelectorAll('input:not([type=hidden]), select')].filter((c) => !consumed.has(c));
     if (ctls.length < 2 || !ctls.some(isVisible)) continue;
-    if (ctls.every((c) => PART.test(labelOf(c)))) {
+    if (ctls.every((c) => PART.test(c.getAttribute('aria-label') ?? '') || PART.test(labelOf(c)))) {
       ctls.forEach((c) => consumed.add(c));
-      push(ctls[0]!, 'date_split', g);
+      // Workday labels the group "current value is 9/2026"; the question is the fieldset's legend.
+      const legend = g.tagName !== 'FIELDSET' ? g.closest('fieldset')?.querySelector(':scope > legend') : null;
+      push(ctls[0]!, 'date_split', g, legend && textOf(legend) ? { label: textOf(legend).replace(/\s*\*\s*/g, ' ').trim() } : {});
     } else {
       const tel = ctls.find((c) => c instanceof HTMLInputElement && c.type === 'tel');
       const code = ctls.find((c) => c instanceof HTMLSelectElement && [...c.options].filter((o) => /\+\d/.test(o.text)).length >= 2);
@@ -236,15 +315,19 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
     if (!type) continue;
     const input = el as HTMLInputElement;
     if (type === 'radio' || type === 'checkbox') {
-      const members = input.name ? [...rootOf(el).querySelectorAll<HTMLInputElement>(`input[type=${type}][name="${CSS.escape(input.name)}"]`)] : [input];
+      let members = input.name ? [...rootOf(el).querySelectorAll<HTMLInputElement>(`input[type=${type}][name="${CSS.escape(input.name)}"]`)] : [input];
+      if (type === 'checkbox') members = checkboxGroup(input, members);
       const visibleChoice = (c: HTMLInputElement) => isVisible(c) || isVisible(c.closest('label') ?? c);
       if (!members.some(visibleChoice)) continue;
       if (members.length > 1 || type === 'radio') {
-        const gkey = `${type}:${input.name}`;
+        const gkey = `${type}:${input.name || idOf(members[0]!)}`;
         if (seenGroups.has(gkey)) continue;
         seenGroups.add(gkey);
         // The question is the group's label, not the first choice's.
+        members.forEach((m) => m !== el && consumed.add(m));
         let group: Element | null = el.closest('fieldset, [role=radiogroup], [role=group]');
+        // A nameless inner fieldset (a grid of choices) takes the question from the fieldset around it.
+        while (group?.tagName === 'FIELDSET' && !group.querySelector(':scope > legend') && group.parentElement?.closest('fieldset')) group = group.parentElement.closest('fieldset');
         if (!group) for (group = el.parentElement; group && !members.every((m) => group!.contains(m)); group = group.parentElement);
         const required = members.some(isReq);
         push(el, type, group ?? undefined, {
@@ -276,7 +359,10 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
 const CAPTCHA = 'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], iframe[src*="challenges.cloudflare"], iframe[title*="captcha" i], .g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey]';
 function blockers(all: Element[], isVisible: (el: Element) => boolean): Blocker[] {
   const out: Blocker[] = [];
-  if (all.some((e) => e.matches(CAPTCHA))) out.push('captcha');
+  // Only a CAPTCHA I can see stops the run: invisible reCAPTCHA (a parked badge, a hidden challenge) loads on
+  // every Greenhouse and Ashby form and only matters at submit, which is mine anyway.
+  const passive = (e: Element) => !!e.closest('.grecaptcha-badge') || /[?&]size=invisible\b/.test(e.getAttribute('src') ?? '');
+  if (all.some((e) => e.matches(CAPTCHA) && !passive(e) && isVisible(e))) out.push('captcha');
   const pw = all.filter((e) => e instanceof HTMLInputElement && e.type === 'password' && isVisible(e));
   if (pw.length >= 2 || pw.some((e) => /create|confirm|re-?enter|verify/i.test(labelOf(e)))) out.push('account');
   else if (pw.length && all.some((e) => e.matches('button, input[type=submit], [role=button], a') && /^\s*(sign|log) ?in\b/i.test((e as HTMLInputElement).value || e.textContent || ''))) out.push('sign_in');

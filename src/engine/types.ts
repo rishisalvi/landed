@@ -20,6 +20,8 @@ export interface FieldDescriptor {
   repeatIndex?: number;
   hint?: FieldMatch; // the adapter's own mapping, when it has one
   maxLength?: number;
+  dateFormat?: string; // e.g. MM/DD/YYYY, from the placeholder or the adapter
+  datePart?: 'year' | 'month' | 'day'; // a lone box for one part of a date
 }
 
 export type MatchSource = 'adapter' | 'autocomplete' | 'synonym' | 'saved' | 'fuzzy' | 'ai';

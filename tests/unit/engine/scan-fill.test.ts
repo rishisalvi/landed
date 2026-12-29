@@ -172,6 +172,18 @@ describe('audit fixes', () => {
     expect(s.fields[0]).toMatchObject({ hint: { field: 'password' } });
   });
 
+  it('an invisible reCAPTCHA badge or a hidden challenge is not a CAPTCHA to stop for (Greenhouse, Ashby)', () => {
+    // Shape from real captures: the badge parked offscreen bottom-right, the challenge frame hidden until submit.
+    const s = page(`
+      <div class="grecaptcha-badge" data-style="bottomright"><div class="grecaptcha-logo"><iframe title="reCAPTCHA" src="https://www.recaptcha.net/recaptcha/enterprise/anchor?ar=1&size=invisible"></iframe></div></div>
+      <div class="offscreen"><iframe title="recaptcha challenge expires in two minutes" src="https://www.recaptcha.net/recaptcha/enterprise/bframe?hl=en"></iframe></div>
+      <label>Email <input></label>`);
+    expect(s.blockers).toEqual([]);
+    // A challenge that is showing, or a checkbox widget, is.
+    expect(page('<iframe title="recaptcha challenge expires in two minutes" src="https://www.recaptcha.net/recaptcha/enterprise/bframe"></iframe>').blockers).toEqual(['captcha']);
+    expect(page('<div class="g-recaptcha" data-sitekey="x"><iframe title="reCAPTCHA" src="https://www.google.com/recaptcha/api2/anchor?size=normal"></iframe></div>').blockers).toEqual(['captcha']);
+  });
+
   it('reports CAPTCHAs and account-creation forms (finding 5)', () => {
     const s = page('<div class="g-recaptcha"><iframe title="reCAPTCHA" src="about:blank"></iframe></div><label>Email <input></label><label>Password <input type="password"></label><label>Confirm password <input type="password"></label>');
     expect(s.blockers).toEqual(expect.arrayContaining(['captcha', 'account']));
@@ -192,5 +204,100 @@ describe('audit fixes', () => {
     scan(document, vis);
     expect(built).toBe(before);
     expect(scan(document, vis).fields[0]!.label).toBe('Name hint');
+  });
+});
+
+describe('real-site shapes (from Workday, Greenhouse and Ashby captures)', () => {
+  it('a listbox button is a dropdown labelled by its label, not by its current value; its value input is not a field', () => {
+    const s = page(`
+      <div><label for="c"><span>Country<abbr>*</abbr></span></label>
+        <button aria-haspopup="listbox" type="button" value="v1" aria-label="Country United States of America Required" id="c">United States of America</button><input type="text" value="v1"></div>
+      <div><label for="st">State</label><button aria-haspopup="listbox" type="button" id="st">Select One</button><input type="text" value=""></div>`);
+    expect(s.fields.map((f) => [f.label, f.type, f.currentValue, f.required])).toEqual([
+      ['Country', 'combobox', 'United States of America', 'yes'],
+      ['State', 'combobox', null, 'no'],
+    ]);
+  });
+
+  it('a search box with a selected-items list is a typeahead whose value is the selection', () => {
+    const s = page(`<label for="src">How did you hear about us?</label>
+      <div><input id="src" placeholder="Search" aria-required="true" value=""><ul role="listbox" aria-label="items selected"><li role="presentation"><div>NVIDIA.COM</div></li></ul></div>`);
+    expect(byLabel(s, 'How did you hear about us?').f).toMatchObject({ type: 'typeahead', currentValue: 'NVIDIA.COM' });
+  });
+
+  it('same-name checkboxes in separate repeated blocks are separate questions', () => {
+    const s = page(`
+      <section><h3>Work Experience 1</h3><label for="a">I currently work here</label><input id="a" type="checkbox" name="currentlyWorkHere" checked></section>
+      <section><h3>Work Experience 2</h3><label for="b">I currently work here</label><input id="b" type="checkbox" name="currentlyWorkHere"></section>`);
+    expect(s.fields.map((f) => [f.label, f.type, f.currentValue])).toEqual([
+      ['I currently work here', 'checkbox', 'checked'],
+      ['I currently work here', 'checkbox', null],
+    ]);
+  });
+
+  it('nameless checkboxes in one group are one question, labelled by the outer legend', () => {
+    const s = page(`<fieldset><legend>What are your areas of interest? *</legend>
+      <fieldset aria-required="true"><div role="grid">
+        <div><input id="x1" type="checkbox"><label for="x1">Robotics</label></div>
+        <div><input id="x2" type="checkbox"><label for="x2">Graphics</label></div>
+      </div></fieldset></fieldset>`);
+    expect(s.fields.map((f) => [f.label, f.type, f.options, f.required])).toEqual([['What are your areas of interest?', 'checkbox', ['Robotics', 'Graphics'], 'yes']]);
+  });
+
+  it('a lone "Year" box takes its fieldset legend', () => {
+    const s = page(`<fieldset><legend><label>To (Actual or Expected)</label></legend><div role="group"><input role="spinbutton" aria-label="Year" value="2029"></div></fieldset>`);
+    expect(s.fields.map((f) => f.label)).toEqual(['To (Actual or Expected) Year']);
+  });
+
+  it('a date box records the format its placeholder asks for', () => {
+    const s = page(`<label for="d">Start date</label><input id="d" placeholder="MM/DD/YYYY">`);
+    expect(byLabel(s, 'Start date').f.dateFormat).toBe('MM/DD/YYYY');
+  });
+});
+
+describe('dropdown options must come from the list that opened', () => {
+  it('a dropdown with no aria-controls ignores option lists that were already on the page', async () => {
+    document.body.innerHTML = `
+      <ul role="listbox" aria-label="List of countries"><li role="option">United States</li><li role="option">Canada</li></ul>
+      <label for="c">Country</label><button id="c" aria-haspopup="listbox" type="button">Select One</button>`;
+    const el = document.getElementById('c')!;
+    const out = await fillOne(el, { id: 'c', type: 'combobox', value: 'United States' } as never);
+    expect(out.status).toBe('needs_user'); // never clicks the phone-country list
+  });
+});
+
+describe('Ashby-style choice groups', () => {
+  it('a fieldset whose question is a <label> (no legend) uses that label, not the choices', () => {
+    const s = page(`<fieldset><label for="q">What is your current US work authorization?</label>
+      <div><input type="radio" id="r0" name="g"><label for="r0">US Citizen / Permanent Resident</label></div>
+      <div><input type="radio" id="r1" name="g"><label for="r1">Student visa (F-1)</label></div></fieldset>`);
+    expect(s.fields.map((f) => [f.label, f.options])).toEqual([['What is your current US work authorization?', ['US Citizen / Permanent Resident', 'Student visa (F-1)']]]);
+  });
+});
+
+describe('repeated blocks and segmented dates (Workday)', () => {
+  it('numbered block headings count as the Nth repeat, not the first job again', () => {
+    const s = page(`<div><h3>Work Experience 1</h3><label for="a">Company</label><input id="a"></div>
+      <div><h3>Work Experience 2</h3><label for="b">Company</label><input id="b"></div>`);
+    expect(s.fields.map((f) => [f.section, f.repeatIndex ?? 0])).toEqual([['Work Experience', 0], ['Work Experience', 1]]);
+  });
+  it('month and year spin boxes in a labelled fieldset are one date', () => {
+    const s = page(`<fieldset><legend><label>From</label></legend><div role="group">
+      <input role="spinbutton" aria-label="Month" value=""><input role="spinbutton" aria-label="Year" value=""></div></fieldset>`);
+    expect(s.fields.map((f) => [f.label, f.type])).toEqual([['From', 'date_split']]);
+  });
+  it('a lone year box is marked as a year part', () => {
+    const s = page(`<fieldset><legend><label>To (Actual or Expected)</label></legend><div role="group"><input role="spinbutton" aria-label="Year" value=""></div></fieldset>`);
+    expect(s.fields[0]).toMatchObject({ label: 'To (Actual or Expected) Year', datePart: 'year' });
+  });
+  it('a listbox button with no <label> takes its fieldset legend, not "Yes Required"', () => {
+    const s = page(`<fieldset><legend><div><p>Are you legally authorized to work here?<abbr title="required">*</abbr></p></div></legend>
+      <div><button aria-haspopup="listbox" type="button" aria-label=" Yes Required" id="q1">Yes</button><input type="text" value=""></div></fieldset>`);
+    expect(s.fields.map((f) => [f.label, f.currentValue, f.required])).toEqual([['Are you legally authorized to work here?', 'Yes', 'yes']]);
+  });
+  it('a react-select input hidden behind its chosen value reads that value', () => {
+    const s = page(`<label id="l" for="c">Country</label><div class="select__control"><div class="select__single-value">+1</div>
+      <div><input id="c" role="combobox" aria-labelledby="l" aria-autocomplete="list" style="opacity: 0"></div></div>`);
+    expect(s.fields[0]).toMatchObject({ label: 'Country', currentValue: '+1' });
   });
 });

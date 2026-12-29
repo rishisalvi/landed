@@ -49,7 +49,10 @@ export default defineContentScript({
           const a = adapter();
           const s = scan(document);
           els = s.els;
-          const fields = a.mapField ? s.fields.map((f) => ({ ...f, hint: f.hint ?? a.mapField!(f) ?? undefined })) : s.fields;
+          const fields = s.fields
+            .map((f) => (a.refine ? a.refine(f, s.els.get(f.id)!) : f))
+            .filter((f): f is NonNullable<typeof f> => !!f)
+            .map((f) => (a.mapField ? { ...f, hint: f.hint ?? a.mapField(f) ?? undefined } : f));
           return { ...info(), fields, blockers: s.blockers };
         }
         case 'page/fill': {

@@ -48,7 +48,7 @@ export const FIELDS: FieldDef[] = [
   f('publications', 'Publications', [/\bpublications?\b/, /\bpublished (papers|work)\b/], { scope: 'any' }),
 
   // Education (newest entry unless the form gives a repeat index)
-  f('school', 'School', [/^(school|university|college|institution)( name)?$/, /^name of (school|university|college|institution)$/, /^most recent (school|university|college)$/], { scope: 'education' }),
+  f('school', 'School', [/^(school|university|college|institution)( name)?$/, /^(school|college) or (university|college)( name)?$/, /^name of (school|university|college|institution)$/, /^most recent (school|university|college)$/], { scope: 'education' }),
   f('degree', 'Degree', [/^degree( type| earned| name)?$/, /^type of degree$/], { scope: 'education' }),
   f('major', 'Major', [/^(major|majors|field of study|area of study|discipline|concentration)$/, /^major field of study$/], { scope: 'education' }),
   f('edu_start', 'Education start', [/^start (date|year|month)$/, /^from$/, /^(date|year) started$/], { scope: 'education' }),

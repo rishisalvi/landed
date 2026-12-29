@@ -18,7 +18,7 @@ export interface ResolveCtx {
 }
 
 type Value = string | number | boolean | string[] | null;
-type Field = Pick<FieldDescriptor, 'type' | 'options' | 'required' | 'currentValue' | 'repeatIndex'>;
+type Field = Pick<FieldDescriptor, 'type' | 'options' | 'required' | 'currentValue' | 'repeatIndex' | 'dateFormat' | 'datePart'>;
 
 const PAUSE: Record<string, PauseReason> = {
   signature: 'signature',
@@ -158,7 +158,41 @@ function when(rule: Rule, ctx: ResolveCtx): boolean {
 }
 
 // Turn a profile value into what the control takes. null = no option fits.
+// "2025-07-01" in the format the field asks for (MM/DD/YYYY, DD/MM/YYYY, YYYY-MM-DD, MM/DD/YY).
+function formatDate(v: string, fmt: string): string {
+  const m = v.match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/);
+  if (!m) return v;
+  const [, y, mo, d] = m;
+  if (!d && /DD/.test(fmt)) return v; // no day to give; leave it for the field to reject visibly
+  const sep = fmt.match(/[/.-]/)?.[0] ?? '/';
+  const parts = fmt.split(/[/.-]/).map((p) => (p === 'YYYY' ? y! : p === 'YY' ? y!.slice(2) : p === 'MM' ? mo! : d!));
+  return parts.join(sep);
+}
+
+// "United States" and "United States of America", "WA" and "Washington", phone numbers in any format.
+function sameValue(want: string, have: string): boolean {
+  if (normalize(want) === normalize(have)) return true;
+  const dw = want.replace(/\D/g, ''), dh = have.replace(/\D/g, '');
+  if (dw.length >= 7 && dh.length >= 7 && (dw.endsWith(dh) || dh.endsWith(dw))) return true;
+  if (/^\+\d{1,3}$/.test(want.trim()) && have.includes(want.trim())) return true; // "+1" in "United States (+1)"
+  // "B.S." and "Bachelors"; "M.S." and "Master of Science".
+  const level = (d: string) => (/^b\.?\s?[a-z]{1,3}\.?$|bachelor/i.test(d.trim()) ? 'bachelor' : /^m\.?\s?[a-z]{1,3}\.?$|master/i.test(d.trim()) ? 'master' : /^ph\.?\s?d|doctor/i.test(d.trim()) ? 'doctor' : '');
+  const generic = (d: string) => /^(bachelor|master|doctor)'?s?( degree)?$|^doctorate$/i.test(d.trim());
+  if (level(want) && level(want) === level(have) && (generic(want) || generic(have))) return true; // B.A. and B.S. still differ
+  // "Seattle, WA" and "Seattle, Washington, United States": same city, and each part I gave is in theirs.
+  const [wc, ...wr] = want.split(',').map((x) => x.trim());
+  const [hc, ...hr] = have.split(',').map((x) => x.trim());
+  if (wr.length && normalize(wc!) === normalize(hc!) && wr.every((w) => hr.some((h) => sameValue(w, h)))) return true;
+  return matchOption(want, [have]) !== null || aliasesOf(want).some((a) => normalize(a) === normalize(have));
+}
+
 function present(v: Exclude<Value, null>, f: Field, sensitive: boolean): string | string[] | null {
+  if (f.datePart && typeof v === 'string' && /^\d{4}(-\d{2}){0,2}$/.test(v)) {
+    const [y, m, d] = v.split('-');
+    const p = f.datePart === 'year' ? y : f.datePart === 'month' ? m : d;
+    return p ? String(Number(p)).padStart(f.datePart === 'year' ? 4 : 1, '0') : null;
+  }
+  if (f.dateFormat && typeof v === 'string') return formatDate(v, f.dateFormat);
   if (f.options?.length) {
     if (Array.isArray(v)) {
       const picked = v.map((x) => matchOption(x, f.options!, { sensitive }));
@@ -181,8 +215,18 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
   const sens = sensitivityOf(m.field);
   if (sens === 'left_to_you') return { kind: 'needs_user', reason: `${FIELD_BY_ID.get(m.field)!.label}: left to you`, pause: PAUSE[m.field] };
   if (NEVER_ANSWER.has(m.field)) return { kind: 'needs_user', reason: `${FIELD_BY_ID.get(m.field)!.label}: never answered automatically` };
-  if (hasValue(f.currentValue) && !pickRule(ruleKey(m.field), ctx)?.rule.overwrite)
+  if (hasValue(f.currentValue) && !pickRule(ruleKey(m.field), ctx)?.rule.overwrite) {
+    // The site's own value is kept (a resume parse, say); a mismatch with my profile is flagged, never fixed.
+    if (sens === 'none') {
+      const mine = pickRule(ruleKey(m.field), ctx)?.rule.value ?? valueOf(m, f, ctx);
+      const shown = blank(mine) ? null : present(mine!, f, false);
+      const want = Array.isArray(shown) ? shown.join(', ') : shown;
+      const have = [f.currentValue].flat().join(', ');
+      if (want && typeof mine !== 'boolean' && !sameValue(want, have))
+        return { kind: 'skip', flag: true, reason: `Prefilled by the site as “${have}”; your profile says “${want}”. Kept: check it.` };
+    }
     return { kind: 'skip', reason: 'Already has a value' };
+  }
   if (sens === 'demographic') return demographic(f, m, ctx);
 
   if (m.field === 'worked_here_before' && ctx.company) {

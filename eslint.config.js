@@ -27,5 +27,5 @@ export default tseslint.config(
     ignores: ['src/engine/fill.ts', 'src/engine/navigation.ts'],
     rules: { 'no-restricted-syntax': ['error', ...submitBan, ...clickBan] },
   },
-  { files: ['scripts/**'], languageOptions: { globals: { URL: 'readonly', console: 'readonly' } } },
+  { files: ['scripts/**'], languageOptions: { globals: { URL: 'readonly', console: 'readonly', process: 'readonly' } } },
 );

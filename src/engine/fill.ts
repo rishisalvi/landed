@@ -1,6 +1,6 @@
 import { normalize } from '@/rules/normalize';
 import { matchOption, pickTypeahead } from '@/rules/options';
-import { readValue } from './scan';
+import { checkboxGroup, readValue } from './scan';
 import type { ControlType } from './types';
 
 // Sets controls the way a page's framework will accept, then verifies. A value on screen is not proof:
@@ -87,8 +87,10 @@ function typeText(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
 const rootOf = (el: Element) => el.getRootNode() as Document | ShadowRoot;
 const one = (v: string | string[]) => (Array.isArray(v) ? v.join(', ') : v);
 
+// The same members the scanner grouped: repeated blocks reuse names, so never the whole page.
 function choices(el: HTMLInputElement): HTMLInputElement[] {
-  return el.name ? [...rootOf(el).querySelectorAll<HTMLInputElement>(`input[type=${el.type}][name="${CSS.escape(el.name)}"]`)] : [el];
+  const same = el.name ? [...rootOf(el).querySelectorAll<HTMLInputElement>(`input[type=${el.type}][name="${CSS.escape(el.name)}"]`)] : [el];
+  return el.type === 'checkbox' ? checkboxGroup(el, same) : same;
 }
 function choiceText(input: HTMLInputElement): string {
   const l = input.id ? rootOf(input).querySelector(`label[for="${CSS.escape(input.id)}"]`) : null;
@@ -101,11 +103,19 @@ function setChecked(input: HTMLInputElement, on: boolean) {
   safeClick(input.offsetParent === null && label?.control === input ? label : input);
 }
 
+// Options of the list this control opened. Without aria-controls, only options that were not on the
+// page before opening count: other lists (a phone-country picker) are always in the page.
+const before = new WeakMap<Element, Set<Element>>();
+const allOptions = (scope: ParentNode) => [...scope.querySelectorAll<HTMLElement>('[role=option]')].filter((o) => !o.closest('[hidden]'));
+function remember(trigger: Element) {
+  before.set(trigger, new Set(allOptions(trigger.ownerDocument)));
+}
 function optionsOf(trigger: Element): HTMLElement[] {
   const listId = trigger.getAttribute('aria-controls') ?? trigger.getAttribute('aria-owns');
   const list = listId ? (rootOf(trigger).getElementById?.(listId) ?? trigger.ownerDocument.getElementById(listId)) : null;
-  const scope: ParentNode = list ?? trigger.ownerDocument;
-  return [...scope.querySelectorAll<HTMLElement>('[role=option]')].filter((o) => !o.closest('[hidden]'));
+  if (list) return allOptions(list);
+  const old = before.get(trigger) ?? new Set();
+  return allOptions(trigger.ownerDocument).filter((o) => !old.has(o));
 }
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -196,6 +206,7 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
       return null;
     }
     case 'combobox': {
+      remember(el);
       safeClick(el, true);
       let opts = await waitFor(doc, () => optionsOf(el).length && optionsOf(el));
       if (!opts) {
@@ -215,6 +226,7 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
     case 'typeahead': {
       const input = el as HTMLInputElement;
       const v = one(value);
+      remember(input);
       typeText(input, v.split(',')[0]!.trim());
       // Wait for results, then for them to stop changing.
       await waitFor(doc, () => optionsOf(input).length > 0, 3000);

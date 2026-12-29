@@ -114,7 +114,8 @@ describe('resolve: rules', () => {
   it('never, ask, overwrite', () => {
     expect(setup((p) => (p.rules.fields.gpa = rule('never'))).run(field('GPA', { required: 'yes' }))).toMatchObject({ kind: 'skip', flag: true });
     expect(setup((p) => (p.rules.fields.gpa = rule('ask'))).run(field('GPA'))).toMatchObject({ kind: 'ask', suggested: '3.7' });
-    expect(setup().run(field('GPA', { currentValue: '3.9' }))).toMatchObject({ kind: 'skip', reason: 'Already has a value' });
+    expect(setup().run(field('GPA', { currentValue: '3.9' }))).toMatchObject({ kind: 'skip', flag: true, reason: expect.stringContaining('Kept') }); // kept, but it differs from 3.7
+    expect(setup().run(field('GPA', { currentValue: '3.7' }))).toMatchObject({ kind: 'skip', reason: 'Already has a value' });
     expect(setup((p) => (p.rules.fields.gpa = { policy: 'always', overwrite: true })).run(field('GPA', { currentValue: '3.9' }))).toMatchObject({ kind: 'fill', value: '3.7' });
   });
 
@@ -188,4 +189,54 @@ describe('generic fallback: stricter limits on unknown sites', () => {
     expect(resolve(field('Your given name', { required: 'yes' }), m(0.75), unknown)).toMatchObject({ kind: 'ask', suggested: 'Jordan' });
     expect(resolve(field('First name', { required: 'yes' }), m(0.95), unknown)).toMatchObject({ kind: 'fill', value: 'Jordan' });
   });
+});
+
+describe('values the site prefilled (Workday resume parsing)', () => {
+  const { ctx } = setup();
+  const m = { field: 'first_name', confidence: 1, source: 'adapter' as const, evidence: 'adapter' };
+  it('a prefilled value that matches mine is kept silently', () => {
+    expect(resolve(field('First name', { currentValue: 'jordan ' }), m, ctx)).toEqual({ kind: 'skip', reason: 'Already has a value' });
+  });
+  it('a prefilled value that differs is kept, never overwritten, and flagged with what my profile says', () => {
+    expect(resolve(field('First name', { currentValue: 'Jordn' }), m, ctx)).toEqual({ kind: 'skip', flag: true, reason: 'Prefilled by the site as “Jordn”; your profile says “Jordan”. Kept: check it.' });
+  });
+});
+
+describe('date formats', () => {
+  it('fills a date in the format the field asks for', () => {
+    const { ctx } = setup((p) => (p.availability.earliest_start = '2025-07-01'));
+    const m = { field: 'earliest_start', confidence: 1, source: 'adapter' as const, evidence: 'adapter' };
+    expect(resolve(field('Start date', { required: 'yes', dateFormat: 'MM/DD/YYYY' }), m, ctx)).toMatchObject({ kind: 'fill', value: '07/01/2025' });
+    expect(resolve(field('Start date', { required: 'yes', dateFormat: 'DD/MM/YYYY' }), m, ctx)).toMatchObject({ kind: 'fill', value: '01/07/2025' });
+    expect(resolve(field('Start date', { required: 'yes' }), m, ctx)).toMatchObject({ kind: 'fill', value: '2025-07-01' });
+  });
+});
+
+describe('prefilled values that mean the same thing are not flagged', () => {
+  const { ctx } = setup((p) => {
+    p.contact.address.country = 'United States';
+    p.contact.address.state = 'WA';
+    p.contact.phone = '+1 555 010 0199';
+  });
+  const m = (field: string) => ({ field, confidence: 1, source: 'adapter' as const, evidence: 'adapter' });
+  it.each([
+    ['country', 'United States of America'],
+    ['state', 'Washington'],
+    ['phone', '(555) 010-0199'],
+    ['location', 'Seattle, Washington, United States'],
+  ])('%s prefilled as %s', (fieldId, have) => {
+    expect(resolve(field('x', { type: 'combobox', currentValue: have }), m(fieldId), ctx)).toEqual({ kind: 'skip', reason: 'Already has a value' });
+  });
+  it('a year box gets only the year', () => {
+    const { ctx: c } = setup((p) => (p.education_extras.graduation_date = '2025-05'));
+    expect(resolve(field('To Year', { required: 'yes', datePart: 'year' }), m('graduation_date'), c)).toMatchObject({ kind: 'fill', value: '2025' });
+  });
+});
+
+it('a prefilled degree that is the same degree is not flagged', () => {
+  const { ctx } = setup();
+  ctx.resume.education = [{ school: 'Lakeside University', degree: 'B.S.', majors: [], start: '', end: '2025-05', gpa: '' } as never];
+  expect(resolve(field('Degree', { type: 'combobox', currentValue: 'Bachelors' }), { field: 'degree', confidence: 1, source: 'adapter', evidence: 'x' }, ctx)).toEqual({ kind: 'skip', reason: 'Already has a value' });
+  expect(resolve(field('Degree', { type: 'combobox', currentValue: 'Masters' }), { field: 'degree', confidence: 1, source: 'adapter', evidence: 'x' }, ctx)).toMatchObject({ flag: true });
+  expect(resolve(field('Degree', { type: 'combobox', currentValue: 'B.A.' }), { field: 'degree', confidence: 1, source: 'adapter', evidence: 'x' }, ctx)).toMatchObject({ flag: true });
 });

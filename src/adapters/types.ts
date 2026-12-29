@@ -18,6 +18,9 @@ export interface Adapter {
   jobInfo(doc: Document): JobInfo;
   scan?(root: ParentNode): FieldDescriptor[];
   mapField?(f: FieldDescriptor): FieldMatch | null;
+  // Per field, with its element: return null to drop a control the site uses for itself, or a
+  // descriptor with a hint or date format. Runs after the generic scan.
+  refine?(f: FieldDescriptor, el: Element): FieldDescriptor | null;
   fillStrategies?: Partial<Record<ControlType, FillStrategy>>;
   classifyNav?(el: HTMLElement, doc: Document): NavKind;
   step?(doc: Document): { index: number; total?: number; isReview: boolean };

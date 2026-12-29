@@ -211,3 +211,16 @@ describe('match', () => {
     expect(match({ label: 'Do you need sponsorship in the US?' }, { saved })?.field).toBe('sponsorship_now_or_future');
   });
 });
+
+describe('wording from real Workday captures', () => {
+  it.each([
+    ['Will you require employer support to obtain or maintain authorization to work in the country where this position is located?', 'sponsorship_now_or_future'],
+    ['Will you now or in the future require immigration support to work in the US?', 'sponsorship_now_or_future'],
+    ['Are you legally authorized to work in the country where this position is located?', 'authorized_to_work'],
+    ['School or University', 'school'],
+  ])('%s → %s', (label, field) => {
+    const m = match({ label, type: 'combobox', required: 'yes', id: 'x', frameId: 0, currentValue: null } as never);
+    expect(m?.field).toBe(field);
+    expect(m?.negated ?? false).toBe(false);
+  });
+});
