@@ -261,6 +261,7 @@ function App() {
           <button type="button" onClick={stop} disabled={!running && !paused}>Stop</button>
           <button type="button" onClick={clear} title="Remove the coloured outlines from the page">Clear outlines</button>
         </div>
+        <p className="muted hint"><kbd>Ctrl</kbd>+<kbd>Q</kbd> turns AutoApply off and on in this tab, to change things by hand.</p>
         {!ready && !running && page && <p className="muted hint">{resumes.length ? 'Pick a resume to start.' : 'Add a resume in Settings to start.'}</p>}
       </div>
 

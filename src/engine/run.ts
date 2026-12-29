@@ -223,7 +223,7 @@ const PAUSE_TEXT: Record<PauseReason, string> = {
   sensitive_id: 'Enter the ID number yourself, then Resume.',
   unknown_nav: 'I could not tell whether the button advances or submits. Click it yourself if it is safe, then Resume.',
   stalled: 'The page did not change after Next.',
-  user: 'Paused by you.',
+  user: 'Off. Change anything you like; press Resume or Ctrl+Q to carry on.',
   interrupted: 'The run was interrupted (the browser restarted the extension). Resume to continue.',
   too_many_steps: 'Stopped after 25 steps to avoid a loop.',
 };
@@ -480,6 +480,23 @@ export async function startRun(tabId: number, resumeId: string) {
   void drive(tabId);
 }
 
+// Ctrl+Q. Off: stop filling at once and stay off (no carrying on by itself) while I change things by hand.
+// On: carry on where it was; with nothing to carry on, start filling this page with my first resume.
+export async function toggleRun(tabId: number) {
+  const s = await loadRun(tabId);
+  if (s?.status === 'running' || s?.status === 'done' || (s?.status === 'paused' && s.pause?.reason !== 'user')) {
+    await pauseRun(tabId);
+    await patchRun(tabId, (x) => ((x.status = 'paused'), (x.pause = { reason: 'user', detail: PAUSE_TEXT.user })));
+    await browser.action.setBadgeText({ tabId, text: 'OFF' }).catch(() => {});
+    return;
+  }
+  await browser.action.setBadgeText({ tabId, text: '' }).catch(() => {});
+  if (s?.status === 'paused') return resumeRun(tabId);
+  if (s?.status === 'review') return; // already at the end: nothing to turn on
+  const resume = (await loadProfile()).resumes[0];
+  if (resume) await startRun(tabId, resume.id);
+}
+
 export async function stopRun(tabId: number) {
   await browser.storage.session.set({ [controlKey(tabId)]: 'stop' });
   await patchRun(tabId, (s) => (s.status = 'stopped'));
@@ -495,6 +512,7 @@ export async function resumeRun(tabId: number) {
   const s = await loadRun(tabId);
   if (!s || s.status !== 'paused') return;
   await learnMine(tabId);
+  await browser.action.setBadgeText({ tabId, text: '' }).catch(() => {});
   await browser.storage.session.remove(controlKey(tabId));
   await patchRun(tabId, (x) => ((x.status = 'running'), (x.pause = undefined), (x.lastClick = undefined)));
   void drive(tabId);

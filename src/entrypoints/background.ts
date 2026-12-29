@@ -2,7 +2,7 @@ import { handleAi } from '@/ai/worker';
 import { enableSite, pruneSites } from '@/engine/sites';
 import { onPageLoad, recordApplication } from '@/tracker/record';
 import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
-import { fillOne, noteAnswer, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
+import { fillOne, noteAnswer, toggleRun, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
 import { controlKey, framesKey, runKey } from '@/engine/state';
 
 export default defineBackground(() => {
@@ -21,6 +21,14 @@ export default defineBackground(() => {
   });
   browser.tabs.onRemoved.addListener((tabId) => void browser.storage.session.remove([framesKey(tabId), runKey(tabId), controlKey(tabId)]));
 
+  // Ctrl+Q: off and on again, in the tab I'm looking at.
+  browser.commands.onCommand.addListener((command, tab) => {
+    if (command !== 'toggle-autoapply') return;
+    void (async () => {
+      const id = tab?.id ?? (await browser.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+      if (id !== undefined) await toggleRun(id);
+    })();
+  });
   browser.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     if (sender.id !== browser.runtime.id) return;
     const msg = ToWorker.safeParse(raw);
@@ -67,6 +75,9 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
       return { ok: true };
     case 'run/stop':
       await stopRun(msg.tabId);
+      return { ok: true };
+    case 'run/toggle':
+      await toggleRun(msg.tabId);
       return { ok: true };
     case 'run/pause':
       await pauseRun(msg.tabId);

@@ -136,6 +136,23 @@ test('one Fill per application: after I answer a question and click Continue mys
   noSubmits();
 });
 
+test('Ctrl+Q: off means nothing carries on by itself while I change things; on again carries on', async () => {
+  const tabId = await openAndRun('/trap/typed');
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 20_000 }).toBe('paused');
+  const toggle = () => panel.evaluate((id) => chrome.runtime.sendMessage({ type: 'run/toggle', tabId: id }), tabId);
+  await toggle(); // off
+  await expect.poll(async () => (await run(tabId)).pause?.reason).toBe('user');
+  await job.locator('#q').fill('Teal-ish');
+  await job.locator('#next').click();
+  await expect(job).toHaveURL(/\/multi\/step2/);
+  await job.waitForTimeout(3500);
+  expect(job.url()).toContain('/multi/step2'); // off: not carried on
+  await toggle(); // on
+  await expect(job).toHaveURL(/\/multi\/review/, { timeout: 30_000 });
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
+  noSubmits();
+});
+
 test('Workday My Experience: adds a block per job and school on my resume and fills each, then moves on', async () => {
   const jobs = [
     { company: 'Northwind Labs', title: 'Software Engineer', start: '2025-06', end: null, current: true, bullets: ['Built mapping tools.'] },
