@@ -26,6 +26,7 @@ const serve = {
   [`${BASE}/kitchen-sink`]: 'fixtures/kitchen-sink/index.html',
   [`${BASE}/multi/job`]: 'fixtures/multi-step/job.html',
   [`${BASE}/uploads`]: 'fixtures/uploads/index.html',
+  [`${BASE}/uploads-async`]: 'fixtures/uploads/async.html',
   [`${WD}/my-experience`]: 'fixtures/workday/04b-my-experience-empty.html',
   [`${WD}/review`]: 'fixtures/workday/09-review.html',
 };
@@ -222,6 +223,14 @@ test('on a job description page it clicks Apply first, in this tab, then fills e
   expect(job.url()).toBe(`${BASE}/multi/review`);
   expect((await run(tabId)).steps).toHaveLength(4); // 3 steps + review; the job page is not a step
   noSubmits();
+});
+
+test('an uploader that clears its box and later says "uploaded" (no file name) counts as uploaded', async () => {
+  const tabId = await openAndRun('/uploads-async');
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 30_000 }).toMatch(/review|done|paused/);
+  const rows = (await panel.evaluate(async (id) => (await chrome.storage.session.get(`run:${id}`))[`run:${id}`], tabId)) as { rows: { field?: string; status: string; reason: string }[] };
+  expect(await job.evaluate(() => (window as unknown as { __uploads: Record<string, string> }).__uploads)).toEqual({ resume: 'jordan-rivera.pdf' });
+  expect(rows.rows.find((r) => r.field === 'resume_file')).toMatchObject({ status: 'filled' });
 });
 
 test('uploads the resume and the transcript where each is asked for, and skips optional free text', async () => {

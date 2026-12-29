@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Async uploader (fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto}.box{border:1px dashed #999;padding:12px;margin:12px 0}.hidden{position:absolute;opacity:0;width:1px;height:1px}</style></head><body>
+<h1>Apply: Platform Engineer</h1>
+<form action="/submitted" method="post">
+<label for="fn">First name *</label><input id="fn" name="fn" required>
+<div class="box" id="zone"><div>ATTACH RESUME/CV *</div><button type="button" onclick="document.getElementById('res').click()">Upload</button><input id="res" class="hidden" type="file" accept=".pdf,.docx" aria-label="Upload"><div id="status"></div></div>
+</form>
+<script>
+// SIMULATED. Like many real uploaders: takes the file, clears the input, uploads for a while, then says so
+// without repeating the file name.
+window.__uploads = {}; window.__submitCount = 0;
+document.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); window.__submitCount++; });
+document.getElementById('res').addEventListener('change', (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  window.__uploads.resume = f.name;
+  e.target.value = '';
+  document.getElementById('status').textContent = 'Uploading…';
+  setTimeout(() => { document.getElementById('status').innerHTML = 'Resume uploaded successfully <button type="button">Remove</button>'; }, 1800);
+});
+</script></body></html>
