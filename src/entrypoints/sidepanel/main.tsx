@@ -52,56 +52,84 @@ export function pickResume(resumes: ResumeEntry[], page: PageInfo | null): strin
   return best;
 }
 
-const GROUPS: { title: string; icon: string; has: (r: Row) => boolean }[] = [
-  { title: 'Needs you', icon: '✕', has: (r) => r.status === 'needs_user' || r.status === 'failed' || r.status === 'ask' || !!r.flag },
-  { title: 'Check these', icon: '!', has: (r) => r.status === 'review' || (!!r.ai && r.status === 'filled') },
-  { title: 'Filled', icon: '✓', has: (r) => r.status === 'filled' && !r.ai },
-  { title: 'Skipped', icon: '–', has: (r) => r.status === 'skipped' && !r.flag },
+const GROUPS: { title: string; tone: string; hint: string; has: (r: Row) => boolean }[] = [
+  { title: 'Needs you', tone: 'bad', hint: 'Fill these yourself, or type a value here.', has: (r) => r.status === 'needs_user' || r.status === 'failed' || r.status === 'ask' || !!r.flag },
+  { title: 'Check these', tone: 'warn', hint: 'Filled, but worth a second look.', has: (r) => r.status === 'review' || (!!r.ai && r.status === 'filled') },
+  { title: 'Filled', tone: 'good', hint: 'Filled from your profile.', has: (r) => r.status === 'filled' && !r.ai },
+  { title: 'Skipped', tone: 'quiet', hint: 'Left alone: already answered, optional, or no saved value.', has: (r) => r.status === 'skipped' && !r.flag },
 ];
 
-function RowView({ row, tabId }: { row: Row; tabId: number }) {
+function RowView({ row, tabId, tone }: { row: Row; tabId: number; tone?: string }) {
   const [draft, setDraft] = useState(row.suggested ?? '');
   const focus = () => void browser.tabs.sendMessage(tabId, { type: 'page/focus', id: row.fieldId }, { frameId: row.frameId }).catch(() => {});
   const leftToMe = !!row.field && sensitivityOf(row.field) === 'left_to_you';
   const canType = !leftToMe && (row.status === 'ask' || row.status === 'needs_user' || row.status === 'failed' || !!row.flag) && !['file', 'checkbox', 'multiselect'].includes(row.type);
   return (
-    <li className="row">
-      <button type="button" className="link" onClick={focus} title="Scroll to this field">
-        {row.label || '(no label)'}
-      </button>
-      {row.value && <span className="val">{row.value}{row.ai ? ' (written by Claude)' : ''}</span>}
+    <li className={`row ${tone ?? ''}`}>
+      <div className="row-head">
+        <button type="button" className="link label" onClick={focus} title="Show this field on the page">
+          {row.label || '(no label)'}
+        </button>
+        {row.field && (
+          <select
+            className="rule"
+            aria-label={`Rule for ${row.label}`}
+            value=""
+            onChange={(e) => void ask({ type: 'run/rule', tabId, key: row.key, action: e.target.value as 'always' | 'never' | 'once' })}
+          >
+            <option value="">Rule…</option>
+            <option value="always">Always fill this</option>
+            <option value="never">Never fill this</option>
+            <option value="once">Fill only this time</option>
+          </select>
+        )}
+      </div>
+      {row.value && <span className="val">{row.value}{row.ai ? <span className="tag">Claude</span> : null}</span>}
       <span className="why">
         {row.status === 'failed' ? 'Did not stick: ' : ''}
         {row.reason}
-        {row.confidence !== undefined && row.field ? ` (${row.field}, ${Math.round(row.confidence * 100)}%)` : ''}
+        {row.confidence !== undefined && row.field && (row.status === 'filled' || row.status === 'review') ? ` · ${Math.round(row.confidence * 100)}% sure` : ''}
       </span>
       {draftable(row) && <DraftBox row={row} tabId={tabId} />}
       {canType && (
         <form className="inline" onSubmit={(e) => (e.preventDefault(), void ask({ type: 'run/fillOne', tabId, key: row.key, value: draft }))}>
-          <input aria-label={`Value for ${row.label}`} value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <input aria-label={`Value for ${row.label}`} placeholder="Type a value…" value={draft} onChange={(e) => setDraft(e.target.value)} />
           <button type="submit" disabled={!draft.trim()}>Fill</button>
         </form>
       )}
-      {row.field && (
-        <select
-          aria-label={`Rule for ${row.label}`}
-          value=""
-          onChange={(e) => void ask({ type: 'run/rule', tabId, key: row.key, action: e.target.value as 'always' | 'never' | 'once' })}
-        >
-          <option value="">Rule…</option>
-          <option value="always">Always fill this</option>
-          <option value="never">Never fill this</option>
-          <option value="once">Fill only this time</option>
-        </select>
-      )}
     </li>
   );
+}
+
+function Status({ run }: { run: RunState }) {
+  const step = Math.max(run.steps.length, 1);
+  if (run.appliedId) return <div className="banner good"><strong>✓ Recorded as applied.</strong> See Options → Tracker.</div>;
+  switch (run.status) {
+    case 'running':
+      return <div className="banner info"><span className="spin" aria-hidden="true" /> <strong>Filling step {step}…</strong> Don’t type on the page until it finishes.</div>;
+    case 'review':
+      return (
+        <div className="banner good">
+          <h2 className="ready">Ready for your review</h2>
+          <p>Check every value below and on the page, then submit it yourself. AutoApply never submits.</p>
+        </div>
+      );
+    case 'done':
+      return <div className="banner good"><strong>Done.</strong> Review the page, then submit it yourself.</div>;
+    case 'paused':
+      return <div className="banner warn" role="alert"><strong>Paused.</strong> {run.pause?.detail ?? ''}</div>;
+    case 'stopped':
+      return <div className="banner quiet"><strong>Stopped.</strong> Nothing else will be filled.</div>;
+    default:
+      return <div className="banner bad" role="alert"><strong>Something went wrong.</strong> {run.error}</div>;
+  }
 }
 
 function App() {
   const [tabId, setTabId] = useState<number>();
   const [page, setPage] = useState<PageInfo | null>(null);
   const [resumes, setResumes] = useState<ResumeEntry[]>([]);
+  const [hasProfile, setHasProfile] = useState(true);
   const [resumeId, setResumeId] = useState('');
   const [run, setRun] = useState<RunState | null>(null);
   const [hello, setHello] = useState<string[]>([]);
@@ -113,18 +141,21 @@ function App() {
       const id = await activeTab();
       setTabId(id);
       void greet(id).then(setHello);
+      const profile = await loadProfile().catch(() => null);
+      setHasProfile(!!profile?.contact?.email);
+      setResumes(profile?.resumes ?? []);
       if (id === undefined) return;
-      const [p, profile, r] = await Promise.all([pageInfo(id), loadProfile().catch(() => null), loadRun(id)]);
+      const [p, r] = await Promise.all([pageInfo(id), loadRun(id)]);
       setPage(p);
       setDup(p ? findDuplicate(await loadApplications(), { url: p.url, company: p.job.company, role: p.job.role }) : undefined);
-      setResumes(profile?.resumes ?? []);
       setResumeId(r?.resumeId ?? pickResume(profile?.resumes ?? [], p));
       setRun(r);
     };
     void load();
     const onTab = () => void load();
     browser.tabs.onActivated.addListener(onTab);
-    return () => browser.tabs.onActivated.removeListener(onTab);
+    addEventListener('focus', onTab); // back from Options: pick up a newly saved resume
+    return () => (browser.tabs.onActivated.removeListener(onTab), removeEventListener('focus', onTab));
   }, []);
 
   useEffect(() => {
@@ -148,22 +179,34 @@ function App() {
   const resume = () => tabId !== undefined && void ask({ type: 'run/resume', tabId });
   const clear = () => tabId !== undefined && void browser.tabs.sendMessage(tabId, { type: 'page/clear' }).catch(() => {});
   const sayHello = () => void greet(tabId).then(setHello);
+  const settings = () => void browser.runtime.openOptionsPage();
 
   const running = run?.status === 'running';
+  const paused = run?.status === 'paused';
+  const ready = !!page && !!resumeId;
+  const finished = run && !run.appliedId && (run.status === 'review' || run.status === 'done');
+  const counts = run ? GROUPS.map((g) => ({ ...g, n: run.rows.filter(g.has).length })) : [];
   return (
     <main className="panel">
-      <h1>AutoApply</h1>
+      <header className="top">
+        <h1><span className="logo" aria-hidden="true">A</span> AutoApply</h1>
+        <button type="button" className="ghost" onClick={settings} title="Profile, resumes, rules, Claude, tracker">Settings</button>
+      </header>
+
       {page ? (
-        <p className="job">
-          <strong>{page.job.role ?? 'Application'}</strong>
-          {page.job.company ? ` at ${page.job.company}` : ''} <span className="muted">({page.ats})</span>
-        </p>
+        <section className="job card">
+          <span className="eyebrow">{page.job.company ?? 'This application'}</span>
+          <strong className="role">{page.job.role ?? 'Application'}</strong>
+          <span className="site">{page.ats === 'generic' ? 'Unknown site: stricter matching' : `${page.ats[0]!.toUpperCase()}${page.ats.slice(1)}`}</span>
+        </section>
       ) : (
-        <>
-          <p className="muted">AutoApply is not running on this page. If it is a job application on another site, allow AutoApply on that site only.</p>
+        <section className="card empty">
+          <strong>AutoApply isn’t on this page yet</strong>
+          <p className="muted">If this is a job application, allow AutoApply on this one site. It won’t get access to any other site.</p>
           {tabId !== undefined && (
             <button
               type="button"
+              className="primary"
               onClick={() =>
                 void allowSite(tabId).then(async (err) => {
                   setError(err);
@@ -174,63 +217,83 @@ function App() {
               Allow on this site
             </button>
           )}
-        </>
+        </section>
       )}
-      <label>
-        Resume{' '}
-        <select value={resumeId} onChange={(e) => setResumeId(e.target.value)} disabled={running}>
-          {resumes.length === 0 && <option value="">No resumes saved</option>}
-          {resumes.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-        </select>
-      </label>
+
+      {(!hasProfile || resumes.length === 0) && (
+        <section className="card setup">
+          <strong>Finish setup to start filling</strong>
+          <ol className="steps">
+            <li className={hasProfile ? 'done' : ''}>Add your profile <span className="muted">(Options → Import / export → Import profile.yaml)</span></li>
+            <li className={resumes.length ? 'done' : ''}>Add a resume <span className="muted">(Options → Resumes, then attach the PDF)</span></li>
+          </ol>
+          <button type="button" className="primary" onClick={settings}>Open settings</button>
+        </section>
+      )}
+
+      {resumes.length > 0 && (
+        <label className="field">
+          <span className="label">Resume</span>
+          <select value={resumeId} onChange={(e) => setResumeId(e.target.value)} disabled={running}>
+            {resumes.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          </select>
+        </label>
+      )}
+
       <div className="actions">
-        <button type="button" onClick={() => void start()} disabled={!page || !resumeId || running}>Fill this page</button>
-        {run?.status === 'paused' ? (
-          <button type="button" onClick={resume}>Resume</button>
+        {paused ? (
+          <button type="button" className="primary big" onClick={resume}>Resume</button>
         ) : (
-          <button type="button" onClick={pauseRun} disabled={!running}>Pause</button>
-        )}
-        <button type="button" onClick={stop} disabled={!running && run?.status !== 'paused'}>Stop</button>
-        <button type="button" onClick={clear}>Clear outlines</button>
-        {run && !run.appliedId && (run.status === 'review' || run.status === 'done') && (
-          <button type="button" onClick={() => tabId !== undefined && void ask({ type: 'tracker/mark', tabId }).then((r) => !r.ok && setError(String(r.error)))}>
-            Mark as applied
+          <button type="button" className="primary big" onClick={() => void start()} disabled={!ready || running}>
+            {running ? 'Filling…' : 'Fill this page'}
           </button>
         )}
+        <div className="secondary">
+          {paused ? (
+            <button type="button" onClick={() => void start()} disabled={!ready} title="Start again on the current page">Fill this page</button>
+          ) : (
+            <button type="button" onClick={pauseRun} disabled={!running}>Pause</button>
+          )}
+          <button type="button" onClick={stop} disabled={!running && !paused}>Stop</button>
+          <button type="button" onClick={clear} title="Remove the coloured outlines from the page">Clear outlines</button>
+        </div>
+        {!ready && !running && page && <p className="muted hint">{resumes.length ? 'Pick a resume to start.' : 'Add a resume in Settings to start.'}</p>}
       </div>
+
       {dup && !run?.appliedId && (
-        <p role="alert" className="pause">
-          ! You already applied to {dup.role || 'this job'}{dup.company ? ` at ${dup.company}` : ''} on {dup.date} ({dup.status}).
+        <p role="alert" className="banner warn">
+          You already applied to {dup.role || 'this job'}{dup.company ? ` at ${dup.company}` : ''} on {dup.date} ({dup.status}).
         </p>
       )}
-      {error && <p role="alert" className="err">{error}</p>}
+      {error && <p role="alert" className="banner bad">{error}</p>}
+
       {run && (
-        <section aria-live="polite">
-          {run.status === 'review' ? (
-            <h2 className="ready">Ready for your review</h2>
-          ) : run.appliedId ? (
-            <p className="ready">✓ Recorded as applied. See Options → Tracker.</p>
-          ) : (
-            <p className="muted">
-              {running ? `Filling step ${Math.max(run.steps.length, 1)}…` : run.status === 'done' ? 'Done. Review the page, then submit it yourself.' : run.status === 'stopped' ? 'Stopped.' : run.status === 'paused' ? 'Paused.' : `Error: ${run.error}`}
-            </p>
+        <section aria-live="polite" className="results">
+          <Status run={run} />
+          {finished && (
+            <button type="button" className="big" onClick={() => tabId !== undefined && void ask({ type: 'tracker/mark', tabId }).then((r) => !r.ok && setError(String(r.error)))}>
+              Mark as applied
+            </button>
           )}
-          {run.status === 'paused' && run.pause && <p role="alert" className="pause">{run.pause.detail}</p>}
-          {run.status === 'review' && <p className="muted">Check every value below and on the page, then submit it yourself. I never submit.</p>}
-          {tabId !== undefined && GROUPS.map((g) => {
-            const rows = run.rows.filter(g.has);
-            return rows.length ? (
-              <details key={g.title} open={g.title !== 'Skipped'}>
-                <summary><span aria-hidden="true">{g.icon}</span> {g.title} ({rows.length})</summary>
-                {g.title === 'Needs you' && rows.some(draftable) && (
+          {run.rows.length > 0 && (
+            <div className="chips">
+              {counts.map((c) => <span key={c.title} className={`chip ${c.tone}`}><b>{c.n}</b> {c.title.toLowerCase()}</span>)}
+            </div>
+          )}
+          {tabId !== undefined && counts.map((g) =>
+            g.n ? (
+              <details key={g.title} className={`group ${g.tone}`} open={g.title !== 'Skipped'}>
+                <summary>{g.title} <span className="count">{g.n}</span></summary>
+                <p className="muted hint">{g.hint}</p>
+                {g.title === 'Needs you' && run.rows.filter(g.has).some(draftable) && (
                   <button type="button" onClick={() => dispatchEvent(new Event(DRAFT_ALL))}>Draft all with Claude</button>
                 )}
-                <ul>{rows.map((r) => <RowView key={r.key} row={r} tabId={tabId} />)}</ul>
+                <ul>{run.rows.filter(g.has).map((r) => <RowView key={r.key} row={r} tabId={tabId} tone={g.tone} />)}</ul>
               </details>
-            ) : null;
-          })}
+            ) : null,
+          )}
           {(run.status === 'review' || run.status === 'done') && run.steps.length > 1 && tabId !== undefined && (
-            <details>
+            <details className="group quiet">
               <summary>All values by step</summary>
               {run.steps.map((st, i) => (
                 <section key={st.fingerprint}>
@@ -242,9 +305,13 @@ function App() {
           )}
         </section>
       )}
+
       <footer>
-        <button type="button" className="link" onClick={sayHello}>Say hello</button>
-        <ul>{hello.map((l) => <li key={l}>{l}</li>)}</ul>
+        <details>
+          <summary>Troubleshooting</summary>
+          <ul>{hello.map((l) => <li key={l}>{l}</li>)}</ul>
+          <button type="button" className="link" onClick={sayHello}>Check connection again</button>
+        </details>
       </footer>
     </main>
   );
