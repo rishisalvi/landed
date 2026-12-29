@@ -7,10 +7,10 @@ export default defineConfig({
     name: 'AutoApply',
     description: 'Fills job applications from your local profile and stops before submit.',
     permissions: ['storage', 'sidePanel', 'scripting'],
-    // Other sites, one origin at a time, only when I click "Allow on this site" (SPEC §7).
-    // `tabs` is only to read that tab's address so the request names the right site.
+    // Every site, granted at install, so no site asks first (SPEC §7). The page script stays idle until I
+    // click Fill; nothing leaves the browser either way. `tabs` stays optional: it isn't needed any more.
+    host_permissions: ['https://*/*', 'http://*/*'],
     optional_permissions: ['tabs'],
-    optional_host_permissions: ['https://*/*', 'http://*/*'],
     action: { default_title: 'AutoApply' },
   },
 });

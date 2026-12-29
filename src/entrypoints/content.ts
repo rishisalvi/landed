@@ -1,5 +1,4 @@
 import { adapterFor } from '@/adapters';
-import { ATS_MATCHES } from '@/adapters/hosts';
 import { fillOne, type FillOutcome } from '@/engine/fill';
 import { ToContent, type ContentHello, type NavReply, type PageInfo } from '@/engine/messages';
 import { clickNext, clickStart, expandSections, findNav, findStart, stepInfo } from '@/engine/navigation';
@@ -11,7 +10,7 @@ import { isConfirmation } from '@/tracker/log';
 const AI_BANNED = /\b(do not|don't|must not|may not|should not|cannot|can't|not (?:permitted|allowed) to|prohibit\w*(?: from)?|refrain from) (?:use|using|submit\w*)\b[^.]{0,60}\b(ai|a\.i\.|chatgpt|gpt|generative|artificial intelligence|llms?|large language models?)\b|\b(ai|chatgpt)[- ](?:generated|written|assisted) (?:answers|responses|content|applications)\b[^.]{0,40}\b(not (?:be )?(?:permitted|allowed|accepted)|prohibited|disqualif\w*)/i;
 
 export default defineContentScript({
-  matches: ATS_MATCHES,
+  matches: ['https://*/*', 'http://*/*'], // every site: job applications live anywhere
   allFrames: true, // embedded Greenhouse boards live in iframes
   main() {
     // Injected on click and also registered for granted sites: never run twice in one frame.

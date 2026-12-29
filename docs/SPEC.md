@@ -122,7 +122,7 @@ The API key is one I create in the Claude Console. It is stored with `chrome.sto
 | 4 | Generic fallback | Any other site; more cautious thresholds |
 | Later | iCIMS, SmartRecruiters, Workable | Add with the `ats-adapter` skill |
 
-Known ATS hosts are granted at install. Request access to other sites when I click Fill there.
+Every http and https site is granted at install, so no site asks for access first (my call, 2026-12-29). The page script does nothing until I click Fill.
 
 ## 8. Tracker
 

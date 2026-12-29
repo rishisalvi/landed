@@ -21,19 +21,18 @@ async function greet(tabId: number | undefined): Promise<string[]> {
   return [worker, tabId === undefined ? 'No active tab' : describe(await ask({ type: 'hello/tab', tabId }))];
 }
 
-// Unknown site: ask for that one origin, on my click (SPEC §7). Both prompts come from this click.
-async function allowSite(tabId: number): Promise<string> {
-  if (!(await browser.permissions.contains({ permissions: ['tabs'] })) && !(await browser.permissions.request({ permissions: ['tabs'] })))
-    return 'AutoApply needs to read this tab\'s address to ask for access to this one site.';
-  const url = (await browser.tabs.get(tabId)).url;
-  if (!url || !/^https?:/.test(url)) return 'AutoApply only works on web pages (http or https).';
-  const origin = new URL(url).origin;
-  if (!(await browser.permissions.request({ origins: [`${origin}/*`] }))) return `Access to ${origin} was not granted.`;
-  const r = await ask({ type: 'site/enable', tabId, origin });
-  return r.ok ? '' : String(r.error);
+// Every site is granted at install (SPEC §7). A tab opened before AutoApply was installed or reloaded has no
+// script yet: add it. Pages no extension may touch (chrome://, the Web Store, PDFs) fail here.
+async function loadScript(tabId: number): Promise<string> {
+  try {
+    await browser.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['/content-scripts/content.js'] });
+    return '';
+  } catch {
+    return 'AutoApply can’t run on this page (browser pages, the Web Store and PDFs are off limits). Open the application itself.';
+  }
 }
 
-async function pageInfo(tabId: number) {
+async function pageInfo(tabId: number, retry = true): Promise<PageInfo | null> {
   // Any frame: embedded boards have no top-frame script. Right after a load the script may not be ready yet.
   for (let i = 0; i < 4; i++) {
     try {
@@ -42,7 +41,7 @@ async function pageInfo(tabId: number) {
       await new Promise((r) => setTimeout(r, 250));
     }
   }
-  return null;
+  return retry && !(await loadScript(tabId)) ? pageInfo(tabId, false) : null;
 }
 
 // Preselect the resume whose keywords best overlap the job title and description.
@@ -215,20 +214,11 @@ function App() {
         </section>
       ) : (
         <section className="card empty">
-          <strong>AutoApply isn’t on this page yet</strong>
-          <p className="muted">If this is a job application, allow AutoApply on this one site. It won’t get access to any other site.</p>
+          <strong>AutoApply can’t read this page</strong>
+          <p className="muted">Browser pages, the Web Store and PDFs are off limits. Open the job application, or reload this page and try again.</p>
           {tabId !== undefined && (
-            <button
-              type="button"
-              className="primary"
-              onClick={() =>
-                void allowSite(tabId).then(async (err) => {
-                  setError(err);
-                  if (!err) setPage(await pageInfo(tabId));
-                })
-              }
-            >
-              Allow on this site
+            <button type="button" className="primary" onClick={() => void pageInfo(tabId).then(setPage)}>
+              Try again
             </button>
           )}
         </section>
