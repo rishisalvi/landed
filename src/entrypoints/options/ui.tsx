@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
+import { Icon } from './icons';
 
 // Small controlled inputs shared by the options tabs. Values stay in the form the schema uses.
 
@@ -123,6 +124,6 @@ export const Section = (p: { title: string; children: ReactNode; note?: string }
 
 export const Review = ({ note }: { note?: string | boolean }) => (
   <span className="review" role="status">
-    <span aria-hidden="true">⚠</span> {typeof note === 'string' && note ? note : 'Check this entry'}
+    <Icon name="alert" size={14} /> {typeof note === 'string' && note ? note : 'Check this entry'}
   </span>
 );

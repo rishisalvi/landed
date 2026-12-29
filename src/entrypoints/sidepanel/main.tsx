@@ -6,6 +6,7 @@ import { loadProfile } from '@/profile/store';
 import type { ResumeEntry } from '@/profile/schema';
 import { sensitivityOf } from '@/rules/fields';
 import { tokens } from '@/rules/normalize';
+import { Icon, Logo, type IconName } from '../options/icons';
 import '../options/style.css';
 import './panel.css';
 import { DRAFT_ALL, DraftBox, draftable, optionalSkip } from './DraftBox';
@@ -56,6 +57,7 @@ export function pickResume(resumes: ResumeEntry[], page: PageInfo | null): strin
   return best;
 }
 
+const GROUP_ICON: Record<string, IconName> = { 'Needs you': 'alert', 'Check these': 'info', Filled: 'checkCircle', Skipped: 'stop' };
 const GROUPS: { title: string; tone: string; hint: string; has: (r: Row) => boolean }[] = [
   { title: 'Needs you', tone: 'bad', hint: 'Fill these yourself, or type a value here.', has: (r) => r.status === 'needs_user' || r.status === 'failed' || r.status === 'ask' || !!r.flag },
   { title: 'Check these', tone: 'warn', hint: 'Filled, but worth a second look.', has: (r) => r.status === 'review' || (!!r.ai && r.status === 'filled') },
@@ -107,25 +109,28 @@ function RowView({ row, tabId, tone }: { row: Row; tabId: number; tone?: string 
 
 function Status({ run }: { run: RunState }) {
   const step = Math.max(run.steps.length, 1);
-  if (run.appliedId) return <div className="banner good"><strong>✓ Recorded as applied.</strong> See Options → Tracker.</div>;
+  if (run.appliedId) return <div className="banner good"><Icon name="checkCircle" size={18} /><div><strong>Recorded as applied.</strong> See Settings → Tracker.</div></div>;
   switch (run.status) {
     case 'running':
-      return <div className="banner info"><span className="spin" aria-hidden="true" /> <strong>Filling step {step}…</strong> Don’t type on the page until it finishes.</div>;
+      return <div className="banner info"><span className="spin" aria-hidden="true" /><div><strong>Filling step {step}…</strong> Don’t type on the page until it finishes.</div></div>;
     case 'review':
       return (
         <div className="banner good">
-          <h2 className="ready">Ready for your review</h2>
-          <p>Check every value below and on the page, then submit it yourself. AutoApply never submits.</p>
+          <Icon name="checkCircle" size={18} />
+          <div>
+            <h2 className="ready">Ready for your review</h2>
+            <p>Check every value below and on the page, then submit it yourself. AutoApply never submits.</p>
+          </div>
         </div>
       );
     case 'done':
-      return <div className="banner good"><strong>Done.</strong> Review the page, then submit it yourself.</div>;
+      return <div className="banner good"><Icon name="checkCircle" size={18} /><div><strong>Done.</strong> Review the page, then submit it yourself.</div></div>;
     case 'paused':
-      return <div className="banner warn" role="alert"><strong>Paused.</strong> {run.pause?.detail ?? ''}</div>;
+      return <div className="banner warn" role="alert"><Icon name="pause" size={18} /><div><strong>Paused.</strong> {run.pause?.detail ?? ''}</div></div>;
     case 'stopped':
-      return <div className="banner quiet"><strong>Stopped.</strong> Nothing else will be filled.</div>;
+      return <div className="banner quiet"><Icon name="stop" size={18} /><div><strong>Stopped.</strong> Nothing else will be filled.</div></div>;
     default:
-      return <div className="banner bad" role="alert"><strong>Something went wrong.</strong> {run.error}</div>;
+      return <div className="banner bad" role="alert"><Icon name="xCircle" size={18} /><div><strong>Something went wrong.</strong> {run.error}</div></div>;
   }
 }
 
@@ -198,13 +203,13 @@ function App() {
   return (
     <main className="panel">
       <header className="top">
-        <h1><span className="logo" aria-hidden="true">A</span> AutoApply</h1>
-        <button type="button" className="ghost" onClick={settings} title="Profile, resumes, rules, Claude, tracker">Settings</button>
+        <h1><Logo /> AutoApply</h1>
+        <button type="button" className="ghost icon-btn" onClick={settings} title="Profile, resumes, rules, Claude, tracker"><Icon name="gear" /> Settings</button>
       </header>
 
       {page ? (
         <section className="job card">
-          <span className="eyebrow">{page.job.company ?? 'This application'}</span>
+          <span className="eyebrow"><Icon name="briefcase" size={13} /> {page.job.company ?? 'This application'}</span>
           <strong className="role">{page.job.role ?? 'Application'}</strong>
           <span className="site">{page.ats === 'generic' ? 'Unknown site: stricter matching' : `${page.ats[0]!.toUpperCase()}${page.ats.slice(1)}`}</span>
         </section>
@@ -233,8 +238,8 @@ function App() {
         <section className="card setup">
           <strong>Finish setup to start filling</strong>
           <ol className="steps">
-            <li className={hasProfile ? 'done' : ''}>Add your profile <span className="muted">(Options → Import / export → Import profile.yaml)</span></li>
-            <li className={resumes.length ? 'done' : ''}>Add a resume <span className="muted">(Options → Resumes, then attach the PDF)</span></li>
+            <li className={hasProfile ? 'done' : ''}>{hasProfile && <Icon name="check" size={14} />} Add your profile <span className="muted">(Settings → Import / export → Import profile.yaml)</span></li>
+            <li className={resumes.length ? 'done' : ''}>{resumes.length > 0 && <Icon name="check" size={14} />} Add a resume <span className="muted">(Settings → Resumes, then attach the PDF)</span></li>
           </ol>
           <button type="button" className="primary" onClick={settings}>Open settings</button>
         </section>
@@ -251,10 +256,10 @@ function App() {
 
       <div className="actions">
         {paused ? (
-          <button type="button" className="primary big" onClick={resume}>Resume</button>
+          <button type="button" className="primary big" onClick={resume}><Icon name="bolt" /> Resume</button>
         ) : (
           <button type="button" className="primary big" onClick={() => void start()} disabled={!ready || running}>
-            {running ? 'Filling…' : 'Fill this page'}
+            {running ? <><span className="spin" aria-hidden="true" /> Filling…</> : <><Icon name="bolt" /> Fill this page</>}
           </button>
         )}
         <div className="secondary">
@@ -281,7 +286,7 @@ function App() {
           <Status run={run} />
           {finished && (
             <button type="button" className="big" onClick={() => tabId !== undefined && void ask({ type: 'tracker/mark', tabId }).then((r) => !r.ok && setError(String(r.error)))}>
-              Mark as applied
+              <Icon name="clipboard" /> Mark as applied
             </button>
           )}
           {run.rows.length > 0 && (
@@ -292,7 +297,7 @@ function App() {
           {tabId !== undefined && counts.map((g) =>
             g.n ? (
               <details key={g.title} className={`group ${g.tone}`} open={g.title !== 'Skipped'}>
-                <summary>{g.title} <span className="count">{g.n}</span></summary>
+                <summary><Icon name={GROUP_ICON[g.title] ?? 'info'} /> {g.title} <span className="count">{g.n}</span></summary>
                 <p className="muted hint">{g.hint}</p>
                 {g.title === 'Needs you' && run.rows.filter(g.has).some(draftable) && (
                   <button type="button" onClick={() => dispatchEvent(new Event(DRAFT_ALL))}>Draft all with Claude</button>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ask } from '@/engine/messages';
 import { MODELS, PRICES } from '@/ai/pricing';
 import { AiSettings, loadAi, loadKey, loadUsage, maskKey, saveAi, saveKey, type Usage } from '@/ai/settings';
+import { Icon } from './icons';
 
 // Key storage, test key, models, monthly cap and spend. The key stays in storage.local, which content
 // scripts cannot read; only the service worker sends it, and only after a click (hard rules 3 and 8).
@@ -38,8 +39,8 @@ export function ClaudeTab() {
         {key ? (
           <p>
             Key saved: <code>{maskKey(key)}</code>{' '}
-            {tested === true && <span className="ok">✓ works</span>}
-            {tested === false && <span className="error">✕ not working</span>}
+            {tested === true && <span className="ok"><Icon name="checkCircle" /> works</span>}
+            {tested === false && <span className="error"><Icon name="xCircle" /> not working</span>}
           </p>
         ) : (
           <ol className="setup-steps">

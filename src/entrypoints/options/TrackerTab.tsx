@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { loadApplications, saveApplications, STATUSES, toCsv, type Application } from '@/tracker/log';
+import { Icon } from './icons';
 
 // The application log: search, edit status and notes, see the answers given, export CSV.
 export function TrackerTab() {
@@ -44,7 +45,7 @@ export function TrackerTab() {
         <details key={a.id} className="card">
           <summary>
             {a.date}: <strong>{a.role || 'Untitled role'}</strong>
-            {a.company ? ` at ${a.company}` : ''} ({a.status}){a.confirmed ? ' ✓ confirmed' : ''}
+            {a.company ? ` at ${a.company}` : ''} ({a.status}){a.confirmed ? <span className="ok"> <Icon name="checkCircle" size={14} /> confirmed</span> : ''}
           </summary>
           <p>
             {/^https?:\/\//.test(a.url) ? <a href={a.url} target="_blank" rel="noreferrer noopener">{a.url}</a> : a.url}

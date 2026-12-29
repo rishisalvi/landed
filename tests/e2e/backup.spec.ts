@@ -51,6 +51,8 @@ test('full backup excludes the key; wipe deletes everything; restore brings it b
 });
 
 test('an invalid backup changes nothing', async () => {
+  await page.close(); // the previous test's restore may still be reloading this page
+  page = await context.newPage();
   await page.goto(`chrome-extension://${extId}/options.html`);
   await page.getByRole('tab', { name: 'Import / export' }).click();
   const before = await all();

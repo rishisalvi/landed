@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Policy, type Profile, type Rule, type Rules } from '@/profile/schema';
 import { FIELDS, NEVER_ANSWER, type Sensitivity } from '@/rules/fields';
+import { Icon } from './icons';
 
 type Props = { profile: Profile; onSave: (p: Profile) => Promise<void> };
 
@@ -137,7 +138,7 @@ export function RulesTab({ profile, onSave }: Props) {
                   {r.note && <small className="block">{r.note}</small>}
                 </th>
                 {r.locked ? (
-                  <td colSpan={4}><span aria-hidden="true">🔒</span> {r.locked}</td>
+                  <td colSpan={4}><Icon name="lock" size={14} /> {r.locked}</td>
                 ) : (
                   <>
                     <td>
