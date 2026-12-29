@@ -1,0 +1,163 @@
+import type { Profile } from '@/profile/schema';
+import { Area, Check, getAt, Lines, List, Num, Section, setAt, Text, YesNo } from './ui';
+
+type Props = { profile: Profile; onChange: (p: Profile) => void };
+
+export function ProfileTab({ profile: p, onChange }: Props) {
+  const text = (label: string, path: string, hint?: string) => (
+    <Text key={path} label={label} hint={hint} value={getAt(p, path) as string} onChange={(v) => onChange(setAt(p, path, v))} />
+  );
+  const yesNo = (label: string, path: string) => (
+    <YesNo key={path} label={label} value={getAt(p, path) as boolean | null} onChange={(v) => onChange(setAt(p, path, v))} />
+  );
+  const set = (path: string) => (v: unknown) => onChange(setAt(p, path, v));
+
+  return (
+    <>
+      <Section title="Contact">
+        {text('First name', 'contact.first_name')}
+        {text('Last name', 'contact.last_name')}
+        {text('Preferred name', 'contact.preferred_name')}
+        {text('Pronouns', 'contact.pronouns')}
+        {text('Email', 'contact.email')}
+        {text('Phone', 'contact.phone', 'Include country code, e.g. +1 555 010 0000')}
+        {text('Street', 'contact.address.street')}
+        {text('City', 'contact.address.city')}
+        {text('State', 'contact.address.state')}
+        {text('Postal code', 'contact.address.postal_code')}
+        {text('Country', 'contact.address.country')}
+      </Section>
+
+      <Section title="Links" note="Website and “other link” fields use Website. Portfolio fields use Portfolio, or Website if Portfolio is blank.">
+        {text('LinkedIn', 'links.linkedin')}
+        {text('GitHub', 'links.github')}
+        {text('Portfolio', 'links.portfolio')}
+        {text('Website', 'links.website', 'Never a publication link')}
+      </Section>
+
+      <Section title="Education extras" note="Things often missing from a resume.">
+        {text('GPA', 'education_extras.gpa')}
+        {text('GPA scale', 'education_extras.gpa_scale')}
+        {text('Graduation date', 'education_extras.graduation_date', 'YYYY-MM')}
+        <List label="Coursework" value={p.education_extras.coursework} onChange={set('education_extras.coursework')} />
+      </Section>
+
+      <Section title="Work eligibility" note="One block per country you apply in. Not set means the extension asks you.">
+        {p.eligibility.map((e, i) => (
+          <div key={`${i}/${p.eligibility.length}`} className="card wide">
+            {text('Country', `eligibility.${i}.country`)}
+            {yesNo('Authorized to work', `eligibility.${i}.authorized_to_work`)}
+            {yesNo('Needs sponsorship now', `eligibility.${i}.needs_sponsorship_now`)}
+            {yesNo('Needs sponsorship in future', `eligibility.${i}.needs_sponsorship_future`)}
+            {text('Visa status', `eligibility.${i}.visa_status`)}
+            <button type="button" onClick={() => onChange({ ...p, eligibility: p.eligibility.filter((_, j) => j !== i) })}>
+              Remove {e.country || 'country'}
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() =>
+            onChange({
+              ...p,
+              eligibility: [...p.eligibility, { country: '', authorized_to_work: null, needs_sponsorship_now: null, needs_sponsorship_future: null, visa_status: '' }],
+            })
+          }
+        >
+          Add country
+        </button>
+      </Section>
+
+      <Section title="Age">
+        {yesNo('Over 18', 'age.over_18')}
+        {yesNo('Over 21', 'age.over_21')}
+        {text('Date of birth', 'age.date_of_birth', 'Optional; only if a form asks')}
+      </Section>
+
+      <Section title="Availability">
+        {text('Earliest start', 'availability.earliest_start', 'YYYY-MM-DD or “2 weeks notice”')}
+        {yesNo('Willing to relocate', 'availability.willing_to_relocate')}
+        <div className="field">
+          <span className="label">Work modes</span>
+          {(['remote', 'hybrid', 'onsite'] as const).map((m) => (
+            <Check
+              key={m}
+              label={m}
+              value={p.availability.work_modes.includes(m)}
+              onChange={(on) =>
+                set('availability.work_modes')(on ? [...p.availability.work_modes, m] : p.availability.work_modes.filter((x) => x !== m))
+              }
+            />
+          ))}
+        </div>
+        <Num label="Travel %" value={p.availability.travel_percent} onChange={set('availability.travel_percent')} />
+      </Section>
+
+      <Section title="Compensation" note="Claude never answers salary questions. These values are used only by your rules.">
+        <Num label="Minimum" value={p.compensation.minimum} onChange={set('compensation.minimum')} />
+        <Num label="Target" value={p.compensation.target} onChange={set('compensation.target')} />
+        {text('Currency', 'compensation.currency')}
+        {text('Text answer', 'compensation.text_answer', 'e.g. “Open, based on the full package”')}
+      </Section>
+
+      <Section title="Demographics" note="Used only when a form requires an answer. “decline” picks the page's decline option. A real value is used only if a rule names that exact field.">
+        {text('Gender', 'demographics.gender')}
+        {text('Race / ethnicity', 'demographics.race_ethnicity')}
+        {text('Hispanic or Latino', 'demographics.hispanic_latino')}
+        {text('Veteran status', 'demographics.veteran_status')}
+        {text('Disability status', 'demographics.disability_status')}
+      </Section>
+
+      <Section title="Common answers">
+        {text('How did you hear about us', 'common_answers.how_did_you_hear')}
+        {yesNo('Worked here before', 'common_answers.worked_here_before')}
+        {yesNo('Relatives at the company', 'common_answers.relatives_at_company')}
+      </Section>
+
+      <CustomFields profile={p} onChange={onChange} />
+
+      <Section title="Extra facts" note="True details Claude may use in drafts.">
+        <Lines label="Facts" value={p.extra_facts} onChange={set('extra_facts')} />
+      </Section>
+
+      <Section title="Writing style">
+        {text('Tone', 'writing_style.tone')}
+        <List label="Avoid these words" value={p.writing_style.avoid} onChange={set('writing_style.avoid')} />
+        <Area label="Sample paragraph" value={p.writing_style.sample} onChange={set('writing_style.sample')} />
+      </Section>
+    </>
+  );
+}
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 'f_$1');
+
+// Fields I add myself, e.g. "Highest degree earned so far" → "High school diploma".
+function CustomFields({ profile: p, onChange }: Props) {
+  const update = (i: number, patch: Partial<Profile['custom_fields'][number]>) =>
+    onChange({ ...p, custom_fields: p.custom_fields.map((f, j) => (j === i ? { ...f, ...patch } : f)) });
+  return (
+    <Section
+      title="Custom fields"
+      note="Add any question you want filled that isn't above. The label and synonyms are matched against form questions; set its fill policy on the Rules tab."
+    >
+      {p.custom_fields.map((f, i) => (
+        <div key={`${i}/${p.custom_fields.length}`} className="card wide">
+          <Text
+            label="Question label"
+            value={f.label}
+            hint={`Key: ${f.key || '—'}`}
+            onChange={(label) => update(i, { label, key: slug(label) })}
+          />
+          <List label="Other wordings" value={f.synonyms} onChange={(synonyms) => update(i, { synonyms })} hint="e.g. highest level of education, education level" />
+          <Text label="Answer" value={f.value} onChange={(value) => update(i, { value })} />
+          <button type="button" onClick={() => onChange({ ...p, custom_fields: p.custom_fields.filter((_, j) => j !== i) })}>
+            Remove field
+          </button>
+        </div>
+      ))}
+      <button type="button" onClick={() => onChange({ ...p, custom_fields: [...p.custom_fields, { key: '', label: '', synonyms: [], value: '' }] })}>
+        Add custom field
+      </button>
+    </Section>
+  );
+}

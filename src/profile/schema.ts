@@ -1,0 +1,151 @@
+import { z } from 'zod';
+
+// Every stored or imported shape is parsed here. `.strict()` surfaces typos in profile.yaml instead of dropping them.
+const str = z.string().default('');
+const strs = z.array(z.string()).default([]);
+const tri = z.boolean().nullable().default(null); // null = unset, ask me
+const ym = z.string().regex(/^(\d{4}(-\d{2})?)?$/, 'use YYYY-MM or YYYY').default('');
+const obj = <T extends z.ZodRawShape>(shape: T) => z.strictObject(shape).prefault({} as never); // every field has a default; TS can't see that through T
+
+export const Policy = z.enum(['always', 'required_only', 'ask', 'never']);
+export type Policy = z.infer<typeof Policy>;
+
+export const Rule = z.strictObject({
+  policy: Policy,
+  value: z.string().optional(),
+  overwrite: z.boolean().optional(),
+  when: z
+    .strictObject({
+      gpa_at_least: z.number().optional(),
+      ats: z.array(z.string()).optional(),
+      company: z.array(z.string()).optional(),
+    })
+    .optional(),
+});
+export type Rule = z.infer<typeof Rule>;
+
+const RuleMap = z.record(z.string(), Rule).default({});
+
+export const Rules = obj({
+  default: Policy.default('required_only'),
+  fields: RuleMap,
+  companies: z.record(z.string(), RuleMap).default({}),
+  ats: z.record(z.string(), RuleMap).default({}),
+});
+export type Rules = z.infer<typeof Rules>;
+
+const review = { needs_review: z.boolean().optional() };
+
+export const Education = z.strictObject({
+  school: str,
+  degree: str,
+  majors: strs,
+  start: ym,
+  end: ym,
+  expected: z.boolean().default(false),
+  gpa: str,
+  activities: strs,
+  ...review,
+});
+
+export const Experience = z.strictObject({
+  company: str,
+  title: str,
+  location: str,
+  start: ym,
+  end: ym.nullable(),
+  current: z.boolean().default(false),
+  bullets: strs,
+  client: z.string().optional(),
+  ...review,
+});
+
+export const Project = z.strictObject({ name: str, context: str, start: ym, end: ym, bullets: strs, ...review });
+export const Publication = z.strictObject({ citation: z.string(), url: str });
+
+export const ResumeData = obj({
+  education: z.array(Education).default([]),
+  experience: z.array(Experience).default([]),
+  publications: z.array(Publication).default([]),
+  projects: z.array(Project).default([]),
+  awards: strs,
+  skills: z.record(z.string(), z.array(z.string())).default({}),
+});
+export type ResumeData = z.infer<typeof ResumeData>;
+export type Experience = z.infer<typeof Experience>;
+export type Education = z.infer<typeof Education>;
+export type Project = z.infer<typeof Project>;
+
+// Each resume keeps its own history, so what we fill matches the file the ATS parses.
+export const ResumeEntry = z.strictObject({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  keywords: strs,
+  file_name: str, // the file itself is stored separately, see store.ts
+  resume: ResumeData,
+});
+export type ResumeEntry = z.infer<typeof ResumeEntry>;
+
+// Fields I define myself, e.g. "Highest degree earned so far". The matcher treats them like built-in fields.
+export const CustomField = z.strictObject({
+  key: z.string().regex(/^[a-z][a-z0-9_]*$/, 'lowercase letters, digits and _'),
+  label: z.string().min(1),
+  synonyms: strs,
+  value: str,
+});
+export type CustomField = z.infer<typeof CustomField>;
+
+export const Eligibility = z.strictObject({
+  country: z.string().min(1),
+  authorized_to_work: tri,
+  needs_sponsorship_now: tri,
+  needs_sponsorship_future: tri,
+  visa_status: str,
+});
+
+const ProfileShape = {
+  contact: obj({
+    first_name: str,
+    last_name: str,
+    preferred_name: str,
+    pronouns: str,
+    email: str,
+    phone: str,
+    address: obj({ street: str, city: str, state: str, postal_code: str, country: str }),
+  }),
+  links: obj({ linkedin: str, github: str, portfolio: str, website: str }),
+  resumes: z.array(ResumeEntry).default([]),
+  education_extras: obj({ gpa: str, gpa_scale: z.string().default('4.0'), graduation_date: ym, coursework: strs }),
+  eligibility: z.array(Eligibility).default([]),
+  age: obj({ over_18: tri, over_21: tri, date_of_birth: str }),
+  availability: obj({
+    earliest_start: str,
+    willing_to_relocate: tri,
+    work_modes: z.array(z.enum(['remote', 'hybrid', 'onsite'])).default([]),
+    travel_percent: z.number().nullable().default(null),
+  }),
+  compensation: obj({
+    minimum: z.number().nullable().default(null),
+    target: z.number().nullable().default(null),
+    currency: z.string().default('USD'),
+    text_answer: str,
+  }),
+  demographics: obj({
+    gender: z.string().default('decline'),
+    race_ethnicity: z.string().default('decline'),
+    hispanic_latino: z.string().default('decline'),
+    veteran_status: z.string().default('decline'),
+    disability_status: z.string().default('decline'),
+  }),
+  common_answers: obj({ how_did_you_hear: str, worked_here_before: tri, relatives_at_company: tri }),
+  custom_fields: z.array(CustomField).default([]),
+  extra_facts: z.array(z.string()).default([]).transform((a) => a.filter((s) => s.trim() !== '')),
+  writing_style: obj({ tone: str, avoid: strs, sample: str }),
+  rules: Rules,
+};
+
+export const Profile = z.strictObject(ProfileShape);
+export type Profile = z.infer<typeof Profile>;
+
+export const emptyProfile = (): Profile => Profile.parse({});
+export const emptyResume = (): ResumeData => ResumeData.parse({});

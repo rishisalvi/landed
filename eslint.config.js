@@ -15,4 +15,5 @@ export default tseslint.config(
   tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,
   { files: ['src/**'], rules: { 'no-restricted-syntax': ['error', ...submitBan] } },
+  { files: ['scripts/**'], languageOptions: { globals: { URL: 'readonly', console: 'readonly' } } },
 );

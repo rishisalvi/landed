@@ -1,0 +1,250 @@
+import { useState } from 'react';
+import { emptyResume, ResumeEntry, type Profile, type ResumeData } from '@/profile/schema';
+import type { ParseResult } from '@/profile/resume/parse';
+import { readResume } from '@/profile/resume/read';
+import { deleteResumeFile, saveResumeFile } from '@/profile/store';
+import { DiffReview } from './DiffReview';
+import { Check, Lines, List, Review, Section, Text } from './ui';
+
+type Props = { profile: Profile; onSave: (p: Profile) => Promise<void> };
+
+type Mode =
+  | { kind: 'list' }
+  | { kind: 'correct'; entry: ResumeEntry; file: File | null; unparsed: ParseResult['unparsed']; isNew: boolean }
+  | { kind: 'diff'; entry: ResumeEntry; file: File | null; isNew: boolean };
+
+export function ResumesTab({ profile, onSave }: Props) {
+  const [mode, setMode] = useState<Mode>({ kind: 'list' });
+  const [error, setError] = useState('');
+  const existing = (id: string) => profile.resumes.find((r) => r.id === id);
+
+  async function onFile(file: File, target?: ResumeEntry) {
+    setError('');
+    try {
+      const { resume, unparsed } = await readResume(file);
+      const base = target ?? { id: crypto.randomUUID(), label: file.name.replace(/\.[^.]+$/, ''), keywords: [], file_name: '', resume: emptyResume() };
+      setMode({ kind: 'correct', entry: { ...base, file_name: file.name, resume }, file, unparsed, isNew: !target });
+    } catch (e) {
+      setError(`Could not read ${file.name}: ${(e as Error).message}`);
+    }
+  }
+
+  async function commit(entry: ResumeEntry, file: File | null) {
+    const parsed = ResumeEntry.parse(entry);
+    if (file) await saveResumeFile(parsed.id, file);
+    const resumes = existing(parsed.id) ? profile.resumes.map((r) => (r.id === parsed.id ? parsed : r)) : [...profile.resumes, parsed];
+    await onSave({ ...profile, resumes });
+    setMode({ kind: 'list' });
+  }
+
+  if (mode.kind === 'correct')
+    return (
+      <ResumeEditor
+        entry={mode.entry}
+        unparsed={mode.unparsed}
+        onCancel={() => setMode({ kind: 'list' })}
+        // A freshly imported file is compared with what's saved; hand edits save directly.
+        onDone={(entry) => (mode.file ? setMode({ kind: 'diff', entry, file: mode.file, isNew: mode.isNew }) : void commit(entry, null))}
+        doneLabel={mode.file ? 'Review changes' : 'Save'}
+      />
+    );
+
+  if (mode.kind === 'diff') {
+    const before = existing(mode.entry.id) ?? { ...mode.entry, file_name: '', keywords: [], resume: emptyResume() };
+    return (
+      <DiffReview
+        before={before}
+        after={mode.entry}
+        onCancel={() => setMode({ kind: 'list' })}
+        onApply={(merged) => void commit(merged, mode.file)}
+      />
+    );
+  }
+
+  return (
+    <>
+      <Section title="Resumes" note="Each resume keeps its own work history, so what gets filled matches the file you upload. Parsing happens on this computer.">
+        {profile.resumes.map((r) => (
+          <div key={r.id} className="card wide">
+            <strong>{r.label}</strong> {r.file_name ? <span>({r.file_name})</span> : <span>(no file stored)</span>}
+            {r.keywords.length > 0 && <span> · keywords: {r.keywords.join(', ')}</span>}
+            <span> · {r.resume.experience.length} jobs, {r.resume.education.length} schools</span>
+            {[...r.resume.experience, ...r.resume.education, ...r.resume.projects].some((e) => e.needs_review) && <Review />}
+            <div className="row">
+              <button type="button" onClick={() => setMode({ kind: 'correct', entry: r, file: null, unparsed: [], isNew: false })}>Edit</button>
+              <FilePick label="Replace file" onFile={(f) => void onFile(f, r)} />
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!confirm(`Delete resume “${r.label}” and its stored file?`)) return;
+                  await deleteResumeFile(r.id);
+                  await onSave({ ...profile, resumes: profile.resumes.filter((x) => x.id !== r.id) });
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        ))}
+        <div className="row wide">
+          <FilePick label="Add resume (PDF or DOCX)" onFile={(f) => void onFile(f)} />
+          <button type="button" disabled title="Coming in Phase 6">Parse with Claude</button>
+        </div>
+        {error && <p role="alert" className="error">{error}</p>}
+      </Section>
+    </>
+  );
+}
+
+function FilePick({ label, onFile }: { label: string; onFile: (f: File) => void }) {
+  return (
+    <label className="button">
+      {label}
+      <input
+        type="file"
+        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) onFile(f);
+        }}
+      />
+    </label>
+  );
+}
+
+// The correction screen: everything the parser found, editable, with uncertain entries marked.
+function ResumeEditor(p: {
+  entry: ResumeEntry;
+  unparsed: ParseResult['unparsed'];
+  onDone: (e: ResumeEntry) => void;
+  onCancel: () => void;
+  doneLabel: string;
+}) {
+  const [e, setE] = useState(p.entry);
+  const r = e.resume;
+  const setR = (resume: ResumeData) => setE({ ...e, resume });
+  const patch = <K extends 'experience' | 'education' | 'projects'>(k: K, i: number, v: Partial<ResumeData[K][number]>) =>
+    setR({ ...r, [k]: r[k].map((x, j) => (j === i ? { ...x, ...v } : x)) });
+  const remove = (k: 'experience' | 'education' | 'projects', i: number) => setR({ ...r, [k]: r[k].filter((_, j) => j !== i) });
+  const flagged = (x: { needs_review?: boolean }, k: 'experience' | 'education' | 'projects', i: number) =>
+    x.needs_review && (
+      <div className="wide">
+        <Review /> <button type="button" onClick={() => patch(k, i, { needs_review: undefined })}>Looks right</button>
+      </div>
+    );
+
+  return (
+    <div className="editor">
+      <Section title="Resume">
+        <Text label="Label" value={e.label} onChange={(label) => setE({ ...e, label })} />
+        <List label="Matching keywords" value={e.keywords} onChange={(keywords) => setE({ ...e, keywords })} hint="e.g. Data, Backend" />
+      </Section>
+
+      <Section title="Experience" note="Newest first. Bullets are kept exactly as written.">
+        {r.experience.map((x, i) => (
+          <div key={`${i}/${r.experience.length}`} className={x.needs_review ? 'card wide flagged' : 'card wide'}>
+            {flagged(x, 'experience', i)}
+            <Text label="Company" value={x.company} onChange={(company) => patch('experience', i, { company })} />
+            <Text label="Title" value={x.title} onChange={(title) => patch('experience', i, { title })} />
+            <Text label="Location" value={x.location} onChange={(location) => patch('experience', i, { location })} />
+            <Text label="Start" hint="YYYY-MM" value={x.start} onChange={(start) => patch('experience', i, { start })} />
+            {!x.current && <Text label="End" hint="YYYY-MM" value={x.end ?? ''} onChange={(end) => patch('experience', i, { end })} />}
+            <Check label="Current job" value={x.current} onChange={(current) => patch('experience', i, { current, end: current ? null : '' })} />
+            <Lines label="Bullets" value={x.bullets} onChange={(bullets) => patch('experience', i, { bullets })} />
+            <button type="button" onClick={() => remove('experience', i)}>Remove job</button>
+          </div>
+        ))}
+        <button type="button" onClick={() => setR({ ...r, experience: [...r.experience, { company: '', title: '', location: '', start: '', end: '', current: false, bullets: [] }] })}>
+          Add job
+        </button>
+      </Section>
+
+      <Section title="Education">
+        {r.education.map((x, i) => (
+          <div key={`${i}/${r.education.length}`} className={x.needs_review ? 'card wide flagged' : 'card wide'}>
+            {flagged(x, 'education', i)}
+            <Text label="School" value={x.school} onChange={(school) => patch('education', i, { school })} />
+            <Text label="Degree" value={x.degree} onChange={(degree) => patch('education', i, { degree })} />
+            <List label="Majors" value={x.majors} onChange={(majors) => patch('education', i, { majors })} />
+            <Text label="Start" hint="YYYY-MM" value={x.start} onChange={(start) => patch('education', i, { start })} />
+            <Text label="End" hint="YYYY-MM" value={x.end} onChange={(end) => patch('education', i, { end })} />
+            <Check label="Expected (not finished yet)" value={x.expected} onChange={(expected) => patch('education', i, { expected })} />
+            <Text label="GPA" value={x.gpa} onChange={(gpa) => patch('education', i, { gpa })} />
+            <Lines label="Activities" value={x.activities} onChange={(activities) => patch('education', i, { activities })} />
+            <button type="button" onClick={() => remove('education', i)}>Remove school</button>
+          </div>
+        ))}
+        <button type="button" onClick={() => setR({ ...r, education: [...r.education, { school: '', degree: '', majors: [], start: '', end: '', expected: false, gpa: '', activities: [] }] })}>
+          Add school
+        </button>
+      </Section>
+
+      <Section title="Projects">
+        {r.projects.map((x, i) => (
+          <div key={`${i}/${r.projects.length}`} className={x.needs_review ? 'card wide flagged' : 'card wide'}>
+            {flagged(x, 'projects', i)}
+            <Text label="Name" value={x.name} onChange={(name) => patch('projects', i, { name })} />
+            <Text label="Context" value={x.context} onChange={(context) => patch('projects', i, { context })} />
+            <Text label="Start" value={x.start} onChange={(start) => patch('projects', i, { start })} />
+            <Text label="End" value={x.end} onChange={(end) => patch('projects', i, { end })} />
+            <Lines label="Bullets" value={x.bullets} onChange={(bullets) => patch('projects', i, { bullets })} />
+            <button type="button" onClick={() => remove('projects', i)}>Remove project</button>
+          </div>
+        ))}
+        <button type="button" onClick={() => setR({ ...r, projects: [...r.projects, { name: '', context: '', start: '', end: '', bullets: [] }] })}>
+          Add project
+        </button>
+      </Section>
+
+      <Section title="Skills, awards, publications">
+        <Lines
+          label="Skills as “Category: a, b, c”"
+          value={Object.entries(r.skills).map(([k, v]) => `${k}: ${v.join(', ')}`)}
+          onChange={(lines) =>
+            setR({
+              ...r,
+              skills: lines.reduce<Record<string, string[]>>((acc, l) => {
+                const at = l.indexOf(':');
+                const [k, items] = at >= 0 ? [l.slice(0, at).trim(), l.slice(at + 1)] : ['Skills', l];
+                acc[k] = [...(acc[k] ?? []), ...items.split(',').map((s) => s.trim()).filter(Boolean)];
+                return acc;
+              }, {}),
+            })
+          }
+        />
+        <Lines label="Awards" value={r.awards} onChange={(awards) => setR({ ...r, awards })} />
+        <Lines
+          label="Publications as “citation | url”"
+          value={r.publications.map((x) => (x.url ? `${x.citation} | ${x.url}` : x.citation))}
+          onChange={(lines) =>
+            setR({
+              ...r,
+              publications: lines.map((l) => {
+                const at = l.lastIndexOf(' | ');
+                return at >= 0 ? { citation: l.slice(0, at), url: l.slice(at + 3) } : { citation: l, url: '' };
+              }),
+            })
+          }
+        />
+      </Section>
+
+      {p.unparsed.length > 0 && (
+        <Section title="Not imported" note="The parser didn't use these lines. Copy anything important into the fields above.">
+          <ul className="wide unparsed">
+            {p.unparsed.map((u, i) => (
+              <li key={i}><small>{u.section}:</small> {u.text}</li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      <div className="row sticky">
+        <button type="button" disabled title="Coming in Phase 6">Parse with Claude</button>
+        <button type="button" className="primary" onClick={() => p.onDone(e)}>{p.doneLabel}</button>
+        <button type="button" onClick={p.onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}

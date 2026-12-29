@@ -1,15 +1,134 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ask, describeReply as describe } from '@/engine/messages';
+import { Profile } from '@/profile/schema';
+import { loadProfile, saveProfile } from '@/profile/store';
+import { profileFromYaml, profileToYaml } from '@/profile/yaml';
+import { DiffReview } from './DiffReview';
+import { ProfileTab } from './ProfileTab';
+import { ResumesTab } from './ResumesTab';
+import './style.css';
+
+const TABS = ['Profile', 'Resumes', 'Import / export'] as const;
+type Tab = (typeof TABS)[number];
 
 function App() {
-  const [status, setStatus] = useState('…');
-  useEffect(() => void ask({ type: 'hello', from: 'options' }).then((r) => setStatus(describe(r))), []);
+  const [tab, setTab] = useState<Tab>('Profile');
+  const [saved, setSaved] = useState<Profile | null>(null);
+  const [draft, setDraft] = useState<Profile | null>(null);
+  const [version, setVersion] = useState(0); // remounts editors so local text state can't go stale
+  const [status, setStatus] = useState('');
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    loadProfile().then(
+      (p) => (setSaved(p), setDraft(p)),
+      () => setLoadError('Your saved profile could not be read. Nothing was changed. Import a YAML backup to replace it.'),
+    );
+  }, []);
+
+  async function save(p: Profile) {
+    const r = Profile.safeParse(p);
+    if (!r.success) {
+      setStatus(`Not saved: ${r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+      return;
+    }
+    await saveProfile(r.data);
+    setSaved(r.data);
+    setDraft(r.data);
+    setVersion((v) => v + 1);
+    setStatus('Saved');
+  }
+
+  if (loadError) return <main><p role="alert" className="error">{loadError}</p><ImportExport current={null} onSave={save} /></main>;
+  if (!draft || !saved) return <main><p>Loading…</p></main>;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+
   return (
     <main>
       <h1>AutoApply options</h1>
-      <p aria-live="polite">{status}</p>
+      <nav role="tablist">
+        {TABS.map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} type="button" onClick={() => setTab(t)}>
+            {t}
+          </button>
+        ))}
+      </nav>
+      {tab === 'Profile' && (
+        <>
+          <ProfileTab key={version} profile={draft} onChange={(p) => (setDraft(p), setStatus(''))} />
+          <div className="row sticky">
+            <button type="button" className="primary" disabled={!dirty} onClick={() => void save(draft)}>Save profile</button>
+            <button type="button" disabled={!dirty} onClick={() => (setDraft(saved), setVersion((v) => v + 1))}>Discard changes</button>
+            <span aria-live="polite">{dirty ? 'Unsaved changes' : status}</span>
+          </div>
+        </>
+      )}
+      {tab === 'Resumes' && <ResumesTab key={version} profile={saved} onSave={save} />}
+      {tab === 'Import / export' && <ImportExport key={version} current={saved} onSave={save} />}
     </main>
+  );
+}
+
+function ImportExport({ current, onSave }: { current: Profile | null; onSave: (p: Profile) => Promise<void> }) {
+  const [incoming, setIncoming] = useState<Profile | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+
+  if (incoming)
+    return current ? (
+      <DiffReview before={current} after={incoming} onCancel={() => setIncoming(null)} onApply={(p) => void onSave(p)} />
+    ) : (
+      <div className="row">
+        <span>Replace the unreadable profile with this file?</span>
+        <button type="button" className="primary" onClick={() => void onSave(incoming)}>Replace</button>
+      </div>
+    );
+
+  return (
+    <fieldset>
+      <legend>Import / export</legend>
+      <p className="note">Export includes everything except resume files and the API key. Import shows each change for you to accept.</p>
+      <div className="row">
+        <label className="button">
+          Import profile.yaml
+          <input
+            type="file"
+            accept=".yaml,.yml"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              const r = profileFromYaml(await f.text());
+              if (r.ok) {
+                setErrors([]);
+                setIncoming(r.profile);
+              }
+              else setErrors(r.errors);
+            }}
+          />
+        </label>
+        {current && (
+          <button
+            type="button"
+            onClick={() => {
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(new Blob([profileToYaml(current)], { type: 'text/yaml' }));
+              a.download = 'autoapply-profile.yaml';
+              a.click();
+              URL.revokeObjectURL(a.href);
+            }}
+          >
+            Export YAML
+          </button>
+        )}
+      </div>
+      {errors.length > 0 && (
+        <div role="alert" className="error">
+          <p>Nothing was imported. Fix these in the file and try again:</p>
+          <ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul>
+        </div>
+      )}
+    </fieldset>
   );
 }
 
