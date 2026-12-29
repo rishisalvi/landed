@@ -25,6 +25,7 @@ const ALIASES: string[][] = [
   ['united states', 'united states of america', 'usa', 'us', 'u s', 'u s a', 'america'],
   ['united kingdom', 'uk', 'great britain', 'britain', 'england'],
   ['canada', 'ca'],
+  ['mobile', 'mobile phone', 'cell', 'cell phone', 'cellular', 'home cellular', 'personal cell', 'mobile cell'],
   ['remote', 'fully remote', 'work from home'],
   ['onsite', 'on site', 'in office', 'in person'],
 ];

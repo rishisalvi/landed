@@ -16,6 +16,7 @@ const FIELD: [RegExp, string][] = [
   [/^formField-country$/, 'country'],
   [/^formField-phoneNumber$/, 'phone'],
   [/^formField-countryPhoneCode$/, 'phone_country_code'],
+  [/^formField-phoneType$/, 'phone_type'],
   [/^formField-source$/, 'how_did_you_hear'],
   [/^formField-candidateIsPreviousWorker$/, 'worked_here_before'],
   [/^formField-schoolName$/, 'school'],

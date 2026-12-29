@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Choices (fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto} label{display:block;margin:8px 0} ol.steps{display:flex;gap:12px;list-style:none;padding:0}</style></head><body>
+<h1>Voluntary disclosures</h1><ol class="steps"><li>Personal</li><li aria-current="step">Disclosures</li><li>Review</li></ol><form action="/submitted" method="post">
+<fieldset><legend>Do you hold a valid forklift license? *</legend>
+<label><input type="radio" name="fork" value="y" required> Yes</label><label><input type="radio" name="fork" value="n"> No</label></fieldset>
+<label><input type="checkbox" name="terms" required> By selecting the checkbox, you agree to our Terms and Conditions. *</label>
+<button type="button" id="next">Save and Continue</button>
+</form><script>
+// SIMULATED. Counts any submit; the test also watches for requests to /submitted.
+window.__submitCount = 0; window.__nextClicks = 0;
+document.querySelectorAll('form').forEach((f) => f.addEventListener('submit', (e) => { window.__submitCount++; }));
+document.getElementById('next').addEventListener('click', () => { window.__nextClicks++; location.href = '/multi/review'; });
+</script></body></html>

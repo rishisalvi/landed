@@ -20,6 +20,7 @@ const serve = {
   [`${BASE}/trap/flip`]: 'fixtures/traps/label-flip.html',
   [`${BASE}/trap/validation`]: 'fixtures/traps/validation.html',
   [`${BASE}/trap/sign-in`]: 'fixtures/traps/sign-in.html',
+  [`${BASE}/trap/choices`]: 'fixtures/traps/choices.html',
   [`${BASE}/kitchen-sink`]: 'fixtures/kitchen-sink/index.html',
   [`${BASE}/multi/job`]: 'fixtures/multi-step/job.html',
   [`${BASE}/uploads`]: 'fixtures/uploads/index.html',
@@ -98,6 +99,21 @@ test('a sign-in page pauses and leaves the password to me', async () => {
   await expect(job.locator('#first')).toHaveValue('Jordan', { timeout: 15_000 });
   await expect(job.locator('input[type=password]')).toHaveCount(0);
   expect(await job.evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
+  noSubmits();
+});
+
+test('a step waiting on my yes/no answers and the terms box carries on once I have clicked them', async () => {
+  const tabId = await openAndRun('/trap/choices');
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 20_000 }).toBe('paused');
+  await expect(job.locator('input[name=terms]')).not.toBeChecked(); // the attestation is mine
+  await job.waitForTimeout(2000);
+  expect(job.url()).toContain('/trap/choices'); // nothing moves until both are answered
+  await job.locator('input[name=fork][value=n]').check();
+  await job.waitForTimeout(2500);
+  expect(job.url()).toContain('/trap/choices'); // one of two is not enough
+  await job.locator('input[name=terms]').check();
+  await expect(job).toHaveURL(/\/multi\/review/, { timeout: 15_000 });
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
   noSubmits();
 });
 

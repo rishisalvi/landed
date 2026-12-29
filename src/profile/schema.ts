@@ -112,6 +112,7 @@ const ProfileShape = {
     pronouns: str,
     email: str,
     phone: str,
+    phone_type: z.string().default('Mobile'), // Workday's "Phone Device Type"
     address: obj({ street: str, city: str, state: str, postal_code: str, country: str }),
   }),
   links: obj({ linkedin: str, github: str, portfolio: str, website: str }),

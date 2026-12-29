@@ -288,3 +288,27 @@ describe('optional free-text questions stay out of my way', () => {
     expect(resolve(field('Why us?', { type: 'textarea', required: 'yes' }), null, ctx)).toMatchObject({ kind: 'needs_user' });
   });
 });
+
+describe('phone type', () => {
+  it('fills the saved phone type, Mobile unless changed', async () => {
+    const { resolve } = await import('@/rules/resolve');
+    const { emptyProfile, emptyResume } = await import('@/profile/schema');
+    const p = emptyProfile();
+    const d = resolve({ label: 'Phone Device Type', type: 'combobox', required: 'yes', id: 'x', frameId: 0, currentValue: null, options: ['Home', 'Home Cellular'] } as never, { field: 'phone_type', confidence: 1, source: 'adapter', evidence: '' }, { profile: p, resume: emptyResume(), saved: [] } as never);
+    expect(d).toMatchObject({ kind: 'fill', value: 'Home Cellular' }); // Mobile, in this site's words
+  });
+});
+
+describe('answers I gave myself during a pause', () => {
+  it('an unmatched question or an attestation that now has a value is kept and no longer waits on me', async () => {
+    const { resolve } = await import('@/rules/resolve');
+    const { emptyProfile, emptyResume } = await import('@/profile/schema');
+    const ctx = { profile: emptyProfile(), resume: emptyResume(), saved: [] } as never;
+    const field = (label: string, type: string, currentValue: string | null) => ({ label, type, required: 'yes', id: 'x', frameId: 0, currentValue }) as never;
+    expect(resolve(field('Do you hold a forklift license?', 'radio', 'No'), null, ctx)).toMatchObject({ kind: 'skip', reason: 'Already has a value' });
+    expect(resolve(field('Do you hold a forklift license?', 'radio', null), null, ctx)).toMatchObject({ kind: 'needs_user' });
+    const terms = { field: 'attestation', confidence: 0.9, source: 'synonym', evidence: '' } as never;
+    expect(resolve(field('I agree to the Terms', 'checkbox', 'checked'), terms, ctx)).toMatchObject({ kind: 'skip', flag: true });
+    expect(resolve(field('I agree to the Terms', 'checkbox', null), terms, ctx)).toMatchObject({ kind: 'needs_user', pause: 'attestation' });
+  });
+});

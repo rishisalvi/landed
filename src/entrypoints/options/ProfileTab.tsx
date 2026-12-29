@@ -21,6 +21,7 @@ export function ProfileTab({ profile: p, onChange }: Props) {
         {text('Pronouns', 'contact.pronouns')}
         {text('Email', 'contact.email')}
         {text('Phone', 'contact.phone', 'Include country code, e.g. +1 555 010 0000')}
+        {text('Phone type', 'contact.phone_type', 'Mobile, Home or Work. Picked from the site’s list (Mobile also matches Cell)')}
         {text('Street', 'contact.address.street')}
         {text('City', 'contact.address.city')}
         {text('State', 'contact.address.state')}

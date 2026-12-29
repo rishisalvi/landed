@@ -72,6 +72,7 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'preferred_name': return c.preferred_name;
     case 'email': return c.email;
     case 'phone': return c.phone;
+    case 'phone_type': return c.phone_type;
     case 'phone_country_code': {
       // "+1" alone is shared by 25 countries in a dial-code list; with the country it is one option.
       const code = c.phone.match(/^\+\d{1,3}/)?.[0];
@@ -232,6 +233,10 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
 
 function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   const required = f.required !== 'no'; // unknown counts as required, except for demographics below
+  // Something I answered myself (after a pause) or the site filled: kept, never changed, no longer waiting on me.
+  // Left-to-me fields are flagged so I see them at review.
+  if (hasValue(f.currentValue) && (!m || m.confidence < 0.6 || sensitivityOf(m.field) === 'left_to_you'))
+    return { kind: 'skip', reason: 'Already has a value', flag: !!m && sensitivityOf(m.field) === 'left_to_you' };
   if (!m || m.confidence < 0.6)
     return required ? { kind: 'needs_user', reason: 'No confident match', pause: 'missing_required' } : { kind: 'skip', reason: 'No confident match', flag: true };
 

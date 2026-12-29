@@ -73,13 +73,13 @@ test('rejects a YAML file with a typo and imports nothing', async () => {
 });
 
 test('profile edits save and survive a reload', async () => {
-  await page.getByLabel('Phone').fill('+1 555 010 0199');
+  await page.getByLabel('Phone', { exact: true }).fill('+1 555 010 0199');
   await page.getByRole('button', { name: 'Add custom field' }).click();
   await page.getByLabel('Question label').fill('Highest degree earned so far');
   await page.getByLabel('Answer', { exact: true }).fill('High school diploma');
   await page.getByRole('button', { name: 'Save profile' }).click();
   await page.reload();
-  await expect(page.getByLabel('Phone')).toHaveValue('+1 555 010 0199');
+  await expect(page.getByLabel('Phone', { exact: true })).toHaveValue('+1 555 010 0199');
   expect((await stored()).profile!.custom_fields[0]).toMatchObject({ key: 'highest_degree_earned_so_far', value: 'High school diploma' });
 });
 
@@ -116,7 +116,7 @@ test('saved answers persist', async () => {
 });
 
 test('a rule saved from the side panel is not lost when the open options page saves (audit finding 11)', async () => {
-  await page.getByLabel('Phone').fill('+1 555 010 0199');
+  await page.getByLabel('Phone', { exact: true }).fill('+1 555 010 0199');
   await page.getByRole('button', { name: 'Save profile' }).click();
   // Another context (the worker's quick menu) writes a rule while options is open.
   const other = await context.newPage();
@@ -127,7 +127,7 @@ test('a rule saved from the side panel is not lost when the open options page sa
     await chrome.storage.local.set({ profile });
   });
   await other.close();
-  await page.getByLabel('Phone').fill('+1 555 010 0100');
+  await page.getByLabel('Phone', { exact: true }).fill('+1 555 010 0100');
   await page.getByRole('button', { name: 'Save profile' }).click();
   const p = (await stored()).profile!;
   expect(p.contact.phone).toBe('+1 555 010 0100');

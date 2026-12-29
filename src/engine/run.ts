@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import type { CustomField } from '@/profile/schema';
 import { loadProfile, saveProfile, StoredFile, TRANSCRIPT_ID } from '@/profile/store';
 import { FIELD_BY_ID, sensitivityOf } from '@/rules/fields';
@@ -315,7 +316,10 @@ async function drive(tabId: number) {
         return;
       }
       const block = blocking(s, step);
-      if (block) return pause(tabId, block.reason, block.detail);
+      if (block) {
+        await pause(tabId, block.reason, block.detail);
+        return void watchChoices(tabId, step, block.reason);
+      }
       if (after.action === 'unknown' || !after.id) return pause(tabId, 'unknown_nav', `${PAUSE_TEXT.unknown_nav} (${after.evidence})`);
       if (s.lastClick === after.fingerprint) return pause(tabId, 'validation'); // never click Next twice on an unchanged step
 
@@ -333,19 +337,37 @@ async function drive(tabId: number) {
   }
 }
 
-// Paused for sign-in or account creation: I do that part myself (hard rule 5). Once the page no longer
-// asks for a password, carry on as if I had clicked Resume. Any other pause, Stop or a new run ends the watch.
-const GATE_POLL = 1500;
-const GATE_MAX = 15 * 60_000;
-async function watchGate(tabId: number, reason: PauseReason) {
-  for (const end = Date.now() + GATE_MAX; Date.now() < end; ) {
-    await sleep(GATE_POLL);
+// While paused for something I do on the page myself, watch it and carry on as if I had clicked Resume once
+// it's done. Any other pause, Stop or a new run ends the watch.
+const WATCH_POLL = 1500;
+const WATCH_MAX = 15 * 60_000;
+async function watchPage(tabId: number, reason: PauseReason, done: (scans: z.infer<typeof ScanReply>[]) => boolean) {
+  for (const end = Date.now() + WATCH_MAX; Date.now() < end; ) {
+    await sleep(WATCH_POLL);
     const s = await loadRun(tabId);
     if (s?.status !== 'paused' || s.pause?.reason !== reason) return;
     const ids = await waitForFrames(tabId, 1000);
     const scans = (await Promise.all(ids.map((id) => send(tabId, id, { type: 'page/scan' }).then((r) => ScanReply.parse(r)).catch(() => null)))).filter((r) => !!r);
-    if (scans.length && !scans.some((r) => r.blockers.includes('sign_in') || r.blockers.includes('account'))) return resumeRun(tabId);
+    if (scans.length && done(scans)) return resumeRun(tabId);
   }
+}
+
+// Sign-in or account creation (hard rule 5): done once the page no longer asks for a password.
+const watchGate = (tabId: number, reason: PauseReason) =>
+  watchPage(tabId, reason, (scans) => !scans.some((r) => r.blockers.includes('sign_in') || r.blockers.includes('account')));
+
+// Questions left to me that are picked, not typed (yes/no, a terms box, a dropdown): done once every one has
+// an answer. A typed answer still needs Resume, so a half-written one is never carried past.
+const PICKED = new Set(['radio', 'checkbox', 'select', 'combobox', 'typeahead', 'multiselect']);
+const WATCHABLE = new Set<PauseReason>(['missing_required', 'ask_rule', 'attestation']);
+async function watchChoices(tabId: number, step: number, reason: PauseReason) {
+  const s = await loadRun(tabId);
+  const waiting = (s?.rows ?? []).filter((r) => r.step === step && ((r.pause && r.pause !== 'missing_required') || (r.required && (r.status === 'needs_user' || r.status === 'failed'))));
+  if (!WATCHABLE.has(reason) || !waiting.length || !waiting.every((r) => PICKED.has(r.type))) return;
+  await watchPage(tabId, reason, (scans) => {
+    const fields = scans.flatMap((r) => r.fields);
+    return waiting.every((w) => fields.some((f) => f.label === w.label && f.type === w.type && [f.currentValue ?? []].flat().some(Boolean)));
+  });
 }
 
 export async function startRun(tabId: number, resumeId: string) {

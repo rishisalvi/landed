@@ -218,6 +218,8 @@ describe('wording from real Workday captures', () => {
     ['Will you now or in the future require immigration support to work in the US?', 'sponsorship_now_or_future'],
     ['Are you legally authorized to work in the country where this position is located?', 'authorized_to_work'],
     ['School or University', 'school'],
+    ['Phone Device Type', 'phone_type'],
+    ['Type of phone', 'phone_type'],
   ])('%s → %s', (label, field) => {
     const m = match({ label, type: 'combobox', required: 'yes', id: 'x', frameId: 0, currentValue: null } as never);
     expect(m?.field).toBe(field);

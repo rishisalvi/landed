@@ -73,3 +73,12 @@ describe('real-site wording (Greenhouse, Ashby, Workday)', () => {
     expect(pickTypeahead('UC Berkeley', ['University of California, Berkeley', 'Berkeley College'])).toBe('University of California, Berkeley');
   });
 });
+
+describe('phone type', () => {
+  it('"Mobile" picks the mobile entry however the site words it', () => {
+    expect(matchOption('Mobile', ['Home', 'Home Cellular', 'Work'])).toBe('Home Cellular');
+    expect(matchOption('Mobile', ['Landline', 'Mobile Phone', 'Fax'])).toBe('Mobile Phone');
+    expect(matchOption('Mobile', ['Cell', 'Home', 'Business'])).toBe('Cell');
+    expect(matchOption('Mobile', ['Home', 'Work'])).toBeNull();
+  });
+});

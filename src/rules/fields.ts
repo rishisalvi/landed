@@ -31,6 +31,7 @@ export const FIELDS: FieldDef[] = [
   f('preferred_name', 'Preferred name', [/\bpreferred (first )?name\b/, /\bnickname\b/, /\bname you (prefer|go by)\b/], { autocomplete: ['nickname'] }),
   f('email', 'Email', [/^(confirm |re ?enter )?(your )?e ?mail( address)?$/, /^(personal |preferred )e ?mail/], { autocomplete: ['email'] }),
   f('phone', 'Phone', [/^(your )?(mobile |cell |primary |home )?(phone|telephone|mobile|cell)( number| no)?$/, /^phone number primary$/], { autocomplete: ['tel', 'tel-national'] }),
+  f('phone_type', 'Phone type', [/\bphone (device )?type\b/, /\btype of phone\b/, /^device type$/]),
   f('phone_country_code', 'Phone country code', [/^(phone )?country (calling )?code$/, /^dial code$/], { autocomplete: ['tel-country-code'] }),
   f('street', 'Street address', [/^(street )?address( line 1| 1)?$/, /^street( address)?$/, /^mailing address$/], { autocomplete: ['street-address', 'address-line1'] }),
   f('city', 'City', [/^(current )?city( of residence)?$/, /^town( city)?$/], { autocomplete: ['address-level2'] }),
