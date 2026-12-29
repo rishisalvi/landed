@@ -196,3 +196,32 @@ describe('a saved answer to a similar question', () => {
     expect(resolve(f, match(f, { saved: c().saved }), c())).toMatchObject({ kind: 'ask' });
   });
 });
+
+describe('past jobs and degrees', () => {
+  const withHistory = (policy: 'always' | 'required_only') => {
+    const c = ctx();
+    c.profile.rules.default = policy;
+    (c.resume as { experience: unknown[] }).experience = [{ company: 'Northwind', title: 'Intern', location: 'Austin, TX', start: '2025-06', end: '2025-08', current: false, bullets: ['Built a thing', 'Shipped another'] }];
+    return c;
+  };
+  const inExp = (label: string, extra: Partial<FieldDescriptor> = {}) => field(label, { section: 'Work Experience 1', repeatIndex: 0, ...extra });
+  const inEdu = (label: string, extra: Partial<FieldDescriptor> = {}) => field(label, { section: 'Education 1', repeatIndex: 0, ...extra });
+  it.each(['always', 'required_only'] as const)('role description is always filled, as bullets (default %s)', (policy) => {
+    const f = inExp('Role Description', { type: 'textarea', required: 'no' });
+    expect(resolve(f, match(f), withHistory(policy))).toMatchObject({ kind: 'fill', value: '• Built a thing\n• Shipped another' });
+  });
+  it('a role description longer than the box allows is cut at a whole bullet', () => {
+    const c = withHistory('always');
+    (c.resume as { experience: { bullets: string[] }[] }).experience[0]!.bullets = ['a'.repeat(30), 'b'.repeat(30)];
+    const f = inExp('Role Description', { type: 'textarea', required: 'no', maxLength: 40 });
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: '• ' + 'a'.repeat(30) });
+  });
+  it.each([['Location', inExp], ['Start date', inEdu], ['End date', inEdu]] as const)('%s: only when required, even with "always"', (label, where) => {
+    const c = withHistory('always');
+    expect(resolve(where(label, { required: 'no' }), match(where(label)), c)).toMatchObject({ kind: 'skip' });
+    expect(resolve(where(label, { required: 'unknown' }), match(where(label)), c)).toMatchObject({ kind: 'skip' });
+  });
+  it('job location when required: filled', () => {
+    expect(resolve(inExp('Location', { required: 'yes' }), match(inExp('Location')), withHistory('always'))).toMatchObject({ kind: 'fill', value: 'Austin, TX' });
+  });
+});

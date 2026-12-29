@@ -19,7 +19,7 @@ export interface ResolveCtx {
 }
 
 type Value = string | number | boolean | string[] | null;
-type Field = Pick<FieldDescriptor, 'label' | 'type' | 'options' | 'required' | 'currentValue' | 'repeatIndex' | 'dateFormat' | 'datePart'>;
+type Field = Pick<FieldDescriptor, 'label' | 'type' | 'options' | 'maxLength' | 'required' | 'currentValue' | 'repeatIndex' | 'dateFormat' | 'datePart'>;
 
 const PAUSE: Record<string, PauseReason> = {
   signature: 'signature',
@@ -106,7 +106,7 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'exp_start': return job?.start ?? null;
     case 'exp_end': return job && !job.current ? job.end : null;
     case 'exp_current': return job ? job.current : null;
-    case 'exp_description': return job?.bullets.join('\n') ?? null;
+    case 'exp_description': return job?.bullets.length ? bulletsFit(job.bullets, f.maxLength) : null;
     case 'current_company': return current?.company ?? null; // a past job is not a current one
     case 'current_title': return current?.title ?? null;
     case 'earliest_start': return p.availability.earliest_start;
@@ -277,6 +277,17 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
   return optionalText && !keep ? { kind: 'skip', reason: 'Optional: skipped' } : d;
 }
 
+const ONLY_REQUIRED = new Set(['exp_location', 'edu_start', 'edu_end']);
+
+// A job's bullets as a list, cut at a whole bullet to fit the box.
+function bulletsFit(bullets: string[], max?: number): string {
+  const lines = bullets.map((b) => `• ${b.trim()}`);
+  if (!max) return lines.join('\n');
+  const out: string[] = [];
+  for (const l of lines) if ([...out, l].join('\n').length <= max) out.push(l); else break;
+  return out.join('\n') || lines[0]!.slice(0, max);
+}
+
 function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   const required = f.required !== 'no'; // unknown counts as required, except for demographics below
   // Something I answered myself (after a pause) or the site filled: kept, never changed, no longer waiting on me.
@@ -310,9 +321,13 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   }
 
   const picked = pickRule(ruleKey(m.field), ctx);
-  const policy: Policy = picked?.rule.policy ?? ctx.profile.rules.default;
+  // My standing choices, unless a rule of mine names the field: past jobs' locations and degree dates only when
+  // required; a job's role description always.
+  const builtIn: Policy | undefined = ONLY_REQUIRED.has(m.field) ? 'required_only' : m.field === 'exp_description' ? 'always' : undefined;
+  const policy: Policy = picked?.rule.policy ?? builtIn ?? ctx.profile.rules.default;
   if (policy === 'never') return { kind: 'skip', reason: 'Rule: never fill', flag: true };
   if (policy === 'required_only' && !required) return { kind: 'skip', reason: 'Optional, and the rule is required only' };
+  if (!picked && ONLY_REQUIRED.has(m.field) && f.required !== 'yes') return { kind: 'skip', reason: 'Optional: skipped' }; // marked required, not just unclear
 
   let v: Value = picked?.rule.value ?? valueOf(m, f, ctx);
   // Nothing in my profile: my own answer from last time to this same question (never for sensitive ones).
