@@ -10,6 +10,7 @@ import { RulesTab } from './RulesTab';
 import { SavedTab } from './SavedTab';
 import { ClaudeTab } from './ClaudeTab';
 import { TrackerTab } from './TrackerTab';
+import { makeBackup, restoreBackup, wipeEverything } from '@/profile/backup';
 import './style.css';
 
 const TABS = ['Profile', 'Resumes', 'Rules', 'Saved answers', 'Tracker', 'Claude', 'Import / export'] as const;
@@ -120,7 +121,7 @@ function ImportExport({ current, onSave }: { current: Profile | null; onSave: (p
   return (
     <fieldset>
       <legend>Import / export</legend>
-      <p className="note">Export includes everything except resume files and the API key. Import shows each change for you to accept.</p>
+      <p className="note">profile.yaml holds your profile and rules, not resume files, saved answers, the tracker or the API key. Import shows each change for you to accept.</p>
       <div className="row">
         <label className="button">
           Import profile.yaml
@@ -162,8 +163,69 @@ function ImportExport({ current, onSave }: { current: Profile | null; onSave: (p
           <ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul>
         </div>
       )}
+      <BackupAndWipe />
     </fieldset>
   );
 }
 
 createRoot(document.getElementById('root')!).render(<App />);
+
+// Full backup (everything but the API key), restore, and full wipe (SPEC §9).
+function BackupAndWipe() {
+  const [status, setStatus] = useState('');
+  const [errors, setErrors] = useState<string[]>([]);
+  const [confirmWipe, setConfirmWipe] = useState('');
+  const download = async () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(await makeBackup(), null, 1)], { type: 'application/json' }));
+    a.download = `autoapply-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <>
+      <h3>Full backup</h3>
+      <p className="note">
+        One file with your profile, resumes and their files, saved answers, tracker and Claude settings. It does not include the API key. Keep it somewhere private:
+        it holds all your personal data.
+      </p>
+      <div className="row">
+        <button type="button" onClick={() => void download()}>Download full backup</button>
+        <label className="button">
+          Restore from backup
+          <input
+            type="file"
+            accept=".json"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f || !confirm('Restoring replaces everything stored now (except the API key). Continue?')) return;
+              const r = await restoreBackup(await f.text());
+              if (r.ok) {
+                setErrors([]);
+                setStatus('Restored. Reloading…');
+                location.reload();
+              } else setErrors(r.errors);
+            }}
+          />
+        </label>
+      </div>
+      {errors.length > 0 && (
+        <div role="alert" className="error">
+          <p>Nothing was restored. This file is not a valid backup:</p>
+          <ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul>
+        </div>
+      )}
+      <h3>Delete everything</h3>
+      <p className="note">Removes your profile, resumes, saved answers, tracker, Claude key and settings, run state, and access to sites you allowed. This cannot be undone.</p>
+      <label>
+        Type DELETE to confirm <input value={confirmWipe} onChange={(e) => setConfirmWipe(e.target.value)} />
+      </label>
+      <button type="button" className="danger" disabled={confirmWipe !== 'DELETE'} onClick={() => void wipeEverything().then(() => (setStatus('Everything was deleted. Reloading…'), location.reload()))}>
+        Delete all AutoApply data
+      </button>
+      <p aria-live="polite">{status}</p>
+    </>
+  );
+}

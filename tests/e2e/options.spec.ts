@@ -55,7 +55,7 @@ for (const file of ['b-two-column.pdf', 'c-docx.docx']) {
 
 test('imports profile.example.yaml through the diff, then exports it', async () => {
   await page.getByRole('tab', { name: 'Import / export' }).click();
-  await page.locator('input[type=file]').setInputFiles('profile.example.yaml');
+  await page.locator('label', { hasText: 'Import profile.yaml' }).locator('input[type=file]').setInputFiles('profile.example.yaml');
   await page.getByRole('button', { name: 'Select all' }).click();
   await page.getByRole('button', { name: /Apply \d+ selected/ }).click();
   await expect.poll(async () => (await stored()).profile?.rules?.fields?.gpa?.policy).toBe('always');
@@ -67,7 +67,7 @@ test('imports profile.example.yaml through the diff, then exports it', async () 
 
 test('rejects a YAML file with a typo and imports nothing', async () => {
   await page.getByRole('tab', { name: 'Import / export' }).click();
-  await page.locator('input[type=file]').setInputFiles('fixtures/bad-profile.yaml');
+  await page.locator('label', { hasText: 'Import profile.yaml' }).locator('input[type=file]').setInputFiles('fixtures/bad-profile.yaml');
   await expect(page.getByRole('alert')).toContainText('contact');
   expect((await stored()).profile).toBeUndefined();
 });

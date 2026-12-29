@@ -75,3 +75,5 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .narrow { width: 5em; }
 @media (max-width: 700px) { .rules thead { display: none; } .rules tr, .rules th, .rules td { display: block; } }
 .preview pre { white-space: pre-wrap; max-height: 320px; overflow: auto; border: 1px solid var(--border, #ccc); padding: 8px; }
+button.danger { background: #cf222e; color: #fff; border-color: #cf222e; }
+button.danger:disabled { opacity: 0.5; }
