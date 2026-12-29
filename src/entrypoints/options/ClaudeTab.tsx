@@ -27,8 +27,8 @@ export function ClaudeTab() {
     setStatus('Testing the key…');
     void ask({ type: 'ai/test' }).then((r) => (setTested(r.ok), setStatus(r.ok ? 'The key works.' : `Key test failed: ${r.error}`)));
   };
-  // Console API keys start sk-ant-api; other sk-ant- tokens (OAuth, admin) can't call the Messages API from here.
-  const wrongKind = /^sk-ant-(?!api)/.test(draftKey.trim());
+  // Any Anthropic key (sk-ant-api…, sk-ant-usr…) is accepted; Test key is what says whether it works.
+  const wrongKind = !!draftKey.trim() && !/^sk-ant-/.test(draftKey.trim());
   const price = (m: string) => (PRICES[m] ? ` ($${PRICES[m].input} in / $${PRICES[m].output} out per million tokens)` : '');
 
   return (
@@ -47,17 +47,17 @@ export function ClaudeTab() {
               Open the Claude Console at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com → API keys</a> and
               sign in (this is separate from a claude.ai chat subscription, and needs API credits under Billing).
             </li>
-            <li>Click <b>Create key</b>, name it “AutoApply”, and copy it. It starts with <code>sk-ant-api</code>.</li>
+            <li>Click <b>Create key</b>, name it “AutoApply”, and copy it. It starts with <code>sk-ant-</code> (for example <code>sk-ant-api…</code> or <code>sk-ant-usr…</code>).</li>
             <li>Paste it below and click <b>Save and test</b>.</li>
           </ol>
         )}
         <label className="wide">
           {key ? 'Replace key' : 'API key'}{' '}
-          <input type="password" autoComplete="off" placeholder="sk-ant-api…" value={draftKey} onChange={(e) => setDraftKey(e.target.value)} />
+          <input type="password" autoComplete="off" placeholder="sk-ant-…" value={draftKey} onChange={(e) => setDraftKey(e.target.value)} />
         </label>
         {wrongKind && (
           <p className="error" role="alert">
-            This doesn’t look like an API key: those start with <code>sk-ant-api</code>. Create one on the Console’s API keys page.
+            This doesn’t look like an Anthropic key: those start with <code>sk-ant-</code>.
           </p>
         )}
         <div className="row">
