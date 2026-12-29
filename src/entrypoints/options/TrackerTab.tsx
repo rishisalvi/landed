@@ -40,7 +40,7 @@ export function TrackerTab() {
         </label>
         <button type="button" onClick={exportCsv} disabled={!apps.length}>Export CSV</button>
       </div>
-      {!shown.length && <p className="note">{apps.length ? 'No matches.' : 'Nothing yet. Applications appear here after a confirmation page, or when you click "Mark as applied".'}</p>}
+      {!shown.length && (apps.length ? <p className="note">No matches.</p> : <div className="empty-state"><Icon name="clipboard" size={22} /><p>Nothing yet. Applications appear here after a confirmation page, or when you click “Mark as applied”.</p></div>)}
       {shown.map((a) => (
         <details key={a.id} className="card">
           <summary>

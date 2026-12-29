@@ -127,12 +127,13 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'over_18': return p.age.over_18;
     case 'over_21': return p.age.over_21;
     case 'date_of_birth': return p.age.date_of_birth;
-    case 'how_did_you_hear': return p.common_answers.how_did_you_hear;
+    case 'how_did_you_hear': return p.common_answers.how_did_you_hear.trim() || p.common_answers.how_did_you_hear_order[0] || null;
     case 'worked_here_before': return p.common_answers.worked_here_before;
     case 'meets_qualifications': return p.common_answers.meets_qualifications;
     case 'internship_experience': return p.common_answers.internship_experience;
     case 'years_experience': return p.common_answers.years_experience;
     case 'ai_screening_consent': return p.common_answers.ai_screening_consent;
+    case 'terminated_before': return p.common_answers.terminated_before;
     case 'language': return p.languages[f.repeatIndex ?? 0]?.language ?? null;
     case 'language_fluent': return p.languages[f.repeatIndex ?? 0]?.fluent ?? null;
     case 'language_level': return p.languages[f.repeatIndex ?? 0]?.level ?? null;
@@ -321,9 +322,14 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   // Major from a list: my first major in the list's own wording, else my fallbacks (Computer Science), in order.
   // Language level likewise: mine (Native), else Fluent.
   let alternatives: string[] | undefined;
-  if ((m.field === 'major' || m.field === 'language_level') && typeof v === 'string' && LISTS.has(f.type)) {
-    // Language level: native, else fluent.
-    const tries = (m.field === 'major' ? [v.split('; ')[0]!, ...ctx.profile.education_extras.major_fallbacks] : [v, 'Fluent']).filter((x) => x.trim());
+  // How did you hear: my saved answer, else corporate website, company website, LinkedIn.
+  const ORDERED: Record<string, (v: string) => string[]> = {
+    major: (x) => [x.split('; ')[0]!, ...ctx.profile.education_extras.major_fallbacks],
+    language_level: (x) => [x, 'Fluent'],
+    how_did_you_hear: (x) => [x, ...ctx.profile.common_answers.how_did_you_hear_order],
+  };
+  if (ORDERED[m.field] && typeof v === 'string' && LISTS.has(f.type)) {
+    const tries = [...new Set(ORDERED[m.field]!(v).filter((x) => x.trim()))];
     v = (f.options?.length && tries.find((t) => matchOption(t, f.options!))) || tries[0]!;
     if (!f.options?.length) alternatives = tries.slice(1); // a list seen only while filling (Workday): tried there
   }

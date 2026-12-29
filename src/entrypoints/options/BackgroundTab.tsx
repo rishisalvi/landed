@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BackgroundDoc, loadBackground, saveBackground } from '@/ai/background';
 import { readText } from '@/profile/resume/read';
+import { Icon } from './icons';
 
 const KINDS: BackgroundDoc['kind'][] = ['paper', 'poster', 'abstract', 'other'];
 
@@ -66,7 +67,7 @@ export function BackgroundTab() {
         )}
         <div className="row">
           <label className="button primary">
-            Add PDF, DOCX or TXT
+            <Icon name="upload" /> Add PDF, DOCX or TXT
             <input type="file" accept=".pdf,.docx,.txt,.md" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onFile(f); }} />
           </label>
         </div>

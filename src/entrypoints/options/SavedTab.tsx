@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { loadSavedAnswers, saveSavedAnswers, type SavedAnswer } from '@/rules/saved';
 import { Area, Text } from './ui';
+import { Icon } from './icons';
 
 // The saved answer bank. Exact matches follow the `saved_answers` rule; close matches are only ever suggestions.
 export function SavedTab() {
@@ -22,10 +23,11 @@ export function SavedTab() {
   return (
     <>
       <fieldset>
-        <legend>Saved answers</legend>
+        <legend>Your answers</legend>
         <p className="note">
           Use <code>{'{{company}}'}</code> and <code>{'{{role}}'}</code> for the job being applied to. An answer whose token has no value is not used.
         </p>
+        {!list.length && <div className="empty-state"><Icon name="message" size={22} /><p>No saved answers yet. Add one for a question you answer the same way everywhere.</p></div>}
         {list.map((s, i) => (
           <div key={`${s.id}`} className="card">
             <Text wide label="Question" value={s.question} onChange={(question) => patch(i, { question })} />
@@ -33,7 +35,7 @@ export function SavedTab() {
             <button type="button" onClick={() => setList(list.filter((_, j) => j !== i))}>Delete</button>
           </div>
         ))}
-        <button type="button" onClick={() => setList([...list, { id: crypto.randomUUID(), question: '', answer: '' }])}>Add saved answer</button>
+        <button type="button" onClick={() => setList([...list, { id: crypto.randomUUID(), question: '', answer: '' }])}><Icon name="message" /> Add saved answer</button>
       </fieldset>
       <div className="row sticky">
         <button

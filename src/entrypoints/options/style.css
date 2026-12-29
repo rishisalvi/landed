@@ -52,7 +52,9 @@ nav button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; 
 nav button:hover { color: var(--fg); }
 nav button[aria-selected='true'] { border-bottom-color: var(--accent); color: var(--fg); font-weight: 600; }
 fieldset { border: 1px solid var(--line); border-radius: 14px; margin: 0 0 20px; padding: 18px 22px 20px; background: var(--bg); box-shadow: var(--shadow); }
-legend { font-weight: 600; font-size: 15px; padding: 0 8px; letter-spacing: -0.005em; }
+legend { float: left; width: 100%; padding: 0 0 12px; margin: 0 0 14px; border-bottom: 1px solid var(--line); font-weight: 650; font-size: 15.5px; letter-spacing: -0.01em; }
+legend + * { clear: left; }
+fieldset > .note:first-of-type { margin-top: 0; }
 .note, small { color: var(--muted); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 16px; align-items: start; }
 .wide { grid-column: 1 / -1; }
@@ -147,3 +149,14 @@ main.content { max-width: 980px; width: 100%; margin: 0; padding: 28px 36px 60px
 .kind.other { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
 .doc-text { white-space: pre-wrap; max-height: 260px; overflow: auto; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 10px 0 0; }
 label.button.primary { color: var(--on-accent); }
+
+/* Cards and layouts used across tabs */
+.grid.two { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); margin-bottom: 12px; }
+.toggle { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); cursor: pointer; }
+.toggle input { margin-top: 3px; }
+.toggle small { margin-top: 2px; }
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 12px; }
+.empty-state p { margin: 0; max-width: 46ch; }
+.danger-zone { margin-top: 20px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--error) 35%, var(--line)); border-radius: var(--radius); background: color-mix(in srgb, var(--remove) 55%, var(--bg)); }
+.danger-zone h3 { margin-top: 0; color: var(--error); display: flex; align-items: center; gap: 8px; }
+.danger-zone .row { align-items: flex-end; }

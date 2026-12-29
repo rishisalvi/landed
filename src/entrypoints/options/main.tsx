@@ -143,11 +143,11 @@ function ImportExport({ current, onSave }: { current: Profile | null; onSave: (p
 
   return (
     <fieldset>
-      <legend>Import / export</legend>
+      <legend>Profile file</legend>
       <p className="note">profile.yaml holds your profile and rules, not resume files, saved answers, the tracker or the API key. Import shows each change for you to accept.</p>
       <div className="row">
         <label className="button">
-          Import profile.yaml
+          <Icon name="upload" /> Import profile.yaml
           <input
             type="file"
             accept=".yaml,.yml"
@@ -215,7 +215,7 @@ function BackupAndWipe() {
       <div className="row">
         <button type="button" onClick={() => void download()}>Download full backup</button>
         <label className="button">
-          Restore from backup
+          <Icon name="upload" /> Restore from backup
           <input
             type="file"
             accept=".json"
@@ -240,14 +240,19 @@ function BackupAndWipe() {
           <ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul>
         </div>
       )}
-      <h3>Delete everything</h3>
-      <p className="note">Removes your profile, resumes, saved answers, tracker, Claude key and settings, run state, and access to sites you allowed. This cannot be undone.</p>
-      <label>
-        Type DELETE to confirm <input value={confirmWipe} onChange={(e) => setConfirmWipe(e.target.value)} />
-      </label>
-      <button type="button" className="danger" disabled={confirmWipe !== 'DELETE'} onClick={() => void wipeEverything().then(() => (setStatus('Everything was deleted. Reloading…'), location.reload()))}>
-        Delete all AutoApply data
-      </button>
+      <div className="danger-zone">
+        <h3><Icon name="alert" /> Delete everything</h3>
+        <p className="note">Removes your profile, resumes, saved answers, tracker, Claude key and settings, run state, and access to sites you allowed. This cannot be undone.</p>
+        <div className="row">
+          <label className="field">
+            <span className="label">Type DELETE to confirm</span>
+            <input value={confirmWipe} onChange={(e) => setConfirmWipe(e.target.value)} />
+          </label>
+          <button type="button" className="danger" disabled={confirmWipe !== 'DELETE'} onClick={() => void wipeEverything().then(() => (setStatus('Everything was deleted. Reloading…'), location.reload()))}>
+            Delete all AutoApply data
+          </button>
+        </div>
+      </div>
       <p aria-live="polite">{status}</p>
     </>
   );

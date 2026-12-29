@@ -146,10 +146,13 @@ const ProfileShape = {
     disability_status: z.string().default('decline'),
   }),
   common_answers: obj({
-    how_did_you_hear: str, worked_here_before: tri, relatives_at_company: tri,
+    how_did_you_hear: str, // blank: the order below
+    how_did_you_hear_order: z.array(z.string()).default(['Corporate website', 'Company website', 'LinkedIn']), // tried in order against the site's list
+    worked_here_before: tri, relatives_at_company: tri,
     meets_qualifications: z.boolean().nullable().default(true),
     internship_experience: z.boolean().nullable().default(true),
     years_experience: z.string().default('1-3'),
+    terminated_before: z.boolean().nullable().default(false), // "ever been terminated or resigned in lieu of termination?"
     ai_screening_consent: z.boolean().nullable().default(true), // "may we use AI to match your application?" → opt in // a range: lists get the option that overlaps it most, numbers the middle
   }),
   // Workday's Languages section: one block each.

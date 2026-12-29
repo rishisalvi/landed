@@ -7,6 +7,7 @@ import { readResume } from '@/profile/resume/read';
 import { deleteResumeFile, loadResumeFile, saveResumeFile, TRANSCRIPT_ID } from '@/profile/store';
 import { DiffReview } from './DiffReview';
 import { Check, Lines, List, Review, Section, Text } from './ui';
+import { Icon } from './icons';
 
 type Props = { profile: Profile; onSave: (p: Profile) => Promise<void> };
 
@@ -122,7 +123,7 @@ function Transcript() {
 function FilePick({ label, onFile }: { label: string; onFile: (f: File) => void }) {
   return (
     <label className="button">
-      {label}
+      <Icon name="upload" /> {label}
       <input
         type="file"
         accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"

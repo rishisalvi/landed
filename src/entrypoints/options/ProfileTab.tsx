@@ -126,11 +126,13 @@ export function ProfileTab({ profile: p, onChange }: Props) {
       </Section>
 
       <Section title="Common answers">
-        {text('How did you hear about us', 'common_answers.how_did_you_hear')}
+        {text('How did you hear about us', 'common_answers.how_did_you_hear', 'Blank: the list below, in order')}
+        <List label="“How did you hear” answers to pick from a list (in order)" value={p.common_answers.how_did_you_hear_order} onChange={set('common_answers.how_did_you_hear_order')} />
         {yesNo('Worked here before', 'common_answers.worked_here_before')}
         {yesNo('Relatives at the company', 'common_answers.relatives_at_company')}
         {yesNo('Meets the qualifications', 'common_answers.meets_qualifications')}
         {yesNo('Internship experience', 'common_answers.internship_experience')}
+        {yesNo('Ever terminated, or resigned in lieu of termination', 'common_answers.terminated_before')}
         {yesNo('Allow AI screening (“may we use AI to match your application?”)', 'common_answers.ai_screening_consent')}
         {text('Years of experience', 'common_answers.years_experience', 'A range like 1-3: lists get the option that overlaps it most, number boxes the middle')}
       </Section>

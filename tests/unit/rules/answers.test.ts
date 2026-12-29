@@ -97,3 +97,40 @@ describe('OPT, AI screening and languages', () => {
     expect(run(inLang('Speaking', { type: 'combobox', options: ['Basic', 'Conversational', 'Fluent'] }))).toMatchObject({ kind: 'fill', value: 'Fluent' });
   });
 });
+
+describe('how did you hear about us: corporate website, else company website, else LinkedIn', () => {
+  const label = 'How did you hear about us?';
+  it.each([
+    [['LinkedIn', 'Indeed', 'Corporate Website', 'Company Website', 'Referral'], 'Corporate Website'],
+    [['Glassdoor', 'LinkedIn', 'Company Website', 'Other'], 'Company Website'],
+    [['Job board', 'Company careers site', 'LinkedIn'], 'Company careers site'],
+    [['Handshake', 'LinkedIn', 'Indeed', 'Other'], 'LinkedIn'],
+  ])('%j → %s', (options, want) => {
+    expect(run(select(label, options))).toMatchObject({ kind: 'fill', value: want });
+  });
+  it('a list seen only while filling (Workday): tries each in order', () => {
+    expect(run(field('How Did You Hear About Us?', { type: 'typeahead' }))).toMatchObject({ kind: 'fill', value: 'Corporate website', alternatives: ['Company website', 'LinkedIn'] });
+  });
+  it('a text box: corporate website', () => {
+    expect(run(field(label))).toMatchObject({ kind: 'fill', value: 'Corporate website' });
+  });
+  it('none of them in the list: left to me', () => {
+    expect(run(select(label, ['Handshake', 'Indeed', 'Other']))).toMatchObject({ kind: 'needs_user' });
+  });
+});
+
+describe('age and termination', () => {
+  const adult = () => { const c = ctx(); c.profile.age.over_18 = true; return c; };
+  it('"at least 18 … work permit" is an age question, answered Yes (not inverted work authorization)', () => {
+    const f = radio('Are you at least 18 years of age? (If not you may be required to furnish a work permit).', ['Yes', 'No']);
+    expect(match(f)?.field).toBe('over_18');
+    expect(resolve(f, match(f), adult())).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+  it.each([
+    'Have you ever been terminated or resigned in lieu of termination?',
+    'Have you ever been fired or asked to resign from a job?',
+    'Have you ever been discharged from employment?',
+  ])('"%s" → No', (label) => {
+    expect(run(radio(label, ['Yes', 'No']))).toMatchObject({ kind: 'fill', value: 'No' });
+  });
+});

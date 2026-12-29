@@ -55,6 +55,14 @@ export function jobCountryOf(job: { location?: string; description?: string; rol
 
 // Confusable pairs get explicit code, not patterns: these answers are often opposites.
 function classify(n: string): Omit<FieldMatch, 'source' | 'confidence'> | null {
+  // Age first: "At least 18? (If not, you may need a work permit)" is about age, not authorization.
+  for (const age of ['18', '21'] as const) {
+    const word = age === '18' ? 'eighteen' : 'twenty one';
+    if (new RegExp(String.raw`\b(under|younger than|below) (${age}|${word})\b`).test(n))
+      return { field: `over_${age}`, negated: true, evidence: `asks if under ${age}` };
+    if (new RegExp(String.raw`\b(at least|over|older than) (${age}|${word})\b|\b${age} (years )?(of age )?or older\b|\b(${age}|${word}) years (of age|old)\b`).test(n))
+      return { field: `over_${age}`, evidence: `asks if ${age} or older` };
+  }
   // "Require employer support to obtain authorization" asks about sponsorship, not current authorization.
   const support = /\b(require|need)\b.*\b(employer|company|immigration|visa) support\b|\bimmigration support\b|\bsupport to (obtain|maintain|get)\b.*\b(authori[sz]ation|visa|work permit|status)\b/.test(n);
   if (support || /\bsponsor(ship|ed)?\b|\bh ?1 ?b\b|\bvisa (support|transfer)\b/.test(n)) {
@@ -66,13 +74,6 @@ function classify(n: string): Omit<FieldMatch, 'source' | 'confidence'> | null {
   if (/\b(authori[sz]ed|authori[sz]ation|eligible|eligibility|permitted|legally (able|allowed|entitled)|right) to (legally )?work\b|\bwork (authori[sz]ation|permit|eligibility)\b|\blegally (authori[sz]ed|eligible)\b/.test(n)) {
     const negated = /\bnot\b|\bunable\b/.test(n);
     return { field: 'authorized_to_work', negated, country: countryIn(n), evidence: 'work authorization question' + (negated ? ', inverted wording' : '') };
-  }
-  for (const age of ['18', '21'] as const) {
-    const word = age === '18' ? 'eighteen' : 'twenty one';
-    if (new RegExp(String.raw`\b(under|younger than|below) (${age}|${word})\b`).test(n))
-      return { field: `over_${age}`, negated: true, evidence: `asks if under ${age}` };
-    if (new RegExp(String.raw`\b(at least|over|older than) (${age}|${word})\b|\b${age} (years )?(of age )?or older\b|\b(${age}|${word}) years (of age|old)\b`).test(n))
-      return { field: `over_${age}`, evidence: `asks if ${age} or older` };
   }
   if (age18Generic.test(n)) return { field: 'over_18', evidence: 'asks about legal working age' };
   if (/\brace\b/.test(n)) return { field: 'race_ethnicity', evidence: 'mentions race' };

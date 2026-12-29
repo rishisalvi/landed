@@ -85,21 +85,26 @@ export function ClaudeTab() {
 
       <fieldset>
         <legend>Models</legend>
-        <label>
-          Drafting and resume parsing{' '}
-          <select value={settings.draftModel} onChange={(e) => void update({ ...settings, draftModel: e.target.value })}>
-            {MODELS.draft.map((m) => <option key={m} value={m}>{m}{price(m)}</option>)}
-          </select>
-        </label>
-        <label>
-          Label classification{' '}
-          <select value={settings.classifyModel} onChange={(e) => void update({ ...settings, classifyModel: e.target.value })}>
-            {MODELS.classify.map((m) => <option key={m} value={m}>{m}{price(m)}</option>)}
-          </select>
-        </label>
-        <label>
-          <input type="checkbox" checked={settings.classifyLabels} onChange={(e) => void update({ ...settings, classifyLabels: e.target.checked })} /> Use Claude to
-          classify labels nothing else matched, during a run. Off by default. Sends labels and options only, never your values; suggestions are always highlighted for review.
+        <div className="grid two">
+          <label className="field">
+            <span className="label">Drafting and resume parsing</span>
+            <select value={settings.draftModel} onChange={(e) => void update({ ...settings, draftModel: e.target.value })}>
+              {MODELS.draft.map((m) => <option key={m} value={m}>{m}{price(m)}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span className="label">Label classification</span>
+            <select value={settings.classifyModel} onChange={(e) => void update({ ...settings, classifyModel: e.target.value })}>
+              {MODELS.classify.map((m) => <option key={m} value={m}>{m}{price(m)}</option>)}
+            </select>
+          </label>
+        </div>
+        <label className="toggle">
+          <input type="checkbox" checked={settings.classifyLabels} onChange={(e) => void update({ ...settings, classifyLabels: e.target.checked })} />
+          <span>
+            <b>Use Claude to classify labels nothing else matched, during a run</b>
+            <small className="block">Off by default. Sends labels and options only, never your values; suggestions are always highlighted for review.</small>
+          </span>
         </label>
       </fieldset>
 
