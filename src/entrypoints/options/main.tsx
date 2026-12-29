@@ -9,9 +9,10 @@ import { ResumesTab } from './ResumesTab';
 import { RulesTab } from './RulesTab';
 import { SavedTab } from './SavedTab';
 import { ClaudeTab } from './ClaudeTab';
+import { TrackerTab } from './TrackerTab';
 import './style.css';
 
-const TABS = ['Profile', 'Resumes', 'Rules', 'Saved answers', 'Claude', 'Import / export'] as const;
+const TABS = ['Profile', 'Resumes', 'Rules', 'Saved answers', 'Tracker', 'Claude', 'Import / export'] as const;
 type Tab = (typeof TABS)[number];
 
 function App() {
@@ -95,6 +96,7 @@ function App() {
       {tab === 'Resumes' && <ResumesTab key={version} profile={saved} onSave={save} />}
       {tab === 'Rules' && <RulesTab key={version} profile={saved} onSave={save} />}
       {tab === 'Saved answers' && <SavedTab />}
+      {tab === 'Tracker' && <TrackerTab />}
       {tab === 'Claude' && <ClaudeTab />}
       {tab === 'Import / export' && <ImportExport key={version} current={saved} onSave={save} />}
     </main>

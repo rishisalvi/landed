@@ -308,7 +308,7 @@ export async function startRun(tabId: number, resumeId: string) {
   const info = ids.length ? await send(tabId, ids[0]!, { type: 'page/info' }).then((r) => PageInfo.parse(r)).catch(() => null) : null;
   await browser.storage.session.remove(controlKey(tabId));
   await saveRun({
-    tabId, status: 'running', resumeId, startHost: info ? new URL(info.url).host : '', page: info ?? undefined,
+    tabId, status: 'running', resumeId, startHost: info ? new URL(info.url).host : '', startUrl: info?.url, page: info ?? undefined,
     steps: [], rows: [], links: [], runRules: {}, blockers: [],
   });
   if (!info) return void (await patchRun(tabId, (x) => ((x.status = 'error'), (x.error = 'No application form found in this tab. Reload the page and try again.'))));

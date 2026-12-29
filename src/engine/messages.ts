@@ -13,6 +13,7 @@ export const ToWorker = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run/pause'), tabId }),
   z.object({ type: z.literal('run/resume'), tabId }),
   z.object({ type: z.literal('run/fillOne'), tabId, key: z.string(), value: z.string(), ai: z.boolean().optional() }),
+  z.object({ type: z.literal('tracker/mark'), tabId }),
   z.object({ type: z.literal('site/enable'), tabId, origin: z.string().regex(/^https?:\/\/[^/]+$/) }),
   z.object({ type: z.literal('ai/test') }),
   z.object({ type: z.literal('ai/estimate'), tabId, key: z.string() }),
@@ -77,7 +78,7 @@ export const Descriptor = z.object({
   maxLength: z.number().optional(),
 });
 export const JobInfo = z.object({ company: z.string().max(300).optional(), role: z.string().max(300).optional(), description: z.string().max(20_000).optional(), location: z.string().max(300).optional() });
-export const PageInfo = z.object({ url: z.string(), ats: z.string(), job: JobInfo, viewport: z.object({ w: z.number(), h: z.number() }).optional(), aiBanned: z.boolean().default(false) });
+export const PageInfo = z.object({ url: z.string(), ats: z.string(), job: JobInfo, viewport: z.object({ w: z.number(), h: z.number() }).optional(), aiBanned: z.boolean().default(false), confirmed: z.boolean().default(false) });
 export type PageInfo = z.infer<typeof PageInfo>;
 export const ScanReply = PageInfo.extend({ fields: z.array(Descriptor), blockers: z.array(z.enum(['captcha', 'account', 'sign_in'])).default([]) });
 export const NavReply = z.object({

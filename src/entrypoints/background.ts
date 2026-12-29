@@ -1,5 +1,6 @@
 import { handleAi } from '@/ai/worker';
 import { enableSite, pruneSites } from '@/engine/sites';
+import { onPageLoad, recordApplication } from '@/tracker/record';
 import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
 import { fillOne, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
 import { controlKey, framesKey, runKey } from '@/engine/state';
@@ -51,7 +52,10 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
       }
     case 'content/ready':
       await registerFrame(sender.tab!.id!, sender.frameId ?? 0);
+      if (!sender.frameId) void onPageLoad(sender.tab!.id!);
       return { ok: true };
+    case 'tracker/mark':
+      return (await recordApplication(msg.tabId, false)) ? { ok: true } : { ok: false, error: 'No run in this tab to record' };
     case 'run/start':
       await startRun(msg.tabId, msg.resumeId); // returns once started; progress goes to storage.session
       return { ok: true };

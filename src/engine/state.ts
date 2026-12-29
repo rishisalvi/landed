@@ -36,6 +36,8 @@ export interface RunState {
   pause?: { reason: PauseReason; detail: string };
   resumeId: string;
   startHost: string;
+  startUrl?: string; // the job's address, for the tracker
+  appliedId?: string; // set once this run is in the application log
   page?: PageInfo;
   steps: { title: string; fingerprint: string }[];
   lastClick?: string; // fingerprint of the step where Next was last clicked

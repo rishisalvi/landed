@@ -9,6 +9,7 @@ import { tokens } from '@/rules/normalize';
 import '../options/style.css';
 import './panel.css';
 import { DRAFT_ALL, DraftBox, draftable } from './DraftBox';
+import { findDuplicate, loadApplications, type Application } from '@/tracker/log';
 
 // ?tab=<id> pins the panel to a tab when it is opened as a page (e2e tests open it in its own tab).
 const pinned = Number(new URLSearchParams(location.search).get('tab')) || undefined;
@@ -105,6 +106,7 @@ function App() {
   const [run, setRun] = useState<RunState | null>(null);
   const [hello, setHello] = useState<string[]>([]);
   const [error, setError] = useState('');
+  const [dup, setDup] = useState<Application | undefined>();
 
   useEffect(() => {
     const load = async () => {
@@ -114,6 +116,7 @@ function App() {
       if (id === undefined) return;
       const [p, profile, r] = await Promise.all([pageInfo(id), loadProfile().catch(() => null), loadRun(id)]);
       setPage(p);
+      setDup(p ? findDuplicate(await loadApplications(), { url: p.url, company: p.job.company, role: p.job.role }) : undefined);
       setResumes(profile?.resumes ?? []);
       setResumeId(r?.resumeId ?? pickResume(profile?.resumes ?? [], p));
       setRun(r);
@@ -189,12 +192,24 @@ function App() {
         )}
         <button type="button" onClick={stop} disabled={!running && run?.status !== 'paused'}>Stop</button>
         <button type="button" onClick={clear}>Clear outlines</button>
+        {run && !run.appliedId && (run.status === 'review' || run.status === 'done') && (
+          <button type="button" onClick={() => tabId !== undefined && void ask({ type: 'tracker/mark', tabId }).then((r) => !r.ok && setError(String(r.error)))}>
+            Mark as applied
+          </button>
+        )}
       </div>
+      {dup && !run?.appliedId && (
+        <p role="alert" className="pause">
+          ! You already applied to {dup.role || 'this job'}{dup.company ? ` at ${dup.company}` : ''} on {dup.date} ({dup.status}).
+        </p>
+      )}
       {error && <p role="alert" className="err">{error}</p>}
       {run && (
         <section aria-live="polite">
           {run.status === 'review' ? (
             <h2 className="ready">Ready for your review</h2>
+          ) : run.appliedId ? (
+            <p className="ready">✓ Recorded as applied. See Options → Tracker.</p>
           ) : (
             <p className="muted">
               {running ? `Filling step ${Math.max(run.steps.length, 1)}…` : run.status === 'done' ? 'Done. Review the page, then submit it yourself.' : run.status === 'stopped' ? 'Stopped.' : run.status === 'paused' ? 'Paused.' : `Error: ${run.error}`}
