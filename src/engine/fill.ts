@@ -201,7 +201,12 @@ export function searches(v: string): string[] {
 }
 
 // Returns an early outcome, the exact text the page should now show (pickers), or null.
-async function apply(el: Element, item: FillItem): Promise<FillOutcome | string | null> {
+// Per-site behaviour an adapter can turn on. enterToSearch: the list only searches when Enter is pressed (Workday).
+export interface FillOpts {
+  enterToSearch?: boolean;
+}
+
+async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<FillOutcome | string | null> {
   const value = item.value;
   const doc = el.ownerDocument;
   switch (item.type) {
@@ -306,20 +311,33 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
           return pick;
         }
       }
+      const enter = !!opts.enterToSearch && !input.closest('form');
       for (const [i, { c, q }] of candidates(item).flatMap((c) => searches(c).map((q) => ({ c, q }))).entries()) {
         remember(input);
         focusOn(input);
         safeClick(input, true); // opens lists that show options on click
         typeText(input, q);
-        // Wait for results (they may come from the network), then for the list to stop changing.
-        const first = await waitFor(doc, () => optionsOf(input)[0], i ? 1500 : 3000);
-        if (first?.parentElement) await settle(first.parentElement, 150, 1500);
-        const opts = optionsOf(input);
-        const texts = opts.map((o) => (o.textContent ?? '').trim());
-        const pick = pickTypeahead(c, texts);
-        if (pick) {
-          safeClick(opts[texts.indexOf(pick)]!, true);
-          return pick;
+        // Hard rule 1: Enter only runs this list's search, and never inside a form, where it could submit
+        // (tested in scan-fill.test.ts). The one allowed synthetic Enter; the lint ban stays everywhere else.
+        // eslint-disable-next-line no-restricted-syntax -- Workday search lists, outside any form only
+        if (enter) for (const t of ['keydown', 'keyup']) input.dispatchEvent(new KeyboardEvent(t, { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+        // Wait for results (they may come from the network), then for the list to stop changing. A search run by
+        // Enter first shows the old list (Workday's categories), so there wait for a match itself.
+        const matchIn = () => {
+          const found = optionsOf(input);
+          const texts = found.map((o) => (o.textContent ?? '').trim());
+          const pick = pickTypeahead(c, texts);
+          return pick ? { el: found[texts.indexOf(pick)]!, pick } : null;
+        };
+        if (enter) await waitFor(doc, matchIn, 3000);
+        else {
+          const first = await waitFor(doc, () => optionsOf(input)[0], i ? 1500 : 3000);
+          if (first?.parentElement) await settle(first.parentElement, 150, 1500);
+        }
+        const hit = matchIn();
+        if (hit) {
+          safeClick(hit.el, true);
+          return hit.pick;
         }
       }
       typeText(input, ''); // never leave raw text behind
@@ -419,10 +437,10 @@ function holds(el: Element, item: FillItem, shown: string | null): boolean {
   return normalize(one(got)) === normalize(item.value);
 }
 
-export async function fillOne(el: Element, item: FillItem): Promise<FillOutcome> {
+export async function fillOne(el: Element, item: FillItem, opts: FillOpts = {}): Promise<FillOutcome> {
   let r: FillOutcome | string | null;
   try {
-    r = await apply(el, item);
+    r = await apply(el, item, opts);
   } catch (e) {
     return { id: item.id, status: 'failed', reason: (e as Error).message };
   }

@@ -118,3 +118,66 @@ export function clickStart(el: HTMLElement, doc: Document): boolean {
   el.click();
   return true;
 }
+
+// Repeated sections (Workday's My Experience): one block per job and school on my resume. Clicking "Add"
+// only makes an empty block; it never submits, so it's allowed here under the same checks as Next.
+export type Repeatable = 'experience' | 'education';
+const ADD = /^\+?\s*add( another| new| more)?( (work )?experience| education| (a )?(job|position|employer|school|degree))?$/;
+const KINDS: [Repeatable, RegExp][] = [
+  ['experience', /\b(work|employment|professional|job) (experience|history)\b|^experience\b|\bemployment\b/],
+  ['education', /\beducation\b/],
+];
+const kindOf = (text: string) => KINDS.find(([, re]) => re.test(normalize(text)))?.[0] ?? null;
+// Never marked submit, never a submit inside a form (an untyped <button> outside one submits nothing), never a link.
+const addable = (el: HTMLElement, doc: Document) =>
+  ADD.test(textOf(el)) && el.isConnected && el.getAttribute('type') !== 'submit' && !el.closest('a[href]') &&
+  !(el instanceof HTMLButtonElement && el.type === 'submit' && el.form) && !(el instanceof HTMLInputElement) && !stepInfo(doc).isReview;
+
+// The section an Add button belongs to: the nearest container with a heading, if it holds no other Add.
+function sectionFor(btn: HTMLElement, adds: HTMLElement[], doc: Document): { kind: Repeatable; box: Element } | null {
+  const own = kindOf(textOf(btn).replace(/^\+?\s*add( another| new| more)?/, ''));
+  for (let n = btn.parentElement, i = 0; n && n !== doc.body && i < 8; n = n.parentElement, i++) {
+    if (adds.some((a) => a !== btn && n!.contains(a))) return null;
+    const named = n.getAttribute('aria-labelledby')?.split(/\s+/).map((id) => doc.getElementById(id)?.textContent ?? '').join(' ');
+    const heading = named || n.querySelector('h1, h2, h3, h4, h5, h6, [role=heading], legend')?.textContent || '';
+    const kind = own ?? (heading ? kindOf(heading.replace(/\s+\d{1,2}\s*$/, '')) : null);
+    if (kind) return { kind, box: n };
+  }
+  return null;
+}
+
+// Blocks already in a section: the highest "Work Experience N" heading, or the number of Delete buttons.
+function blockCount(box: Element): number {
+  let top = 0;
+  for (const h of box.querySelectorAll('h1, h2, h3, h4, h5, h6, [role=heading], legend')) {
+    const m = (h.textContent ?? '').trim().match(/\s(\d{1,2})$/);
+    if (m) top = Math.max(top, Number(m[1]));
+  }
+  const removes = [...box.querySelectorAll<HTMLElement>('button, [role=button]')].filter((b) => /^(delete|remove)\b/.test(textOf(b))).length;
+  return Math.max(top, removes);
+}
+
+const changed = (box: Element, ms: number) =>
+  new Promise<void>((resolve) => {
+    const done = () => (obs.disconnect(), clearTimeout(cap), resolve());
+    const obs = new MutationObserver(() => setTimeout(done, 50));
+    obs.observe(box, { childList: true, subtree: true });
+    const cap = setTimeout(done, ms);
+  });
+
+export async function expandSections(doc: Document, isVisible: (el: Element) => boolean, want: Partial<Record<Repeatable, number>>): Promise<number> {
+  let added = 0;
+  for (let round = 0; round < 20; round++) {
+    const adds = [...doc.querySelectorAll<HTMLElement>('button, [role=button]')].filter((b) => isVisible(b) && addable(b, doc));
+    const next = adds
+      .map((el) => ({ el, s: sectionFor(el, adds, doc) }))
+      .find(({ s }) => s && blockCount(s.box) < Math.min(want[s.kind] ?? 0, 10));
+    if (!next) break;
+    const before = blockCount(next.s!.box);
+    next.el.click();
+    await changed(next.s!.box, 1500);
+    if (blockCount(next.s!.box) <= before) break; // the click didn't add a block: don't keep clicking
+    added++;
+  }
+  return added;
+}

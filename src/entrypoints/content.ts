@@ -2,7 +2,7 @@ import { adapterFor } from '@/adapters';
 import { ATS_MATCHES } from '@/adapters/hosts';
 import { fillOne, type FillOutcome } from '@/engine/fill';
 import { ToContent, type ContentHello, type NavReply, type PageInfo } from '@/engine/messages';
-import { clickNext, clickStart, findNav, findStart, stepInfo } from '@/engine/navigation';
+import { clickNext, clickStart, expandSections, findNav, findStart, stepInfo } from '@/engine/navigation';
 import { clearMarks, mark, pulse } from '@/engine/outline';
 import { idOf, labelOf, scan, visible } from '@/engine/scan';
 import { isConfirmation } from '@/tracker/log';
@@ -79,6 +79,11 @@ export default defineContentScript({
             action: n.action, id: el ? idOf(el) : undefined, evidence: n.evidence.slice(0, 500),
             step: stepInfo(document, a), title: title(), fingerprint: fingerprint(),
           } satisfies NavReply;
+        }
+        case 'page/expand': {
+          // One block per job and school on my resume (Workday's My Experience); existing blocks are kept.
+          if (stopped) return { added: 0 };
+          return { added: await expandSections(document, visible, msg.want) };
         }
         case 'page/start': {
           // Only a page with no form on it: a job description, or Workday's Apply Manually choice.

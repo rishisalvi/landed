@@ -4,6 +4,7 @@ import { fakeFile, persona } from './persona';
 
 declare const chrome: typeof Chrome;
 const BASE = 'https://boards.greenhouse.io';
+const WD = 'https://example.wd5.myworkdayjobs.com/en-US/Careers/job/x/apply';
 
 let context: BrowserContext;
 let extId: string;
@@ -24,6 +25,8 @@ const serve = {
   [`${BASE}/kitchen-sink`]: 'fixtures/kitchen-sink/index.html',
   [`${BASE}/multi/job`]: 'fixtures/multi-step/job.html',
   [`${BASE}/uploads`]: 'fixtures/uploads/index.html',
+  [`${WD}/my-experience`]: 'fixtures/workday/04b-my-experience-empty.html',
+  [`${WD}/review`]: 'fixtures/workday/09-review.html',
 };
 
 test.beforeAll(async () => {
@@ -115,6 +118,43 @@ test('a step waiting on my yes/no answers and the terms box carries on once I ha
   await expect(job).toHaveURL(/\/multi\/review/, { timeout: 15_000 });
   await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
   noSubmits();
+});
+
+test('Workday My Experience: adds a block per job and school on my resume and fills each, then moves on', async () => {
+  const jobs = [
+    { company: 'Northwind Labs', title: 'Software Engineer', start: '2025-06', end: null, current: true, bullets: ['Built mapping tools.'] },
+    { company: 'Contoso Research', title: 'Research Intern', start: '2024-06', end: '2024-08', current: false, bullets: ['Trained models.'] },
+    { company: 'Fabrikam', title: 'Teaching Assistant', start: '2023-09', end: '2024-05', current: false, bullets: ['Ran sections.'] },
+  ];
+  const before = await panel.evaluate(async (j) => {
+    const { profile } = (await chrome.storage.local.get('profile')) as { profile: { resumes: { resume: { experience: unknown[] } }[] } };
+    const old = profile.resumes[0]!.resume.experience;
+    profile.resumes[0]!.resume.experience = j;
+    await chrome.storage.local.set({ profile });
+    return old;
+  }, jobs);
+  try {
+    requests.length = 0;
+    await job.goto(`${WD}/my-experience`);
+    const tabId = await tabIdFor(panel, `${WD}/my-experience`);
+    await panel.goto(`chrome-extension://${extId}/sidepanel.html?tab=${tabId}`);
+    await panel.getByRole('button', { name: 'Fill this page' }).click();
+    await expect(job).toHaveURL(/\/review$/, { timeout: 30_000 });
+    await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
+    const filled = (await run(tabId)) as unknown as { rows: { label: string; status: string; value?: string }[] };
+    const values = (label: string) => filled.rows.filter((r) => r.label === label && r.status === 'filled').map((r) => r.value);
+    expect(values('Job Title')).toEqual(['Software Engineer', 'Research Intern', 'Teaching Assistant']);
+    expect(values('Company')).toEqual(['Northwind Labs', 'Contoso Research', 'Fabrikam']);
+    expect(values('School or University')).toEqual(['Lakeside University']);
+    expect(filled.rows.some((r) => r.label === 'Language')).toBe(false); // Languages wasn't expanded
+    noSubmits();
+  } finally {
+    await panel.evaluate(async (old) => {
+      const { profile } = (await chrome.storage.local.get('profile')) as { profile: { resumes: { resume: { experience: unknown[] } }[] } };
+      profile.resumes[0]!.resume.experience = old;
+      await chrome.storage.local.set({ profile });
+    }, before);
+  }
 });
 
 test('Stop mid-fill halts at once and stays stopped', async () => {

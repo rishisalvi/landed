@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { classify, clickNext, clickStart, findNav, findStart, stepInfo } from '@/engine/navigation';
+import { classify, clickNext, clickStart, expandSections, findNav, findStart, stepInfo } from '@/engine/navigation';
 
 const vis = () => true;
 beforeEach(() => (document.body.innerHTML = ''));
@@ -160,5 +160,51 @@ describe('the start-application button', () => {
     b.textContent = 'Apply';
     expect(clickStart(b, document)).toBe(true);
     expect(clicks).toBe(1);
+  });
+});
+
+describe('adding blocks for each job and school on my resume (Workday My Experience)', () => {
+  // A Workday-like section: a group named by its heading; Add makes a numbered block and becomes Add Another.
+  const section = (id: string, title: string, start = 0) => `
+    <div role="group" aria-labelledby="${id}-section"><h4 id="${id}-section">${title}</h4>
+      <div class="blocks">${Array.from({ length: start }, (_, i) => `<div><h5>${title} ${i + 1}</h5><button type="button">Delete</button><input aria-label="Job Title"></div>`).join('')}</div>
+      <button data-kind="${id}">${start ? 'Add Another' : 'Add'}</button></div>`;
+  const wire = () =>
+    document.querySelectorAll<HTMLButtonElement>('button[data-kind]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const box = b.parentElement!.querySelector('.blocks')!;
+        const title = b.parentElement!.querySelector('h4')!.textContent!;
+        setTimeout(() => {
+          box.insertAdjacentHTML('beforeend', `<div><h5>${title} ${box.children.length + 1}</h5><button type="button">Delete</button><input aria-label="Job Title"></div>`);
+          b.textContent = 'Add Another';
+        }, 20);
+      }),
+    );
+  const blocks = (title: string) => [...document.querySelectorAll('h5')].filter((h) => h.textContent!.startsWith(title)).length;
+
+  it('adds blocks up to the number on my resume, per section', async () => {
+    document.body.innerHTML = section('Work-Experience', 'Work Experience') + section('Education', 'Education') + section('Languages', 'Languages') + section('Websites', 'Websites');
+    wire();
+    const added = await expandSections(document, vis, { experience: 3, education: 1 });
+    expect(added).toBe(4);
+    expect(blocks('Work Experience')).toBe(3);
+    expect(blocks('Education')).toBe(1);
+    expect(blocks('Languages')).toBe(0); // not a section I asked for
+    expect(blocks('Websites')).toBe(0);
+  });
+  it('counts blocks already there (a resume parse) and never removes any', async () => {
+    document.body.innerHTML = section('Work-Experience', 'Work Experience', 5) + section('Education', 'Education', 1);
+    wire();
+    expect(await expandSections(document, vis, { experience: 3, education: 2 })).toBe(1);
+    expect(blocks('Work Experience')).toBe(5);
+    expect(blocks('Education')).toBe(2);
+  });
+  it('never clicks a submit-type Add, and nothing on a review page', async () => {
+    document.body.innerHTML = `<form>${section('Work-Experience', 'Work Experience').replace('<button data-kind', '<button type="submit" data-kind')}</form>`;
+    wire();
+    expect(await expandSections(document, vis, { experience: 2 })).toBe(0);
+    document.body.innerHTML = '<h1>Review</h1>' + section('Work-Experience', 'Work Experience');
+    wire();
+    expect(await expandSections(document, vis, { experience: 2 })).toBe(0);
   });
 });

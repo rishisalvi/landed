@@ -435,3 +435,54 @@ describe('dropdowns are picked from, not typed into', () => {
     expect(chosen).toBe('LinkedIn');
   });
 });
+
+describe('sign-in choices', () => {
+  it('a page offering only "Sign in with Google / Apple / email" is a sign-in, left to me', () => {
+    const s = page('<h2>Sign In</h2><button>Sign in with Apple</button><button>Sign in with Google</button><button>Sign in with LinkedIn</button><button>Sign in with email</button>');
+    expect(s.blockers).toContain('sign_in');
+  });
+  it('an application form that also offers "Sign in with LinkedIn" is not', () => {
+    const s = page('<button>Sign in with LinkedIn</button><label for="a">First name</label><input id="a"><label for="b">Phone</label><input id="b">');
+    expect(s.blockers).not.toContain('sign_in');
+  });
+});
+
+describe('Workday search lists: type, press Enter to search (outside any form), pick', () => {
+  const prompt = (inForm: boolean) => {
+    document.body.innerHTML = `${inForm ? '<form>' : ''}<label for="s">Field of Study</label><input id="s" data-uxi-widget-type="selectinput" placeholder="Search">
+      <ul role="listbox" aria-label="items selected"></ul><div id="pop"></div>${inForm ? '</form>' : ''}`;
+    const input = document.getElementById('s') as HTMLInputElement;
+    const all = ['Bachelor of Science in Electrical Engineering', 'Electrical & Computer Engineering', 'Electrical Engineering and Computer Sciences', 'Computer Science'];
+    let enters = 0;
+    const show = (items: string[]) => {
+      document.getElementById('pop')!.innerHTML = items.map((o) => `<div role="option">${o}</div>`).join('');
+      for (const o of document.querySelectorAll('#pop [role=option]'))
+        o.addEventListener('click', () => {
+          if (/^(Partial List|All)/.test(o.textContent!)) return;
+          document.querySelector('[aria-label="items selected"]')!.innerHTML = `<li>${o.textContent}</li>`;
+          document.getElementById('pop')!.innerHTML = '';
+        });
+    };
+    input.addEventListener('input', () => show(['Partial List (First 500 Entries)', 'All'])); // typing alone shows categories
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      enters++;
+      const words = input.value.toLowerCase().split(/\s+/);
+      setTimeout(() => show(all.filter((o) => words.every((w) => o.toLowerCase().includes(w)))), 30);
+    });
+    return { input, enters: () => enters };
+  };
+
+  it('finds EECS by searching with Enter', async () => {
+    const { input, enters } = prompt(false);
+    const out = await fillOne(input, { id: 's', type: 'typeahead', value: 'Electrical Engineering & Computer Sciences', alternatives: ['Computer Science'] }, { enterToSearch: true });
+    expect(out).toMatchObject({ status: 'filled' });
+    expect(document.querySelector('[aria-label="items selected"]')!.textContent).toBe('Electrical Engineering and Computer Sciences');
+    expect(enters()).toBeGreaterThan(0);
+  });
+  it('never presses Enter inside a form', async () => {
+    const { input, enters } = prompt(true);
+    await fillOne(input, { id: 's', type: 'typeahead', value: 'Electrical Engineering & Computer Sciences' }, { enterToSearch: true });
+    expect(enters()).toBe(0);
+  });
+});

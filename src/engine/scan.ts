@@ -395,7 +395,11 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
 
   // A form that marks some fields required means unmarked ones are optional; otherwise we can't tell.
   if (fields.some((f) => f.required === 'yes')) for (const f of fields) if (f.required === 'unknown') f.required = 'no';
-  return { fields, els, blockers: blockers(all, isVisible) };
+  const found = blockers(all, isVisible);
+  // "Sign in with Google / Apple / email" and nothing to fill but an email: a sign-in page, left to me.
+  const social = all.some((e) => e.matches('button, [role=button], a') && isVisible(e) && /^\s*sign in with (email|google|apple|linkedin|facebook|microsoft)\b/i.test(e.textContent ?? ''));
+  if (social && !found.includes('sign_in') && !fields.some((f) => !/\b(e-?mail|password)\b/i.test(f.label))) found.push('sign_in');
+  return { fields, els, blockers: found };
 }
 
 const CAPTCHA = 'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], iframe[src*="challenges.cloudflare"], iframe[title*="captcha" i], .g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey]';

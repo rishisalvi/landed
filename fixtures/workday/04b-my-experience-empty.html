@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>My Experience (fixture)</title>
+<style>body{font:14px system-ui;max-width:700px;margin:24px auto} label{display:block;margin:8px 0} .blk{border-left:3px solid #ccc;padding-left:8px;margin:8px 0}</style></head><body>
+<!-- HAND-WRITTEN, Workday-shaped (data-automation-id hooks from the real capture 04). SIMULATED: Add makes a block. -->
+<ol><li data-automation-id="progressBarCompletedStep"><label>completed step 1 of 5</label><label>My Information</label></li>
+<li data-automation-id="progressBarActiveStep"><label>current step 2 of 5</label><label>My Experience</label></li>
+<li><label>step 3 of 5</label><label>Application Questions</label></li><li><label>step 4 of 5</label><label>Voluntary Disclosures</label></li><li><label>step 5 of 5</label><label>Review</label></li></ol>
+<h2>My Experience</h2>
+<div data-automation-id="applyFlowMyExpPage">
+  <div role="group" aria-labelledby="Work-Experience-section"><h4 id="Work-Experience-section">Work Experience</h4><div class="blocks"></div>
+    <button data-automation-id="add-button" data-kind="work">Add</button></div>
+  <div role="group" aria-labelledby="Education-section"><h4 id="Education-section">Education</h4><div class="blocks"></div>
+    <button data-automation-id="add-button" data-kind="edu">Add</button></div>
+  <div role="group" aria-labelledby="Languages-section"><h4 id="Languages-section">Languages</h4><div class="blocks"></div>
+    <button data-automation-id="add-button" data-kind="lang">Add</button></div>
+</div>
+<button data-automation-id="pageFooterNextButton" type="button">Save and Continue</button>
+<script>
+window.__submitCount = 0; window.__adds = 0;
+let uid = 0;
+const block = {
+  work: (n) => `<div class="blk" role="group" aria-labelledby="w${n}"><h5 id="w${n}">Work Experience ${n}</h5><button type="button">Delete</button>
+    <div data-automation-id="formField-jobTitle"><label for="jt${++uid}">Job Title <abbr>*</abbr></label><input id="jt${uid}" type="text" aria-required="true"></div>
+    <div data-automation-id="formField-companyName"><label for="co${++uid}">Company <abbr>*</abbr></label><input id="co${uid}" type="text" aria-required="true"></div>
+    <div data-automation-id="formField-roleDescription"><label for="rd${++uid}">Role Description</label><textarea id="rd${uid}"></textarea></div></div>`,
+  edu: (n) => `<div class="blk" role="group" aria-labelledby="e${n}"><h5 id="e${n}">Education ${n}</h5><button type="button">Delete</button>
+    <div data-automation-id="formField-schoolName"><label for="sc${++uid}">School or University <abbr>*</abbr></label><input id="sc${uid}" type="text" aria-required="true"></div></div>`,
+  lang: (n) => `<div class="blk"><h5>Language ${n}</h5><input aria-label="Language"></div>`,
+};
+document.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
+  window.__adds++;
+  const box = b.parentElement.querySelector('.blocks');
+  setTimeout(() => { box.insertAdjacentHTML('beforeend', block[b.dataset.kind](box.children.length + 1)); b.textContent = 'Add Another'; }, 30);
+}));
+document.querySelector('[data-automation-id=pageFooterNextButton]').addEventListener('click', () => { location.href = 'review'; });
+</script></body></html>

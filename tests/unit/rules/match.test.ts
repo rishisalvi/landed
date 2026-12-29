@@ -219,6 +219,9 @@ describe('wording from real Workday captures', () => {
     ['Are you legally authorized to work in the country where this position is located?', 'authorized_to_work'],
     ['School or University', 'school'],
     ['Phone Device Type', 'phone_type'],
+    ['How many years of relevant professional experience do you have related to this position?', 'years_experience'],
+    ['Do you have at least the basic job requirements listed for this position on the posted job description?', 'meets_qualifications'],
+    ['Are you currently or have you within the last 12 months ever worked at KLA through a third-party company or agency?', 'worked_here_before'],
     ['Type of phone', 'phone_type'],
   ])('%s → %s', (label, field) => {
     const m = match({ label, type: 'combobox', required: 'yes', id: 'x', frameId: 0, currentValue: null } as never);

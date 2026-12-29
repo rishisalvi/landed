@@ -1,3 +1,4 @@
+import { fillOne } from '@/engine/fill';
 import type { FieldMatch } from '@/engine/types';
 import type { Adapter } from '../types';
 
@@ -55,6 +56,11 @@ export const workday: Adapter = {
     const box = el.closest('[data-automation-id^="formField-"]')?.getAttribute('data-automation-id') ?? '';
     const hit = FIELD.find(([re]) => re.test(box));
     return hit ? { ...f, hint: hint(hit[1]) } : f;
+  },
+  // Search lists (Field of Study, How Did You Hear About Us?) only search when Enter is pressed; typing alone
+  // shows categories. These pages have no <form>, and fill.ts never presses Enter inside one.
+  fillStrategies: {
+    typeahead: (el, item) => (el.matches('[data-uxi-widget-type="selectinput"]') ? fillOne(el, item, { enterToSearch: true }) : Promise.resolve(null)),
   },
   step: (doc) => {
     const a = active(doc);
