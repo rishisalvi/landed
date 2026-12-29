@@ -1,3 +1,4 @@
+import { handleAi } from '@/ai/worker';
 import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
 import { fillOne, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
 import { controlKey, framesKey, runKey } from '@/engine/state';
@@ -62,8 +63,14 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
       void resumeRun(msg.tabId);
       return { ok: true };
     case 'run/fillOne':
-      await fillOne(msg.tabId, msg.key, msg.value);
+      await fillOne(msg.tabId, msg.key, msg.value, msg.ai);
       return { ok: true };
+    case 'ai/test':
+    case 'ai/estimate':
+    case 'ai/draft':
+    case 'ai/cancel':
+    case 'ai/parseResume':
+      return (await handleAi(msg)) as WorkerReply;
     case 'run/rule':
       await quickRule(msg.tabId, msg.key, msg.action);
       return { ok: true };

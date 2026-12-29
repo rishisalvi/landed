@@ -26,6 +26,8 @@ const headingOf = (l: Line): Section | null => {
   return HEADINGS[n] ?? null;
 };
 
+export const isHeading = (text: string) => headingOf({ text } as Line) !== null;
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MON = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?`;
 const POINT = String.raw`(?:${MON}\s+\d{4}|\d{1,2}/\d{4}|\d{4})`;

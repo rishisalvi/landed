@@ -6,7 +6,10 @@ import { resolve, resolveForm, ruleKey, type ResolveCtx } from '@/rules/resolve'
 import { loadSavedAnswers } from '@/rules/saved';
 import { ClickReply, ErrorsReply, FillReply, NavReply, PageInfo, ScanReply, type ToContent } from './messages';
 import { control, controlKey, framesKey, loadRun, patchRun, saveRun, type Row, type RunState } from './state';
-import type { Decision, FieldDescriptor, PauseReason } from './types';
+import type { Decision, FieldDescriptor, FieldMatch, PauseReason } from './types';
+import { classifyLabels } from '@/ai/classify';
+import { aiMayAnswer } from '@/ai/policy';
+import { loadAi, loadKey, loadUsage, recordSpend } from '@/ai/settings';
 
 // Worker side of a run (SPEC §4-5): on each step scan every frame, match and resolve, send each frame
 // only its values, verify, rescan for revealed fields; then classify navigation and either stop for
@@ -69,6 +72,7 @@ function toRow(step: number, f: Field, d: Decision, m: ReturnType<typeof match>)
     label: f.label,
     section: f.section,
     required: f.required === 'yes',
+    ...(f.maxLength ? { maxLength: f.maxLength } : {}),
     field: m?.field,
     confidence: m?.confidence,
   };
@@ -138,6 +142,7 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
       break;
     }
     const matches = fresh.map((f) => match(f, { adapter: f.hint, custom: ctx.custom, saved: ctx.saved }));
+    await classifyUnmatched(fresh, matches);
     const decisions = resolveForm(fresh.map((f, i) => ({ field: f, match: matches[i]! })), ctx, links);
     const rows = fresh.map((f, i) => {
       handled.add(`${f.frameId}|${f.id}`);
@@ -168,6 +173,20 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
     await pushMarks((await loadRun(tabId))!, step);
   }
   return true;
+}
+
+// Opt-in setting only (hard rule 3): Claude suggests fields for labels nothing matched. Labels and
+// options are sent, never values; suggestions come back below 0.9, so they are always highlighted.
+async function classifyUnmatched(fields: Field[], matches: (FieldMatch | null)[]) {
+  const settings = await loadAi();
+  if (!settings.classifyLabels) return;
+  const key = await loadKey();
+  const todo = fields.map((f, i) => ({ f, i })).filter(({ f, i }) => !matches[i] && f.type !== 'file' && aiMayAnswer(f.label));
+  if (!key || !todo.length) return;
+  const r = await classifyLabels(todo.map(({ f }) => ({ label: f.label, options: f.options })), {
+    key, model: settings.classifyModel, capUsd: settings.monthlyCapUsd, spent: async () => (await loadUsage()).usd, record: recordSpend,
+  });
+  if (r.ok) todo.forEach(({ i }, k) => (matches[i] = r.matches[k] ?? null));
 }
 
 const PAUSE_TEXT: Record<PauseReason, string> = {
@@ -324,7 +343,7 @@ export async function recoverRuns() {
 }
 
 // I approved a value in the side panel ("ask" or "needs you"): fill just that field.
-export async function fillOne(tabId: number, key: string, value: string) {
+export async function fillOne(tabId: number, key: string, value: string, ai = false) {
   const s = await loadRun(tabId);
   const row = s?.rows.find((r) => r.key === key);
   if (!s || !row) return;
@@ -334,7 +353,7 @@ export async function fillOne(tabId: number, key: string, value: string) {
   const [o] = await fillFrame(tabId, row.frameId, [{ id: row.fieldId, type: row.type, value, ...(file ? { file } : {}) }]);
   const done = await patchRun(tabId, (x) => {
     const r = x.rows.find((y) => y.key === key);
-    if (r) Object.assign(r, o?.status === 'filled' ? { status: 'filled', reason: 'Filled by you', value, pause: undefined } : { status: o?.status ?? 'failed', reason: o?.reason ?? 'Not filled' });
+    if (r) Object.assign(r, o?.status === 'filled' ? { status: 'filled', reason: ai ? 'Written by Claude, inserted by you' : 'Filled by you', value, pause: undefined, ai } : { status: o?.status ?? 'failed', reason: o?.reason ?? 'Not filled' });
   });
   if (done) await pushMarks(done, row.step);
 }

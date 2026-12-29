@@ -19,6 +19,7 @@ export interface FieldDescriptor {
   autocomplete?: string;
   repeatIndex?: number;
   hint?: FieldMatch; // the adapter's own mapping, when it has one
+  maxLength?: number;
 }
 
 export type MatchSource = 'adapter' | 'autocomplete' | 'synonym' | 'saved' | 'fuzzy' | 'ai';

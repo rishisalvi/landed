@@ -8,6 +8,7 @@ import { sensitivityOf } from '@/rules/fields';
 import { tokens } from '@/rules/normalize';
 import '../options/style.css';
 import './panel.css';
+import { DRAFT_ALL, DraftBox, draftable } from './DraftBox';
 
 // ?tab=<id> pins the panel to a tab when it is opened as a page (e2e tests open it in its own tab).
 const pinned = Number(new URLSearchParams(location.search).get('tab')) || undefined;
@@ -61,6 +62,7 @@ function RowView({ row, tabId }: { row: Row; tabId: number }) {
         {row.reason}
         {row.confidence !== undefined && row.field ? ` (${row.field}, ${Math.round(row.confidence * 100)}%)` : ''}
       </span>
+      {draftable(row) && <DraftBox row={row} tabId={tabId} />}
       {canType && (
         <form className="inline" onSubmit={(e) => (e.preventDefault(), void ask({ type: 'run/fillOne', tabId, key: row.key, value: draft }))}>
           <input aria-label={`Value for ${row.label}`} value={draft} onChange={(e) => setDraft(e.target.value)} />
@@ -178,6 +180,9 @@ function App() {
             return rows.length ? (
               <details key={g.title} open={g.title !== 'Skipped'}>
                 <summary><span aria-hidden="true">{g.icon}</span> {g.title} ({rows.length})</summary>
+                {g.title === 'Needs you' && rows.some(draftable) && (
+                  <button type="button" onClick={() => dispatchEvent(new Event(DRAFT_ALL))}>Draft all with Claude</button>
+                )}
                 <ul>{rows.map((r) => <RowView key={r.key} row={r} tabId={tabId} />)}</ul>
               </details>
             ) : null;

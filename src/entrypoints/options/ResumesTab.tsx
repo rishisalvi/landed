@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { emptyResume, ResumeEntry, type Profile, type ResumeData } from '@/profile/schema';
+import { emptyResume, ResumeData, ResumeEntry, type Profile } from '@/profile/schema';
+import { resumePreview } from '@/ai/preview';
+import { ask } from '@/engine/messages';
 import type { ParseResult } from '@/profile/resume/parse';
 import { readResume } from '@/profile/resume/read';
 import { deleteResumeFile, saveResumeFile } from '@/profile/store';
@@ -10,7 +12,7 @@ type Props = { profile: Profile; onSave: (p: Profile) => Promise<void> };
 
 type Mode =
   | { kind: 'list' }
-  | { kind: 'correct'; entry: ResumeEntry; file: File | null; unparsed: ParseResult['unparsed']; isNew: boolean }
+  | { kind: 'correct'; entry: ResumeEntry; file: File | null; unparsed: ParseResult['unparsed']; isNew: boolean; text?: string }
   | { kind: 'diff'; entry: ResumeEntry; file: File | null; isNew: boolean };
 
 export function ResumesTab({ profile, onSave }: Props) {
@@ -21,9 +23,9 @@ export function ResumesTab({ profile, onSave }: Props) {
   async function onFile(file: File, target?: ResumeEntry) {
     setError('');
     try {
-      const { resume, unparsed } = await readResume(file);
+      const { resume, unparsed, text } = await readResume(file);
       const base = target ?? { id: crypto.randomUUID(), label: file.name.replace(/\.[^.]+$/, ''), keywords: [], file_name: '', resume: emptyResume() };
-      setMode({ kind: 'correct', entry: { ...base, file_name: file.name, resume }, file, unparsed, isNew: !target });
+      setMode({ kind: 'correct', entry: { ...base, file_name: file.name, resume }, file, unparsed, isNew: !target, text });
     } catch (e) {
       setError(`Could not read ${file.name}: ${(e as Error).message}`);
     }
@@ -42,6 +44,8 @@ export function ResumesTab({ profile, onSave }: Props) {
       <ResumeEditor
         entry={mode.entry}
         unparsed={mode.unparsed}
+        text={mode.text}
+        profile={profile}
         onCancel={() => setMode({ kind: 'list' })}
         // A freshly imported file is compared with what's saved; hand edits save directly.
         onDone={(entry) => (mode.file ? setMode({ kind: 'diff', entry, file: mode.file, isNew: mode.isNew }) : void commit(entry, null))}
@@ -88,7 +92,6 @@ export function ResumesTab({ profile, onSave }: Props) {
         ))}
         <div className="row wide">
           <FilePick label="Add resume (PDF or DOCX)" onFile={(f) => void onFile(f)} />
-          <button type="button" disabled title="Coming in Phase 6">Parse with Claude</button>
         </div>
         {error && <p role="alert" className="error">{error}</p>}
       </Section>
@@ -118,11 +121,23 @@ function FilePick({ label, onFile }: { label: string; onFile: (f: File) => void 
 function ResumeEditor(p: {
   entry: ResumeEntry;
   unparsed: ParseResult['unparsed'];
+  text?: string;
+  profile: Profile;
   onDone: (e: ResumeEntry) => void;
   onCancel: () => void;
   doneLabel: string;
 }) {
   const [e, setE] = useState(p.entry);
+  const [preview, setPreview] = useState<string | null>(null); // exactly what would be sent
+  const [aiStatus, setAiStatus] = useState('');
+  const sendToClaude = async () => {
+    setAiStatus('Parsing with Claude…');
+    const res = (await ask({ type: 'ai/parseResume', preview: preview! })) as { ok: boolean; error?: string; resume?: unknown; cost?: number };
+    if (!res.ok) return setAiStatus(String(res.error));
+    setE({ ...e, resume: ResumeData.parse(res.resume) });
+    setPreview(null);
+    setAiStatus(`Parsed by Claude (about $${Number(res.cost).toFixed(4)}). Check every entry; nothing is saved until you review the changes.`);
+  };
   const r = e.resume;
   const setR = (resume: ResumeData) => setE({ ...e, resume });
   const patch = <K extends 'experience' | 'education' | 'projects'>(k: K, i: number, v: Partial<ResumeData[K][number]>) =>
@@ -240,8 +255,19 @@ function ResumeEditor(p: {
         </Section>
       )}
 
+      {preview !== null && (
+        <section className="wide preview" aria-label="What will be sent to Claude">
+          <p>This is exactly what will be sent to Claude. Contact details have been removed.</p>
+          <pre>{preview}</pre>
+          <button type="button" className="primary" onClick={() => void sendToClaude()}>Send to Claude</button>{' '}
+          <button type="button" onClick={() => setPreview(null)}>Cancel</button>
+        </section>
+      )}
+      {aiStatus && <p aria-live="polite">{aiStatus}</p>}
       <div className="row sticky">
-        <button type="button" disabled title="Coming in Phase 6">Parse with Claude</button>
+        <button type="button" disabled={!p.text} title={p.text ? undefined : 'Add the file again to parse it with Claude'} onClick={() => setPreview(resumePreview(p.text!, p.profile))}>
+          Parse with Claude
+        </button>
         <button type="button" className="primary" onClick={() => p.onDone(e)}>{p.doneLabel}</button>
         <button type="button" onClick={p.onCancel}>Cancel</button>
       </div>

@@ -6,6 +6,9 @@ import { clickNext, findNav, stepInfo } from '@/engine/navigation';
 import { clearMarks, mark, pulse } from '@/engine/outline';
 import { idOf, labelOf, scan, visible } from '@/engine/scan';
 
+// SPEC §6: skip drafting when the page says AI-written answers are not allowed.
+const AI_BANNED = /\b(do not|don't|must not|may not|should not|cannot|can't|not (?:permitted|allowed) to|prohibit\w*(?: from)?|refrain from) (?:use|using|submit\w*)\b[^.]{0,60}\b(ai|a\.i\.|chatgpt|gpt|generative|artificial intelligence|llms?|large language models?)\b|\b(ai|chatgpt)[- ](?:generated|written|assisted) (?:answers|responses|content|applications)\b[^.]{0,40}\b(not (?:be )?(?:permitted|allowed|accepted)|prohibited|disqualif\w*)/i;
+
 export default defineContentScript({
   matches: ATS_MATCHES,
   allFrames: true, // embedded Greenhouse boards live in iframes
@@ -17,7 +20,7 @@ export default defineContentScript({
 
     const info = (): PageInfo => {
       const a = adapter();
-      return { url: location.href, ats: a.id, job: a.jobInfo(document), viewport: { w: innerWidth, h: innerHeight } };
+      return { url: location.href, ats: a.id, job: a.jobInfo(document), viewport: { w: innerWidth, h: innerHeight }, aiBanned: AI_BANNED.test(document.body?.textContent ?? '') };
     };
 
     const title = () => (document.querySelector('h1, h2, [role=heading]')?.textContent ?? document.title).trim().slice(0, 300);

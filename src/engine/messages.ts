@@ -12,7 +12,16 @@ export const ToWorker = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run/stop'), tabId }),
   z.object({ type: z.literal('run/pause'), tabId }),
   z.object({ type: z.literal('run/resume'), tabId }),
-  z.object({ type: z.literal('run/fillOne'), tabId, key: z.string(), value: z.string() }),
+  z.object({ type: z.literal('run/fillOne'), tabId, key: z.string(), value: z.string(), ai: z.boolean().optional() }),
+  z.object({ type: z.literal('ai/test') }),
+  z.object({ type: z.literal('ai/estimate'), tabId, key: z.string() }),
+  z.object({
+    type: z.literal('ai/draft'), tabId, key: z.string(), mode: z.enum(['new', 'shorter', 'specific']),
+    instruction: z.string().max(500).optional(), answers: z.array(z.string().max(1000)).max(20).optional(),
+    reason: z.string().max(500).optional(), previous: z.string().max(20_000).optional(),
+  }),
+  z.object({ type: z.literal('ai/cancel'), tabId, key: z.string() }),
+  z.object({ type: z.literal('ai/parseResume'), preview: z.string().max(100_000) }),
   z.object({ type: z.literal('run/rule'), tabId, key: z.string(), action: z.enum(['always', 'never', 'once']) }),
 ]);
 export type ToWorker = z.infer<typeof ToWorker>;
@@ -64,9 +73,10 @@ export const Descriptor = z.object({
   autocomplete: z.string().optional(),
   repeatIndex: z.number().optional(),
   hint: Match.optional(),
+  maxLength: z.number().optional(),
 });
-export const JobInfo = z.object({ company: z.string().optional(), role: z.string().optional(), description: z.string().optional(), location: z.string().optional() });
-export const PageInfo = z.object({ url: z.string(), ats: z.string(), job: JobInfo, viewport: z.object({ w: z.number(), h: z.number() }).optional() });
+export const JobInfo = z.object({ company: z.string().max(300).optional(), role: z.string().max(300).optional(), description: z.string().max(20_000).optional(), location: z.string().max(300).optional() });
+export const PageInfo = z.object({ url: z.string(), ats: z.string(), job: JobInfo, viewport: z.object({ w: z.number(), h: z.number() }).optional(), aiBanned: z.boolean().default(false) });
 export type PageInfo = z.infer<typeof PageInfo>;
 export const ScanReply = PageInfo.extend({ fields: z.array(Descriptor), blockers: z.array(z.enum(['captcha', 'account', 'sign_in'])).default([]) });
 export const NavReply = z.object({
@@ -93,10 +103,10 @@ export type ContentHello = z.infer<typeof ContentHello>;
 export type WorkerReply =
   | { ok: true; from: 'worker' }
   | { ok: true; content: ContentHello }
-  | { ok: true }
-  | { ok: false; error: string };
+  | { ok: true; [k: string]: unknown }
+  | { ok: false; error: string; [k: string]: unknown };
 
 export const ask = (msg: ToWorker) => browser.runtime.sendMessage(msg) as Promise<WorkerReply>;
 
 export const describeReply = (r: WorkerReply) =>
-  !r.ok ? r.error : 'from' in r ? 'Worker says hello' : 'content' in r ? `Page says hello from ${r.content.url}` : 'OK';
+  !r.ok ? r.error : 'from' in r ? 'Worker says hello' : 'content' in r ? `Page says hello from ${(r.content as ContentHello).url}` : 'OK';

@@ -7,10 +7,14 @@ import { parseResume, type ParseResult } from './parse';
 // Extension pages only. The worker is bundled with the extension, so parsing never touches the network.
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-export async function readResume(file: File): Promise<ParseResult> {
+// `text` is the extracted plain text, kept for the "Parse with Claude" preview.
+export async function readResume(file: File): Promise<ParseResult & { text: string }> {
   const data = await file.arrayBuffer();
-  if (/\.pdf$/i.test(file.name)) return parseResume(await extractPdf(data, pdfjs as unknown as PdfJs));
-  if (/\.docx$/i.test(file.name))
-    return parseResume(docxHtmlToLines((await mammoth.convertToHtml({ arrayBuffer: data })).value));
-  throw new Error('Use a PDF or DOCX file');
+  const lines = /\.pdf$/i.test(file.name)
+    ? await extractPdf(data, pdfjs as unknown as PdfJs)
+    : /\.docx$/i.test(file.name)
+      ? docxHtmlToLines((await mammoth.convertToHtml({ arrayBuffer: data })).value)
+      : null;
+  if (!lines) throw new Error('Use a PDF or DOCX file');
+  return { ...parseResume(lines), text: lines.map((l) => (l.bullet ? `• ${l.text}` : l.text)).join('\n') };
 }

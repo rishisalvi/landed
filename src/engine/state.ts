@@ -24,7 +24,8 @@ export interface Row {
   suggested?: string;
   flag?: boolean;
   pause?: PauseReason;
-  ai?: boolean; // written by Claude (Phase 6)
+  ai?: boolean; // written by Claude, inserted only after I clicked Insert
+  maxLength?: number;
 }
 
 export type RunStatus = 'running' | 'paused' | 'review' | 'done' | 'stopped' | 'error';

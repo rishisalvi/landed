@@ -29,7 +29,16 @@ export async function spyOnFetch(worker: import('@playwright/test').Worker) {
     if (g.__fetches) return;
     g.__fetches = [];
     const real = g.fetch.bind(globalThis);
-    g.fetch = (input, init) => (g.__fetches!.push(String(input instanceof Request ? input.url : input)), real(input, init));
+    g.fetch = (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      g.__fetches!.push(url);
+      // Tests never reach the real API (hard rule 9): a canned reply stands in for api.anthropic.com.
+      const mock = (globalThis as unknown as { __mockApi?: object }).__mockApi;
+      if (url.startsWith('https://api.anthropic.com/')) {
+        return Promise.resolve(mock ? new Response(JSON.stringify(mock), { status: 200, headers: { 'content-type': 'application/json' } }) : new Response('{"type":"error","error":{"type":"api_error","message":"no mock"}}', { status: 500 }));
+      }
+      return real(input, init);
+    };
   });
 }
 export const workerFetches = async (context: BrowserContext) =>

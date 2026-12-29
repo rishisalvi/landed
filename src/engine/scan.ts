@@ -206,6 +206,7 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
       currentValue: readValue(group && type === 'date_split' ? group : el, type),
       autocomplete: el.getAttribute('autocomplete') ?? undefined,
       ...(repeat ? { repeatIndex: repeat } : {}),
+      ...((el as HTMLInputElement).maxLength > 0 ? { maxLength: (el as HTMLInputElement).maxLength } : {}),
       // Hard rule 5 by control type, not label: any password input is left to me.
       ...(el instanceof HTMLInputElement && el.type === 'password' ? { hint: { field: 'password', confidence: 1, source: 'adapter' as const, evidence: 'password input' } } : {}),
       ...extra,

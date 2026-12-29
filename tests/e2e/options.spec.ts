@@ -28,7 +28,13 @@ for (const file of ['b-two-column.pdf', 'c-docx.docx']) {
 
     // Correction screen, parsed in the browser (pdfjs worker under the extension CSP).
     await expect(page.getByLabel('Company').first()).toHaveValue('Northwind Analytics');
-    await expect(page.getByRole('button', { name: 'Parse with Claude' })).toBeDisabled();
+    // "Parse with Claude" shows exactly what would be sent, contact details removed, and sends nothing yet.
+    await page.getByRole('button', { name: 'Parse with Claude' }).click();
+    const preview = page.getByRole('region', { name: 'What will be sent to Claude' });
+    await expect(preview).toContainText('Northwind Analytics');
+    await expect(preview).not.toContainText('jordan.rivera@example.com');
+    await expect(preview).not.toContainText('Rivera');
+    await preview.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByText('jordan.rivera@example.com')).toBeVisible(); // shown under "Not imported"
     await page.getByLabel('Label').fill('Backend');
     await page.getByLabel('Matching keywords').fill('Backend, Go');
