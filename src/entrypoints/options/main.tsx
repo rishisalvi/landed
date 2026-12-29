@@ -17,7 +17,8 @@ const TABS = ['Profile', 'Resumes', 'Rules', 'Saved answers', 'Tracker', 'Claude
 type Tab = (typeof TABS)[number];
 
 function App() {
-  const [tab, setTab] = useState<Tab>('Profile');
+  // options.html#claude (or #resumes …) opens that tab: the side panel links straight to it.
+  const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t.toLowerCase().replace(/\W+/g, '') === location.hash.slice(1)) ?? 'Profile');
   const [saved, setSaved] = useState<Profile | null>(null);
   const [draft, setDraft] = useState<Profile | null>(null);
   const [version, setVersion] = useState(0); // remounts editors so local text state can't go stale

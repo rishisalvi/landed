@@ -11,6 +11,7 @@ export function ClaudeTab() {
   const [draftKey, setDraftKey] = useState('');
   const [usage, setUsage] = useState<Usage | null>(null);
   const [status, setStatus] = useState('');
+  const [tested, setTested] = useState<boolean | null>(null);
 
   useEffect(() => {
     void Promise.all([loadAi(), loadKey(), loadUsage()]).then(([s, k, u]) => (setSettings(s), setKey(k), setUsage(u)));
@@ -22,29 +23,63 @@ export function ClaudeTab() {
     await saveAi(s);
     setStatus('Saved');
   };
+  const test = () => {
+    setStatus('Testing the key…');
+    void ask({ type: 'ai/test' }).then((r) => (setTested(r.ok), setStatus(r.ok ? 'The key works.' : `Key test failed: ${r.error}`)));
+  };
+  // Console API keys start sk-ant-api; other sk-ant- tokens (OAuth, admin) can't call the Messages API from here.
+  const wrongKind = /^sk-ant-(?!api)/.test(draftKey.trim());
   const price = (m: string) => (PRICES[m] ? ` ($${PRICES[m].input} in / $${PRICES[m].output} out per million tokens)` : '');
 
   return (
     <>
       <fieldset>
         <legend>API key</legend>
-        <p className="note">
-          Create a key in the Claude Console (platform.claude.com, API keys). It is stored only in this browser profile and sent only to
-          api.anthropic.com, by the extension&apos;s service worker, when you click a Claude button. With no key, everything except Claude features works.
-        </p>
-        <p>Current key: {key ? <code>{maskKey(key)}</code> : 'none'}</p>
+        {key ? (
+          <p>
+            Key saved: <code>{maskKey(key)}</code>{' '}
+            {tested === true && <span className="ok">✓ works</span>}
+            {tested === false && <span className="error">✕ not working</span>}
+          </p>
+        ) : (
+          <ol className="setup-steps">
+            <li>
+              Open the Claude Console at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com → API keys</a> and
+              sign in (this is separate from a claude.ai chat subscription, and needs API credits under Billing).
+            </li>
+            <li>Click <b>Create key</b>, name it “AutoApply”, and copy it. It starts with <code>sk-ant-api</code>.</li>
+            <li>Paste it below and click <b>Save and test</b>.</li>
+          </ol>
+        )}
         <label className="wide">
-          New key <input type="password" autoComplete="off" value={draftKey} onChange={(e) => setDraftKey(e.target.value)} />
+          {key ? 'Replace key' : 'API key'}{' '}
+          <input type="password" autoComplete="off" placeholder="sk-ant-api…" value={draftKey} onChange={(e) => setDraftKey(e.target.value)} />
         </label>
+        {wrongKind && (
+          <p className="error" role="alert">
+            This doesn’t look like an API key: those start with <code>sk-ant-api</code>. Create one on the Console’s API keys page.
+          </p>
+        )}
         <div className="row">
-          <button type="button" disabled={!draftKey.trim()} onClick={() => void saveKey(draftKey).then(() => (setKey(draftKey.trim()), setDraftKey(''), setStatus('Key saved')))}>
-            Save key
+          <button type="button" className="primary" disabled={!draftKey.trim() || wrongKind} onClick={() => void saveKey(draftKey).then(() => (setKey(draftKey.trim()), setDraftKey(''), test()))}>
+            Save and test
           </button>
-          <button type="button" disabled={!key} onClick={() => void ask({ type: 'ai/test' }).then((r) => setStatus(r.ok ? 'The key works.' : `Key test failed: ${r.error}`))}>
-            Test key
-          </button>
-          <button type="button" disabled={!key} onClick={() => void saveKey('').then(() => (setKey(''), setStatus('Key removed')))}>Remove key</button>
+          <button type="button" disabled={!key} onClick={test}>Test key</button>
+          <button type="button" disabled={!key} onClick={() => void saveKey('').then(() => (setKey(''), setTested(null), setStatus('Key removed')))}>Remove key</button>
         </div>
+        <p className="note">
+          The key is stored only in this browser and sent only to api.anthropic.com, by the extension’s background worker, when you click a Claude button.
+          Never paste it into a chat or a web page. Everything except Claude features works without it.
+        </p>
+        <details>
+          <summary>How to use Claude once the key works</summary>
+          <ul>
+            <li><b>Drafting:</b> during a run, open questions (“Why this company?”, “Tell us about a project”) show <b>Draft with Claude</b> under “Needs you”, with the estimated cost. Add an optional one-line angle, click it, edit the draft, then <b>Insert</b>. Drafts use only facts from your resume and profile; anything unsupported is flagged.</li>
+            <li><b>Draft all:</b> fills drafts for every open question on the step at once; nothing is inserted until you click Insert on each.</li>
+            <li><b>Parse with Claude:</b> Resumes tab → shows exactly what will be sent, then turns a PDF into profile fields for you to review.</li>
+            <li><b>Never:</b> Claude doesn’t answer work authorization, sponsorship, demographic, salary or legal questions, and nothing is sent unless you click.</li>
+          </ul>
+        </details>
       </fieldset>
 
       <fieldset>

@@ -86,7 +86,12 @@ export function DraftBox({ row, tabId }: { row: Row; tabId: number }) {
           </button>
         </div>
       )}
-      {est && !est.hasKey && <p className="muted">Add a Claude API key in Options to draft.</p>}
+      {est && !est.hasKey && (
+        <p className="muted">
+          Drafting needs a Claude API key.{' '}
+          <button type="button" className="link" onClick={() => void browser.tabs.create({ url: browser.runtime.getURL('/options.html#claude') })}>Set it up</button>
+        </p>
+      )}
       {capHit && <p className="muted">This draft would go over your monthly cap.</p>}
       {busy && (
         <p className="muted">

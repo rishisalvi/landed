@@ -89,3 +89,6 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .preview pre { white-space: pre-wrap; max-height: 320px; overflow: auto; border: 1px solid var(--border, #ccc); padding: 8px; }
 button.danger { background: var(--error); color: var(--bg); border-color: var(--error); }
 button.danger:disabled { opacity: 0.5; }
+.ok { color: var(--good); font-weight: 500; }
+.setup-steps { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
+details summary { cursor: pointer; }
