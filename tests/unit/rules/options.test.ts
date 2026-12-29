@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isDecline, matchOption } from '@/rules/options';
+import { isDecline, matchOption, pickTypeahead } from '@/rules/options';
 
 describe('matchOption', () => {
   it.each<[string | boolean | number, string[], string | null, boolean?]>([
@@ -30,5 +30,17 @@ describe('matchOption', () => {
   it('a true decline is not "No"', () => {
     expect(isDecline('No')).toBe(false);
     expect(isDecline('I do not wish to self-identify')).toBe(true);
+  });
+});
+
+describe('pickTypeahead', () => {
+  it.each<[string, string[], string | null]>([
+    ['Lakeside University', ['Lakeside College', 'Lakeside University'], 'Lakeside University'],
+    ['Seattle, WA', ['Seattle, Washington, United States', 'Seattle Heights, Washington', 'Portland, Oregon'], 'Seattle, Washington, United States'],
+    ['Seattle, WA', ['Seattle, Washington', 'Seattle, Washington, United States'], null], // two confident readings
+    ['Springfield, IL', ['Springfield, Missouri', 'Springfield, Massachusetts'], null],
+    ['Lakeside University', ['Lakeside Univ. Online'], null],
+  ])('%j in %j → %j', (value, options, expected) => {
+    expect(pickTypeahead(value, options)).toBe(expected);
   });
 });

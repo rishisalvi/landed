@@ -39,7 +39,7 @@ const US_STATES: Record<string, string> = {
 };
 for (const [abbr, name] of Object.entries(US_STATES)) ALIASES.push([name, abbr]);
 
-const aliasesOf = (n: string) => ALIASES.find((a) => a.includes(n)) ?? [n];
+export const aliasesOf = (n: string) => ALIASES.find((a) => a.includes(n)) ?? [n];
 
 // "3 years" fits "2-4 years", "3+ years", "less than 5 years".
 function inRange(value: number, option: string): boolean {
@@ -71,4 +71,17 @@ export function matchOption(value: string | boolean | number, options: string[],
   if (years && !opts.sensitive) return one(real.filter((o) => inRange(Number(years[1]), o)));
   // Never "Other" or the closest option for sensitive fields.
   return null;
+}
+
+// Typeahead results ("Seattle, Washington, United States"): pick only a single confident match.
+export function pickTypeahead(value: string, options: string[]): string | null {
+  const direct = matchOption(value, options);
+  if (direct) return direct;
+  const [first = '', ...rest] = value.split(',').map(normalize);
+  const parts = (o: string) => o.split(',').map(normalize);
+  const hits = options.filter((o) => {
+    const [head, ...tail] = parts(o);
+    return head === first && rest.every((r) => aliasesOf(r).some((a) => tail.includes(a)));
+  });
+  return hits.length === 1 ? hits[0]! : null;
 }

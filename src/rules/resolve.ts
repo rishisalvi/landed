@@ -2,7 +2,7 @@ import type { Decision, FieldDescriptor, FieldMatch, PauseReason } from '@/engin
 import type { Policy, Profile, ResumeData, Rule } from '@/profile/schema';
 import { FIELD_BY_ID, NEVER_ANSWER, sensitivityOf } from './fields';
 import { normalize } from './normalize';
-import { isDecline, matchOption } from './options';
+import { aliasesOf, isDecline, matchOption } from './options';
 import { renderAnswer, type SavedAnswer } from './saved';
 
 export interface ResolveCtx {
@@ -14,6 +14,7 @@ export interface ResolveCtx {
   jobCountry?: string; // from the job's location, when the adapter knows it
   runRules?: Record<string, Rule>; // "only this time"
   saved?: SavedAnswer[];
+  resumeFile?: string; // name of the stored file for the picked resume
 }
 
 type Value = string | number | boolean | string[] | null;
@@ -42,7 +43,8 @@ function eligibilityFor(m: FieldMatch, ctx: ResolveCtx) {
   // Country: stated in the question, else the job's location. Never assumed from my profile.
   const country = m.country ?? ctx.jobCountry;
   if (!country) return null;
-  return blocks.find((b) => normalize(b.country) === normalize(country)) ?? null;
+  const names = aliasesOf(normalize(country)); // "US" and "United States" are the same block
+  return blocks.find((b) => names.includes(normalize(b.country))) ?? null;
 }
 
 export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
@@ -88,6 +90,7 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'edu_end': return edu?.end ?? null;
     case 'gpa': return gpaOf(ctx);
     case 'gpa_scale': return p.education_extras.gpa_scale;
+    case 'coursework': return p.education_extras.coursework;
     case 'graduation_date': return p.education_extras.graduation_date || r.education[0]?.end || '';
     case 'exp_company': return job?.company ?? null;
     case 'exp_title': return job?.title ?? null;
@@ -125,7 +128,7 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'sexual_orientation':
     case 'transgender': return 'decline'; // no profile field: only ever declined
     case 'pronouns': return c.pronouns;
-    case 'resume_file': return null; // filled from the stored file by the engine, not as text
+    case 'resume_file': return ctx.resumeFile ?? null; // the engine uploads the stored file itself
     case 'cover_letter': return null; // Phase 6 drafts
     default: return null;
   }
@@ -233,9 +236,9 @@ function demographic(f: Field, m: FieldMatch, ctx: ResolveCtx): Decision {
 }
 
 // Whole-page checks: one link per value across website fields, and no publication URL outside a publications field.
-export function resolveForm(items: { field: Field; match: FieldMatch | null }[], ctx: ResolveCtx): Decision[] {
+// linksGiven persists across rescans of one page.
+export function resolveForm(items: { field: Field; match: FieldMatch | null }[], ctx: ResolveCtx, linksGiven = new Set<string>()): Decision[] {
   const pubUrls = ctx.resume.publications.map((p) => p.url).filter(Boolean);
-  const linksGiven = new Set<string>();
   return items.map(({ field, match: m }) => {
     const d = resolve(field, m, ctx);
     if (d.kind !== 'fill' || !m) return d;

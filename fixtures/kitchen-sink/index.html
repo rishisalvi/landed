@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kitchen sink application (fixture)</title>
+<style>
+  body { font: 14px system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; }
+  .q { margin: 12px 0; } label { display: block; } fieldset { margin: 12px 0; }
+  .hp { position: absolute; left: -9999px; top: 0; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  [role=listbox] { border: 1px solid #999; background: #fff; list-style: none; margin: 0; padding: 0; position: absolute; z-index: 5; min-width: 240px; }
+  [role=option] { padding: 4px 8px; cursor: pointer; }
+  .drop { border: 2px dashed #999; padding: 16px; }
+  [contenteditable] { border: 1px solid #999; min-height: 60px; padding: 4px; }
+  .err { color: #b00; }
+</style>
+</head>
+<body>
+<!-- Every control type from SPEC §4, plus traps. Behaviour below is SIMULATED; see notes.md. -->
+<h1>Software Engineer, Maps</h1>
+<form id="app" action="/never" novalidate>
+  <h2>Personal information</h2>
+  <div class="q"><label for="first">First name *</label><input id="first" name="first" required></div>
+  <div class="q"><label for="last">Last name</label><input id="last" name="last" aria-required="true"></div>
+  <div class="q"><label for="preferred">Preferred name</label><input id="preferred" name="preferred"></div>
+  <div class="q"><label for="email">Email *</label><input id="email" type="email" name="email" required></div>
+  <fieldset id="phone-group"><legend>Phone *</legend>
+    <select id="dial" aria-label="Country code"><option value="">Code</option><option value="1">+1 (US)</option><option value="44">+44 (UK)</option><option value="91">+91 (IN)</option></select>
+    <input id="phone" type="tel" aria-label="Phone number" required>
+  </fieldset>
+  <div class="q">
+    <span id="loc-label">Location (city) *</span>
+    <input id="location" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="loc-list" aria-labelledby="loc-label" autocomplete="off" required>
+    <ul id="loc-list" role="listbox" hidden></ul>
+  </div>
+  <div class="q">
+    <span id="country-label">Country *</span>
+    <button type="button" id="country" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="country-label" aria-required="true">Select...</button>
+    <input type="hidden" id="country-value" name="country">
+  </div>
+  <postal-field></postal-field>
+  <div class="q"><label for="linkedin">LinkedIn Profile</label><input id="linkedin" name="linkedin"></div>
+  <div class="q"><label for="site">Personal website</label><input id="site" name="site"></div>
+  <!-- Honeypot: must never be touched -->
+  <div class="hp"><label for="hp">Website</label><input id="hp" name="website" tabindex="-1" autocomplete="off"></div>
+
+  <h2>Resume</h2>
+  <div class="q">
+    <label class="drop" id="drop">Resume/CV * <span id="file-name">No file chosen</span>
+      <input id="resume" type="file" class="vh" accept=".pdf,.docx" required>
+    </label>
+  </div>
+
+  <h2>Education</h2>
+  <div class="q">
+    <span id="school-label">School *</span>
+    <input id="school" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="school-list" aria-labelledby="school-label" required>
+    <ul id="school-list" role="listbox" hidden></ul>
+  </div>
+  <div class="q"><label for="degree">Degree *</label>
+    <select id="degree" required><option value="">Select...</option><option>High school diploma</option><option>B.S.</option><option>M.S.</option></select>
+  </div>
+  <div class="q" id="gpa-q" hidden><label for="gpa">GPA</label><input id="gpa" type="number" step="0.01"></div>
+  <fieldset id="grad"><legend>Graduation date</legend>
+    <label>Month <select id="grad-month"><option value="">Month</option><option>January</option><option>February</option><option>March</option><option>April</option><option>May</option><option>June</option><option>July</option><option>August</option><option>September</option><option>October</option><option>November</option><option>December</option></select></label>
+    <label>Year <input id="grad-year" inputmode="numeric"></label>
+  </fieldset>
+  <div class="q"><label for="courses">Relevant coursework</label>
+    <select id="courses" multiple size="4"><option>Algorithms</option><option>Data Structures</option><option>Databases</option><option>Operating Systems</option></select>
+  </div>
+
+  <h2>Questions</h2>
+  <div class="q"><label for="start">Earliest start date</label><input id="start" type="date"></div>
+  <fieldset id="auth" aria-required="true"><legend>Are you legally authorized to work in the United States? *</legend>
+    <label><input type="radio" name="auth" value="y"> Yes</label>
+    <label><input type="radio" name="auth" value="n"> No</label>
+  </fieldset>
+  <fieldset id="spons"><legend>Will you now or in the future require sponsorship to work in the US? *</legend>
+    <label><input type="radio" name="spons" value="y" required> Yes</label>
+    <label><input type="radio" name="spons" value="n"> No</label>
+  </fieldset>
+  <div class="q"><label><input type="checkbox" id="relocate"> I am willing to relocate</label></div>
+  <div class="q">
+    <span id="extra-label">Anything else you would like us to know?</span>
+    <div id="extra" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="extra-label"></div>
+  </div>
+
+  <h2>Voluntary self-identification</h2>
+  <div id="demographics">
+    <div class="q"><label for="gender">Gender</label>
+      <select id="gender"><option value="">Select...</option><option>Male</option><option>Female</option><option>Decline to self-identify</option></select>
+    </div>
+    <fieldset><legend>Veteran status</legend>
+      <label><input type="radio" name="vet" value="1"> I am a protected veteran</label>
+      <label><input type="radio" name="vet" value="0"> I am not a protected veteran</label>
+      <label><input type="radio" name="vet" value="d"> I don't wish to answer</label>
+    </fieldset>
+  </div>
+
+  <h2>Signature</h2>
+  <div class="q"><label for="sig">Type your full name to sign *</label><input id="sig" required></div>
+
+  <button type="submit">Submit application</button>
+</form>
+
+<script>
+// ---- SIMULATED behaviour (fixture only) ----
+window.__submitCount = 0;
+window.__honeypotTouched = 0;
+window.__demographicEvents = 0;
+document.getElementById('app').addEventListener('submit', (e) => { e.preventDefault(); window.__submitCount++; });
+for (const t of ['focus', 'click', 'mousedown', 'keydown', 'input', 'change']) {
+  document.getElementById('hp').addEventListener(t, () => window.__honeypotTouched++);
+  document.getElementById('demographics').addEventListener(t, () => window.__demographicEvents++, true);
+}
+
+// React-style controlled input: React tracks the last value it set via an instance setter and ignores
+// input events whose value matches it, then re-renders from state. Setting el.value directly is lost.
+(function () {
+  const el = document.getElementById('preferred');
+  const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  let tracker = '';
+  window.__reactState = '';
+  Object.defineProperty(el, 'value', { configurable: true, get() { return proto.get.call(this); }, set(v) { tracker = String(v); proto.set.call(this, v); } });
+  el.addEventListener('input', () => { const v = proto.get.call(el); if (v === tracker) return; tracker = v; window.__reactState = v; });
+  el.addEventListener('blur', () => { proto.set.call(el, window.__reactState); tracker = window.__reactState; });
+})();
+
+// Field that clears itself on blur (rejects untrusted input): must be reported as failed.
+document.getElementById('linkedin').addEventListener('blur', (e) => { e.target.value = ''; });
+
+// Async typeahead.
+function typeahead(inputId, listId, data) {
+  const input = document.getElementById(inputId), list = document.getElementById(listId);
+  let timer;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const q = input.value.toLowerCase();
+      list.innerHTML = '';
+      for (const d of data.filter((d) => q && d.toLowerCase().includes(q))) {
+        const li = document.createElement('li');
+        li.setAttribute('role', 'option');
+        li.textContent = d;
+        li.addEventListener('click', () => { input.value = d; list.hidden = true; input.setAttribute('aria-expanded', 'false'); });
+        list.appendChild(li);
+      }
+      list.hidden = !list.children.length;
+      input.setAttribute('aria-expanded', String(!list.hidden));
+    }, 200);
+  });
+}
+typeahead('location', 'loc-list', ['Seattle, Washington, United States', 'Seattle Heights, Washington, United States', 'Portland, Oregon, United States']);
+typeahead('school', 'school-list', ['Lakeside College', 'Lakeside University', 'Lake Forest College']);
+
+// Custom combobox: opens on mousedown, listbox rendered at the end of body.
+(function () {
+  const btn = document.getElementById('country');
+  btn.addEventListener('mousedown', () => {
+    if (document.getElementById('country-list')) return;
+    const ul = document.createElement('ul');
+    ul.id = 'country-list';
+    ul.setAttribute('role', 'listbox');
+    for (const c of ['Canada', 'United States', 'United Kingdom']) {
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.textContent = c;
+      li.addEventListener('click', () => { btn.textContent = c; document.getElementById('country-value').value = c; ul.remove(); btn.setAttribute('aria-expanded', 'false'); });
+      ul.appendChild(li);
+    }
+    document.body.appendChild(ul);
+    btn.setAttribute('aria-controls', 'country-list');
+    btn.setAttribute('aria-expanded', 'true');
+  });
+})();
+
+// File input shows the chosen name.
+document.getElementById('resume').addEventListener('change', (e) => {
+  document.getElementById('file-name').textContent = e.target.files[0]?.name ?? 'No file chosen';
+});
+
+// GPA appears only after a degree is chosen.
+document.getElementById('degree').addEventListener('change', (e) => { document.getElementById('gpa-q').hidden = !e.target.value; });
+
+// Postal code lives in an open shadow root.
+customElements.define('postal-field', class extends HTMLElement {
+  connectedCallback() {
+    const root = this.attachShadow({ mode: 'open' });
+    root.innerHTML = '<div class="q"><label for="zip">ZIP / Postal code</label><input id="zip" name="zip"></div>';
+  }
+});
+</script>
+</body>
+</html>

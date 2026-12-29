@@ -1,0 +1,305 @@
+import { normalize } from '@/rules/normalize';
+import { matchOption, pickTypeahead } from '@/rules/options';
+import { readValue } from './scan';
+import type { ControlType } from './types';
+
+// Sets controls the way a page's framework will accept, then verifies. A value on screen is not proof:
+// success means the page still holds it after settling, with no validation error.
+
+export interface FillFile {
+  name: string;
+  mime: string;
+  dataB64: string;
+}
+export interface FillItem {
+  id: string;
+  type: ControlType;
+  value: string | string[];
+  file?: FillFile;
+}
+export type FillStatus = 'filled' | 'failed' | 'needs_user';
+export interface FillOutcome {
+  id: string;
+  status: FillStatus;
+  reason?: string;
+}
+
+// Resolves once the DOM has been quiet for `quiet` ms, or after `max` ms. No fixed sleeps.
+export function settle(root: Node, quiet = 120, max = 2000): Promise<void> {
+  return new Promise((resolve) => {
+    let t: ReturnType<typeof setTimeout>;
+    const done = () => (obs.disconnect(), clearTimeout(t), clearTimeout(cap), resolve());
+    const obs = new MutationObserver(() => (clearTimeout(t), (t = setTimeout(done, quiet))));
+    obs.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
+    t = setTimeout(done, quiet);
+    const cap = setTimeout(done, max);
+  });
+}
+
+// Resolves with the first truthy result of `find`, re-checked on every DOM change, or null after `max` ms.
+export function waitFor<T>(root: Node, find: () => T | null | undefined, max = 2000): Promise<T | null> {
+  const now = find();
+  if (now) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const finish = (v: T | null) => (obs.disconnect(), clearTimeout(cap), resolve(v));
+    const obs = new MutationObserver(() => {
+      const v = find();
+      if (v) finish(v);
+    });
+    obs.observe(root, { subtree: true, childList: true, attributes: true });
+    const cap = setTimeout(() => finish(null), max);
+  });
+}
+
+// Hard rule 1 backstop: no fill strategy may click anything that could submit or navigate.
+export function isSubmitLike(el: Element): boolean {
+  const b = el.closest('button, input[type=submit], input[type=image], a[href]');
+  if (!b) return false;
+  if (b instanceof HTMLButtonElement) return b.type === 'submit'; // a <button> with no type inside a form is a submit
+  return true;
+}
+
+export function safeClick(el: Element, mousedown = false): void {
+  if (isSubmitLike(el)) throw new Error('Refused to click a control that could submit or navigate');
+  if (mousedown) {
+    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+  }
+  (el as HTMLElement).click();
+}
+
+const fire = (el: Element, ...types: string[]) => types.forEach((t) => el.dispatchEvent(new Event(t, { bubbles: true })));
+
+// React and similar frameworks ignore el.value = x; the prototype setter goes around their tracker.
+export function setNative(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string): void {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+}
+
+function typeText(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  el.focus();
+  setNative(el, value);
+  fire(el, 'input', 'change');
+}
+
+const rootOf = (el: Element) => el.getRootNode() as Document | ShadowRoot;
+const one = (v: string | string[]) => (Array.isArray(v) ? v.join(', ') : v);
+
+function choices(el: HTMLInputElement): HTMLInputElement[] {
+  return el.name ? [...rootOf(el).querySelectorAll<HTMLInputElement>(`input[type=${el.type}][name="${CSS.escape(el.name)}"]`)] : [el];
+}
+function choiceText(input: HTMLInputElement): string {
+  const l = input.id ? rootOf(input).querySelector(`label[for="${CSS.escape(input.id)}"]`) : null;
+  return normalize((l ?? input.closest('label') ?? input.parentElement!).textContent ?? input.value);
+}
+function setChecked(input: HTMLInputElement, on: boolean) {
+  if (input.checked === on) return;
+  const label = input.closest('label') ?? (input.id ? rootOf(input).querySelector(`label[for="${CSS.escape(input.id)}"]`) : null);
+  safeClick(input.offsetParent === null && label ? label : input);
+}
+
+function optionsOf(trigger: Element): HTMLElement[] {
+  const listId = trigger.getAttribute('aria-controls') ?? trigger.getAttribute('aria-owns');
+  const list = listId ? (rootOf(trigger).getElementById?.(listId) ?? trigger.ownerDocument.getElementById(listId)) : null;
+  const scope: ParentNode = list ?? trigger.ownerDocument;
+  return [...scope.querySelectorAll<HTMLElement>('[role=option]')].filter((o) => !o.closest('[hidden]'));
+}
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+function setPart(ctl: Element, want: string, monthIndex?: number) {
+  if (ctl instanceof HTMLSelectElement) {
+    const o = [...ctl.options].find((o) => {
+      const t = normalize(o.text);
+      return t === normalize(want) || o.value === want || (monthIndex !== undefined && (t.startsWith(MONTHS[monthIndex]!.slice(0, 3)) || Number(o.value) === monthIndex + 1));
+    });
+    if (!o) return false;
+    setNative(ctl, o.value);
+    fire(ctl, 'input', 'change');
+    return true;
+  }
+  typeText(ctl as HTMLInputElement, want);
+  (ctl as HTMLElement).blur();
+  return true;
+}
+
+// Returns an early outcome, the exact text the page should now show (pickers), or null.
+async function apply(el: Element, item: FillItem): Promise<FillOutcome | string | null> {
+  const value = item.value;
+  const doc = el.ownerDocument;
+  switch (item.type) {
+    case 'text':
+    case 'textarea':
+    case 'number': {
+      typeText(el as HTMLInputElement, one(value));
+      (el as HTMLElement).blur();
+      return null;
+    }
+    case 'date': {
+      const input = el as HTMLInputElement;
+      const v = one(value);
+      const ok = input.type === 'month' ? /^\d{4}-\d{2}$/.test(v) : /^\d{4}-\d{2}-\d{2}$/.test(v);
+      if (!ok) return { id: item.id, status: 'needs_user', reason: 'This date needs a format or day you have not saved' };
+      typeText(input, v);
+      input.blur();
+      return null;
+    }
+    case 'select': {
+      const s = el as HTMLSelectElement;
+      const o = [...s.options].find((o) => normalize(o.text) === normalize(one(value)));
+      if (!o) return { id: item.id, status: 'needs_user', reason: 'Option not found on the page' };
+      s.focus();
+      setNative(s, o.value);
+      fire(s, 'input', 'change');
+      s.blur();
+      return null;
+    }
+    case 'multiselect': {
+      const s = el as HTMLSelectElement;
+      const want = new Set((Array.isArray(value) ? value : [value]).map(normalize));
+      for (const o of s.options) o.selected = want.has(normalize(o.text));
+      fire(s, 'input', 'change');
+      return null;
+    }
+    case 'radio': {
+      const target = choices(el as HTMLInputElement).find((r) => choiceText(r) === normalize(one(value)));
+      if (!target) return { id: item.id, status: 'needs_user', reason: 'Choice not found on the page' };
+      setChecked(target, true);
+      return null;
+    }
+    case 'checkbox': {
+      const members = choices(el as HTMLInputElement);
+      if (members.length > 1) {
+        const want = new Set((Array.isArray(value) ? value : [value]).map(normalize));
+        for (const c of members) setChecked(c, want.has(choiceText(c)));
+      } else setChecked(el as HTMLInputElement, /^(checked|yes|true)$/i.test(one(value)));
+      return null;
+    }
+    case 'combobox': {
+      safeClick(el, true);
+      let opts = await waitFor(doc, () => optionsOf(el).length && optionsOf(el));
+      if (!opts) {
+        safeClick(el);
+        opts = await waitFor(doc, () => optionsOf(el).length && optionsOf(el));
+      }
+      const texts = (opts || []).map((o) => (o.textContent ?? '').trim());
+      const pick = matchOption(one(value), texts);
+      const target = opts && pick ? opts[texts.indexOf(pick)] : undefined;
+      if (!target) {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        return { id: item.id, status: 'needs_user', reason: 'No matching option in the list' };
+      }
+      safeClick(target, true);
+      return pick;
+    }
+    case 'typeahead': {
+      const input = el as HTMLInputElement;
+      const v = one(value);
+      typeText(input, v.split(',')[0]!.trim());
+      // Wait for results, then for them to stop changing.
+      await waitFor(doc, () => optionsOf(input).length > 0, 3000);
+      await settle(doc, 250, 3000);
+      const opts = optionsOf(input);
+      const texts = opts.map((o) => (o.textContent ?? '').trim());
+      const pick = pickTypeahead(v, texts);
+      if (!pick) {
+        typeText(input, ''); // never leave raw text behind
+        input.blur();
+        return { id: item.id, status: 'needs_user', reason: 'No confident match in the suggestions' };
+      }
+      safeClick(opts[texts.indexOf(pick)]!, true);
+      return pick;
+    }
+    case 'date_split': {
+      const m = one(value).match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/);
+      const ctls = [...el.querySelectorAll('input:not([type=hidden]), select')];
+      const part = (re: RegExp) => ctls.find((c) => re.test(normalize(c.closest('label')?.textContent ?? c.getAttribute('aria-label') ?? (c as HTMLInputElement).placeholder ?? '')));
+      const [year, month, day] = [part(/^(year|yyyy|yy)/), part(/^(month|mm)/), part(/^(day|dd)/)];
+      if (!m || !year || (month && !m[2]) || (day && !m[3])) return { id: item.id, status: 'needs_user', reason: 'Date parts do not match your saved date' };
+      if (month && !setPart(month, m[2]!, Number(m[2]) - 1)) return { id: item.id, status: 'needs_user', reason: 'Month option not found' };
+      if (day) setPart(day, m[3]!);
+      setPart(year, m[1]!);
+      return null;
+    }
+    case 'phone': {
+      const group = el;
+      const tel = (group instanceof HTMLInputElement ? group : group.querySelector('input[type=tel]')) as HTMLInputElement;
+      const code = group.querySelector('select');
+      const full = one(value).trim();
+      const cc = full.match(/^\+(\d{1,3})\b/);
+      if (code) {
+        if (!cc) return { id: item.id, status: 'needs_user', reason: 'Saved phone has no country code' };
+        const hits = [...code.options].filter((o) => new RegExp(String.raw`\+${cc[1]}(?!\d)`).test(o.text));
+        if (hits.length !== 1) return { id: item.id, status: 'needs_user', reason: 'Country code is ambiguous on this page' };
+        setNative(code, hits[0]!.value);
+        fire(code, 'input', 'change');
+      }
+      typeText(tel, code && cc ? full.slice(cc[0].length).trim() : full);
+      tel.blur();
+      return null;
+    }
+    case 'file': {
+      const input = el as HTMLInputElement;
+      if (!item.file) return { id: item.id, status: 'needs_user', reason: 'No stored file to upload' };
+      const bytes = Uint8Array.from(atob(item.file.dataB64), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], item.file.name, { type: item.file.mime }));
+      input.files = dt.files;
+      fire(input, 'input', 'change');
+      await settle(doc);
+      if (!doc.body.textContent?.includes(item.file.name)) {
+        // Some uploaders only listen for a drop on their zone.
+        const zone = input.closest('label, [class*=drop], [data-dropzone]') ?? input.parentElement!;
+        for (const t of ['dragenter', 'dragover', 'drop']) zone.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
+      }
+      return null;
+    }
+    case 'richtext': {
+      const box = el as HTMLElement;
+      box.focus();
+      doc.getSelection()?.selectAllChildren(box);
+      // Real input events, not innerHTML, so the editor's model updates.
+      doc.execCommand('insertText', false, one(value));
+      box.blur();
+      return null;
+    }
+  }
+}
+
+function errorShown(el: Element): string | null {
+  if (el.getAttribute('aria-invalid') === 'true') return 'The page marked this field invalid';
+  for (const id of `${el.getAttribute('aria-describedby') ?? ''} ${el.getAttribute('aria-errormessage') ?? ''}`.split(/\s+/).filter(Boolean)) {
+    const t = rootOf(el).getElementById?.(id)?.textContent ?? '';
+    if (/error|invalid|required|must/i.test(t)) return t.trim();
+  }
+  return null;
+}
+
+function holds(el: Element, item: FillItem, shown: string | null): boolean {
+  if (item.type === 'file') return !!item.file && (!!(el as HTMLInputElement).files?.length || !!el.ownerDocument.body.textContent?.includes(item.file.name));
+  if (item.type === 'phone') {
+    const tel = (el instanceof HTMLInputElement ? el : el.querySelector('input[type=tel]')) as HTMLInputElement;
+    return !!tel.value && normalize(one(item.value)).endsWith(normalize(tel.value));
+  }
+  const got = readValue(el, item.type);
+  if (got === null) return item.type === 'checkbox' && !/^(checked|yes|true)$/i.test(one(item.value));
+  if (item.type === 'date_split') return true; // parts verified as set; the group has no single value
+  if (shown !== null) return normalize(one(got)) === normalize(shown);
+  if (Array.isArray(item.value)) return [...item.value].map(normalize).sort().join('|') === [got].flat().map(normalize).sort().join('|');
+  return normalize(one(got)) === normalize(item.value);
+}
+
+export async function fillOne(el: Element, item: FillItem): Promise<FillOutcome> {
+  let r: FillOutcome | string | null;
+  try {
+    r = await apply(el, item);
+  } catch (e) {
+    return { id: item.id, status: 'failed', reason: (e as Error).message };
+  }
+  if (r && typeof r === 'object') return r;
+  await settle(el.ownerDocument);
+  if (!el.isConnected) return { id: item.id, status: 'failed', reason: 'The field was replaced while filling' };
+  const err = errorShown(el);
+  if (err) return { id: item.id, status: 'failed', reason: err };
+  return holds(el, item, r) ? { id: item.id, status: 'filled' } : { id: item.id, status: 'failed', reason: 'The page did not keep the value' };
+}

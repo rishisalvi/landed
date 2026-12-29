@@ -1,25 +1,180 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ask, describeReply as describe } from '@/engine/messages';
+import { ask, describeReply as describe, PageInfo } from '@/engine/messages';
+import { loadRun, runKey, type Row, type RunState } from '@/engine/state';
+import { loadProfile } from '@/profile/store';
+import type { ResumeEntry } from '@/profile/schema';
+import { sensitivityOf } from '@/rules/fields';
+import { tokens } from '@/rules/normalize';
+import '../options/style.css';
+import './panel.css';
 
-async function hello(): Promise<string[]> {
+// ?tab=<id> pins the panel to a tab when it is opened as a page (e2e tests open it in its own tab).
+const pinned = Number(new URLSearchParams(location.search).get('tab')) || undefined;
+const activeTab = async () => pinned ?? (await browser.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+
+async function greet(tabId: number | undefined): Promise<string[]> {
   const worker = describe(await ask({ type: 'hello', from: 'sidepanel' }));
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  const page = tab?.id === undefined ? 'No active tab' : describe(await ask({ type: 'hello/tab', tabId: tab.id }));
-  return [worker, page];
+  return [worker, tabId === undefined ? 'No active tab' : describe(await ask({ type: 'hello/tab', tabId }))];
+}
+
+async function pageInfo(tabId: number) {
+  try {
+    return PageInfo.parse(await browser.tabs.sendMessage(tabId, { type: 'page/info' })); // any frame: embedded boards have no top-frame script
+  } catch {
+    return null;
+  }
+}
+
+// Preselect the resume whose keywords best overlap the job title and description.
+export function pickResume(resumes: ResumeEntry[], page: PageInfo | null): string {
+  const words = new Set(tokens(`${page?.job.role ?? ''} ${page?.job.description ?? ''}`));
+  let best = resumes[0]?.id ?? '';
+  let score = 0;
+  for (const r of resumes) {
+    const s = r.keywords.filter((k) => tokens(k).every((t) => words.has(t))).length;
+    if (s > score) [best, score] = [r.id, s];
+  }
+  return best;
+}
+
+const GROUPS: { title: string; icon: string; has: (r: Row) => boolean }[] = [
+  { title: 'Needs you', icon: '✕', has: (r) => r.status === 'needs_user' || r.status === 'failed' || r.status === 'ask' || !!r.flag },
+  { title: 'Check these', icon: '!', has: (r) => r.status === 'review' },
+  { title: 'Filled', icon: '✓', has: (r) => r.status === 'filled' },
+  { title: 'Skipped', icon: '–', has: (r) => r.status === 'skipped' && !r.flag },
+];
+
+function RowView({ row, tabId }: { row: Row; tabId: number }) {
+  const [draft, setDraft] = useState(row.suggested ?? '');
+  const focus = () => void browser.tabs.sendMessage(tabId, { type: 'page/focus', id: row.fieldId }, { frameId: row.frameId }).catch(() => {});
+  const leftToMe = !!row.field && sensitivityOf(row.field) === 'left_to_you';
+  const canType = !leftToMe && (row.status === 'ask' || row.status === 'needs_user' || row.status === 'failed' || !!row.flag) && !['file', 'checkbox', 'multiselect'].includes(row.type);
+  return (
+    <li className="row">
+      <button type="button" className="link" onClick={focus} title="Scroll to this field">
+        {row.label || '(no label)'}
+      </button>
+      {row.value && <span className="val">{row.value}</span>}
+      <span className="why">
+        {row.status === 'failed' ? 'Did not stick: ' : ''}
+        {row.reason}
+        {row.confidence !== undefined && row.field ? ` (${row.field}, ${Math.round(row.confidence * 100)}%)` : ''}
+      </span>
+      {canType && (
+        <form className="inline" onSubmit={(e) => (e.preventDefault(), void ask({ type: 'run/fillOne', tabId, key: row.key, value: draft }))}>
+          <input aria-label={`Value for ${row.label}`} value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <button type="submit" disabled={!draft.trim()}>Fill</button>
+        </form>
+      )}
+      {row.field && (
+        <select
+          aria-label={`Rule for ${row.label}`}
+          value=""
+          onChange={(e) => void ask({ type: 'run/rule', tabId, key: row.key, action: e.target.value as 'always' | 'never' | 'once' })}
+        >
+          <option value="">Rule…</option>
+          <option value="always">Always fill this</option>
+          <option value="never">Never fill this</option>
+          <option value="once">Fill only this time</option>
+        </select>
+      )}
+    </li>
+  );
 }
 
 function App() {
-  const [lines, setLines] = useState<string[]>([]);
-  useEffect(() => void hello().then(setLines), []);
+  const [tabId, setTabId] = useState<number>();
+  const [page, setPage] = useState<PageInfo | null>(null);
+  const [resumes, setResumes] = useState<ResumeEntry[]>([]);
+  const [resumeId, setResumeId] = useState('');
+  const [run, setRun] = useState<RunState | null>(null);
+  const [hello, setHello] = useState<string[]>([]);
+  const [error, setError] = useState('');
 
+  useEffect(() => {
+    const load = async () => {
+      const id = await activeTab();
+      setTabId(id);
+      void greet(id).then(setHello);
+      if (id === undefined) return;
+      const [p, profile, r] = await Promise.all([pageInfo(id), loadProfile().catch(() => null), loadRun(id)]);
+      setPage(p);
+      setResumes(profile?.resumes ?? []);
+      setResumeId(r?.resumeId ?? pickResume(profile?.resumes ?? [], p));
+      setRun(r);
+    };
+    void load();
+    const onTab = () => void load();
+    browser.tabs.onActivated.addListener(onTab);
+    return () => browser.tabs.onActivated.removeListener(onTab);
+  }, []);
+
+  useEffect(() => {
+    if (tabId === undefined) return;
+    const k = runKey(tabId);
+    const onChange = (changes: Record<string, { newValue?: unknown }>) => {
+      if (k in changes) setRun((changes[k]!.newValue as RunState | undefined) ?? null);
+    };
+    browser.storage.session.onChanged.addListener(onChange);
+    return () => browser.storage.session.onChanged.removeListener(onChange);
+  }, [tabId]);
+
+  const start = async () => {
+    if (tabId === undefined) return;
+    setError('');
+    const r = await ask({ type: 'run/start', tabId, resumeId });
+    if (!r.ok) setError(r.error);
+  };
+  const stop = () => tabId !== undefined && void ask({ type: 'run/stop', tabId });
+  const clear = () => tabId !== undefined && void browser.tabs.sendMessage(tabId, { type: 'page/clear' }).catch(() => {});
+  const sayHello = () => void greet(tabId).then(setHello);
+
+  const running = run?.status === 'running';
   return (
-    <main>
+    <main className="panel">
       <h1>AutoApply</h1>
-      <ul aria-live="polite">
-        {lines.map((l) => <li key={l}>{l}</li>)}
-      </ul>
-      <button type="button" onClick={() => void hello().then(setLines)}>Say hello</button>
+      {page ? (
+        <p className="job">
+          <strong>{page.job.role ?? 'Application'}</strong>
+          {page.job.company ? ` at ${page.job.company}` : ''} <span className="muted">({page.ats})</span>
+        </p>
+      ) : (
+        <p className="muted">Open a job application on a supported site.</p>
+      )}
+      <label>
+        Resume{' '}
+        <select value={resumeId} onChange={(e) => setResumeId(e.target.value)} disabled={running}>
+          {resumes.length === 0 && <option value="">No resumes saved</option>}
+          {resumes.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+        </select>
+      </label>
+      <div className="actions">
+        <button type="button" onClick={() => void start()} disabled={!page || !resumeId || running}>Fill this page</button>
+        <button type="button" onClick={stop} disabled={!running}>Stop</button>
+        <button type="button" onClick={clear}>Clear outlines</button>
+      </div>
+      {error && <p role="alert" className="err">{error}</p>}
+      {run && (
+        <section aria-live="polite">
+          <p className="muted">
+            {running ? 'Filling…' : run.status === 'done' ? 'Done. Review the page, then submit it yourself.' : run.status === 'stopped' ? 'Stopped.' : `Error: ${run.error}`}
+          </p>
+          {tabId !== undefined && GROUPS.map((g) => {
+            const rows = run.rows.filter(g.has);
+            return rows.length ? (
+              <details key={g.title} open={g.title !== 'Skipped'}>
+                <summary><span aria-hidden="true">{g.icon}</span> {g.title} ({rows.length})</summary>
+                <ul>{rows.map((r) => <RowView key={r.key} row={r} tabId={tabId} />)}</ul>
+              </details>
+            ) : null;
+          })}
+        </section>
+      )}
+      <footer>
+        <button type="button" className="link" onClick={sayHello}>Say hello</button>
+        <ul>{hello.map((l) => <li key={l}>{l}</li>)}</ul>
+      </footer>
     </main>
   );
 }

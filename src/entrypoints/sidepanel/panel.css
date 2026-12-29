@@ -1,0 +1,11 @@
+.panel { padding: 12px; max-width: none; }
+.panel .actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.panel ul { list-style: none; padding: 0; margin: 4px 0; }
+.panel .row { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--border, #ddd); }
+.panel .link { background: none; border: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; text-align: left; font: inherit; }
+.panel .val { font-weight: 600; word-break: break-word; }
+.panel .why, .panel .muted { opacity: 0.75; font-size: 12px; }
+.panel .inline { display: flex; gap: 4px; }
+.panel .inline input { flex: 1; min-width: 0; }
+.panel .err { color: #cf222e; }
+.panel summary { cursor: pointer; font-weight: 600; margin-top: 8px; }

@@ -37,7 +37,7 @@ export const FIELDS: FieldDef[] = [
   f('state', 'State', [/^(state|province|state province|state or province|region)( of residence)?$/], { autocomplete: ['address-level1'] }),
   f('postal_code', 'Postal code', [/^(zip|postal|post)( ?code)?$/, /^zip postal code$/, /^postcode$/], { autocomplete: ['postal-code'] }),
   f('country', 'Country', [/^country( of residence)?$/, /^current country$/], { autocomplete: ['country', 'country-name'] }),
-  f('location', 'Location (city, state)', [/^(current )?location$/, /^where are you (currently )?(located|based)$/, /^city and state$/, /^current city and state$/]),
+  f('location', 'Location (city, state)', [/^(current )?location( city| city state)?$/, /^where are you (currently )?(located|based)$/, /^city and state$/, /^current city and state$/]),
 
   // Links
   f('linkedin', 'LinkedIn', [/\blinked ?in\b/]),
@@ -55,6 +55,7 @@ export const FIELDS: FieldDef[] = [
   f('edu_end', 'Education end', [/^end (date|year|month)$/, /^to$/, /^(date|year) (ended|completed)$/], { scope: 'education' }),
   f('gpa', 'GPA', [/\bgpa\b(?! scale)/, /\bgrade point average\b/, /^cumulative gpa/], { scope: 'any' }),
   f('gpa_scale', 'GPA scale', [/\bgpa scale\b/, /^gpa out of$/], { scope: 'any' }),
+  f('coursework', 'Coursework', [/\b(relevant )?coursework\b/, /\bcourses (taken|completed)\b/], { scope: 'any' }),
   f('graduation_date', 'Graduation date', [/\b(expected )?graduation (date|year|month)\b/, /\bwhen (do|did|will) you graduate\b/], { scope: 'any' }),
 
   // Experience (repeat group)
@@ -111,7 +112,7 @@ export const FIELDS: FieldDef[] = [
   f('password', 'Password', [/\bpassword\b/, /\bpasscode\b/], { sensitivity: 'left_to_you', scope: 'any' }),
 
   // Files and long answers
-  f('resume_file', 'Resume', [/^(resume|cv|resume cv|cv resume)( upload| attachment| file)?$/, /\b(upload|attach) (your )?(resume|cv)\b/]),
+  f('resume_file', 'Resume', [/^(resume|cv|resume cv|cv resume)( upload| attachment| file)?( (no file chosen|attach|drag and drop|choose file|upload|drop)\b.*)?$/, /\b(upload|attach) (your )?(resume|cv)\b/]),
   f('cover_letter', 'Cover letter', [/\bcover letter\b/]),
 ];
 

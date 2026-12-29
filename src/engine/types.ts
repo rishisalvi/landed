@@ -18,6 +18,7 @@ export interface FieldDescriptor {
   currentValue: string | string[] | null;
   autocomplete?: string;
   repeatIndex?: number;
+  hint?: FieldMatch; // the adapter's own mapping, when it has one
 }
 
 export type MatchSource = 'adapter' | 'autocomplete' | 'synonym' | 'saved' | 'fuzzy' | 'ai';

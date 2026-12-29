@@ -7,6 +7,9 @@ type Row = [string, string | undefined, string | null, boolean?];
 const rows: Row[] = [
   // Identity
   ['First Name*', undefined, 'first_name'],
+  ['Location (city)', undefined, 'location'],
+  ['Resume/CV No file chosen', undefined, 'resume_file'],
+  ['Resume/CV Attach, or drag and drop here', undefined, 'resume_file'],
   ['Legal First Name', undefined, 'first_name'],
   ['Given name', undefined, 'first_name'],
   ['Last Name', undefined, 'last_name'],

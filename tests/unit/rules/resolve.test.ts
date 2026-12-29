@@ -147,3 +147,34 @@ describe('resolve: rules', () => {
     expect(resolve(exact, match(exact, { saved }), { ...c2, company: undefined })).toMatchObject({ kind: 'skip' }); // token without a value
   });
 });
+
+describe('resolve: engine hooks', () => {
+  it('resume upload fills from the stored file name', () => {
+    const { ctx } = setup((p) => (p.rules.default = 'always'));
+    const f = field('Resume/CV', { type: 'file', required: 'yes' });
+    expect(resolve(f, match(f), { ...ctx, resumeFile: 'resume.pdf' })).toMatchObject({ kind: 'fill', value: 'resume.pdf' });
+    expect(resolve(f, match(f), ctx)).toMatchObject({ kind: 'needs_user' }); // no stored file
+  });
+
+  it('coursework fills a multi-select from the list', () => {
+    const { ctx } = setup((p) => ((p.rules.default = 'always'), (p.education_extras.coursework = ['Data Structures', 'Algorithms'])));
+    const f = field('Relevant coursework', { type: 'multiselect', options: ['Algorithms', 'Data Structures', 'Databases'] });
+    expect(resolve(f, match(f), ctx)).toMatchObject({ kind: 'fill', value: ['Data Structures', 'Algorithms'] });
+  });
+
+  it('one link per form holds across rescans', () => {
+    const { ctx } = setup((p) => (p.rules.default = 'always'));
+    const given = new Set<string>();
+    expect(resolveForm([{ field: field('Website'), match: match(field('Website')) }], ctx, given)[0]).toMatchObject({ kind: 'fill' });
+    expect(resolveForm([{ field: field('Other link'), match: match(field('Other link')) }], ctx, given)[0]).toMatchObject({ kind: 'skip' });
+  });
+});
+
+describe('resolve: eligibility country names', () => {
+  it('a profile block for "US" answers a question about "the United States", and the reverse', () => {
+    const q = field('Are you legally authorized to work in the United States?', { type: 'radio', options: ['Yes', 'No'] });
+    const { run } = setup((p) => ((p.rules.default = 'always'), (p.eligibility[0]!.country = 'US')));
+    expect(run(q)).toMatchObject({ kind: 'fill', value: 'Yes' });
+    expect(setup((p) => (p.rules.default = 'always')).run(field('Are you authorized to work in the US?', { type: 'radio', options: ['Yes', 'No'] }))).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+});
