@@ -144,6 +144,7 @@ const ProfileShape = {
     hispanic_latino: z.string().default('decline'),
     veteran_status: z.string().default('decline'),
     disability_status: z.string().default('decline'),
+    disability_answer: z.string().default('No'), // my exact answer to disability questions, filled even when optional (blank: the status above)
   }),
   common_answers: obj({
     how_did_you_hear: str, // blank: the order below

@@ -142,7 +142,8 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'race_ethnicity': return p.demographics.race_ethnicity;
     case 'hispanic_latino': return p.demographics.hispanic_latino;
     case 'veteran_status': return p.demographics.veteran_status;
-    case 'disability_status': return p.demographics.disability_status;
+    case 'disability_status': return p.demographics.disability_answer.trim() || p.demographics.disability_status;
+    case 'todays_date': return today(f.type === 'date' || !!f.datePart || !!f.dateFormat);
     case 'sexual_orientation':
     case 'transgender': return 'decline'; // no profile field: only ever declined
     case 'pronouns': return c.pronouns;
@@ -346,6 +347,13 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   return assumed ? fill(shown, { ...m, evidence: `${m.evidence}; the job's country wasn't found, so this assumes ${ctx.profile.eligibility[0]?.country}` }, true) : fill(shown, m, m.confidence < 0.9, alternatives);
 }
 
+// Today, on this computer's clock: date inputs and split date boxes (Workday) take ISO, a text box US order.
+function today(iso: boolean): string {
+  const d = new Date();
+  const [y, m, day] = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')];
+  return iso ? `${y}-${m}-${day}` : `${m}/${day}/${y}`;
+}
+
 function demographic(f: Field, m: FieldMatch, ctx: ResolveCtx): Decision {
   const named = pickRule(m.field, ctx);
   const group = pickRule('demographics', ctx);
@@ -363,6 +371,12 @@ function demographic(f: Field, m: FieldMatch, ctx: ResolveCtx): Decision {
     return shown === null ? { kind: 'ask', reason: 'No option matches your saved answer' } : fill(shown, m);
   }
 
+  // My exact saved disability answer ("No"), required or not.
+  if (m.field === 'disability_status' && ctx.profile.demographics.disability_answer.trim() && !isDecline(String(profileValue))) {
+    const yn = String(profileValue).trim().toLowerCase();
+    const shown = present(yn === 'no' ? false : yn === 'yes' ? true : profileValue!, f, true);
+    return shown === null ? { kind: 'needs_user', reason: 'No option matches your saved disability answer', pause: 'missing_required' } : fill(shown, m);
+  }
   // No rule names this field: optional is untouched, required declines, unclear is listed. `always` never applies here.
   if (group?.rule.policy === 'never') return { kind: 'skip', reason: 'Rule: never fill demographics', flag: true };
   if (group?.rule.policy === 'ask') return { kind: 'ask', reason: 'Rule: ask me' };

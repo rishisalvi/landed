@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FieldDescriptor } from '@/engine/types';
 import { emptyProfile } from '@/profile/schema';
 import { match } from '@/rules/match';
@@ -132,5 +132,40 @@ describe('age and termination', () => {
     'Have you ever been discharged from employment?',
   ])('"%s" → No', (label) => {
     expect(run(radio(label, ['Yes', 'No']))).toMatchObject({ kind: 'fill', value: 'No' });
+  });
+});
+
+describe('disability: No; dates: today', () => {
+  const CC305 = ['Yes, I have a disability (or previously had a disability)', 'No, I do not have a disability and have not had one in the past', 'I do not want to answer'];
+  it.each([
+    ['Please check one of the boxes below:', 'Voluntary Self-Identification of Disability', true],
+    ['Do you have a disability?', undefined, false],
+  ])('"%s" → No (required or not)', (label, section, req) => {
+    const f = radio(label, CC305);
+    const g = { ...f, required: req ? 'yes' as const : 'no' as const, ...(section ? { section } : {}) };
+    expect(match(g)?.field).toBe('disability_status');
+    expect(run(g)).toMatchObject({ kind: 'fill', value: 'No, I do not have a disability and have not had one in the past' });
+  });
+
+  afterEach(() => vi.useRealTimers());
+  it.each([
+    ["Today's Date", 'text', '12/29/2026'],
+    ['Date', 'date', '2026-12-29'],
+    ['Current date', 'text', '12/29/2026'],
+  ])('"%s" (%s) → today', (label, type, want) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 29, 9, 0));
+    expect(run(field(label, { type: type as never }))).toMatchObject({ kind: 'fill', value: want });
+    vi.setSystemTime(new Date(2026, 11, 30, 9, 0)); // the next day, the next date
+    expect(run(field(label, { type: type as never }))).toMatchObject({ kind: 'fill', value: want.replace('29', '30') });
+  });
+  it('Workday split date boxes: month, day, year of today', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 29, 9, 0));
+    const part = (datePart: 'month' | 'day' | 'year') => run(field('Date', { datePart } as never));
+    expect([part('month'), part('day'), part('year')].map((d) => (d as { value: string }).value)).toEqual(['12', '29', '2026']);
+  });
+  it('other dates are not today', () => {
+    for (const l of ['Start date', 'Date of birth', 'Graduation date', 'Date available']) expect(match(field(l))?.field).not.toBe('todays_date');
   });
 });

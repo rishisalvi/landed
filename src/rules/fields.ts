@@ -98,6 +98,7 @@ export const FIELDS: FieldDef[] = [
   f('internship_experience', 'Internship experience', [/\b(had|completed|held|done|have) (an? |any )?(previous |prior |past )?internships?\b/, /\binternship experience\b/]),
   f('years_experience', 'Years of experience', [/^(total )?(number of )?years of (relevant |professional |work |industry |full[- ]time )?(work )?experience$/, /^how many years of (relevant |professional |work |industry |full[- ]time )*(work )?experience (do you have)?( related to (this|the) (position|role|job)| for (this|the) (position|role|job))?\??$/]),
   f('terminated_before', 'Ever terminated', [/\b(been )?(terminated|fired|discharged|dismissed|let go)\b.*\b(job|employ|position|termination|resign|company|employer)\w*/, /\bresign(ed)? in lieu of\b/, /\basked to resign\b/]),
+  f('todays_date', "Today's date", [/^(todays?|current) date$/, /^date$/, /^(signature )?date signed$/, /^date of (signature|signing)$/, /^signature date$/]),
   f('ai_screening_consent', 'AI screening consent', [/\b(use|using|uses) (of )?artificial intelligence\b/, /\bopt (in|out)\b.*\b(artificial intelligence|ai)\b/]),
   f('language', 'Language', [/^language$/], { scope: 'languages' }),
   f('language_fluent', 'Fluent in this language', [/\bi am fluent\b/, /\bfluent in this language\b/], { scope: 'languages' }),

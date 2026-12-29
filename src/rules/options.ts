@@ -89,7 +89,7 @@ export function matchOption(value: string | boolean | number, options: string[],
   const one = (xs: string[]) => (xs.length === 1 ? xs[0]! : null);
 
   if (value === 'decline') return one(real.filter(isDecline));
-  if (typeof value === 'boolean') return one(real.filter((o) => polarity(o) === value));
+  if (typeof value === 'boolean') return one(real.filter((o) => !isDecline(o) && polarity(o) === value)); // "I do not want to answer" isn't a No
   if (typeof value === 'number') return opts.sensitive ? null : one(real.filter((o) => inRange(value, o)));
 
   const v = normalize(value);

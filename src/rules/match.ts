@@ -96,6 +96,9 @@ export function match(input: Input, ctx: MatchCtx = {}): FieldMatch | null {
     if (STRICT.has(id)) return def.scope === section;
     return !(section && NOT_IN_SECTIONS.has(id));
   };
+  // The disability form's question is often just "Please check one of the boxes below"; the heading says what it is.
+  if (/\b(check|select|choose) one\b|^(please )?(select|choose) (one|an option)\b/.test(n) && /\bdisabilit/i.test(input.section ?? ''))
+    return { field: 'disability_status', evidence: 'pick-one question under a disability heading', confidence: 0.95, source: 'synonym' };
 
   // 1. autocomplete attribute (last token, e.g. "section-a shipping given-name")
   const ac = input.autocomplete?.trim().split(/\s+/).at(-1);

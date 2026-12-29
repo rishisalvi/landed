@@ -123,6 +123,7 @@ export function ProfileTab({ profile: p, onChange }: Props) {
         {text('Hispanic or Latino', 'demographics.hispanic_latino')}
         {text('Veteran status', 'demographics.veteran_status')}
         {text('Disability status', 'demographics.disability_status')}
+        {text('Disability questions: answer', 'demographics.disability_answer', 'Filled even when optional, in the site’s words (No matches “No, I do not have a disability…”). Blank: use the status above')}
       </Section>
 
       <Section title="Common answers">
