@@ -121,8 +121,8 @@ export const Section = (p: { title: string; children: ReactNode; note?: string }
   </fieldset>
 );
 
-export const Review = () => (
+export const Review = ({ note }: { note?: string | boolean }) => (
   <span className="review" role="status">
-    <span aria-hidden="true">⚠</span> Check this entry
+    <span aria-hidden="true">⚠</span> {typeof note === 'string' && note ? note : 'Check this entry'}
   </span>
 );

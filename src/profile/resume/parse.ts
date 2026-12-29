@@ -46,6 +46,12 @@ interface Dates {
   single: boolean;
 }
 
+// A bare year ("2025 Regional Science Fair") is weak; ranges and month-years are entry dates.
+const strongDate = (text: string) => {
+  const m = text.match(RANGE);
+  return !!m && (m[3] !== undefined || /[A-Za-z/]/.test(m[2]!));
+};
+
 function takeDates(text: string): { dates: Dates | null; rest: string } {
   const m = text.match(RANGE);
   if (!m) return { dates: null, rest: text };
@@ -81,7 +87,7 @@ function blocks(lines: Line[]): Block[] {
   for (const l of lines) {
     const cur = out.at(-1);
     const startsNew =
-      !cur || (!l.bullet && (cur.bullets.length > 0 || (RANGE.test(l.text) && cur.header.some((h) => RANGE.test(h)))));
+      !cur || (!l.bullet && (cur.bullets.length > 0 || (strongDate(l.text) && cur.header.some(strongDate))));
     if (l.bullet && cur) cur.bullets.push(l.text);
     else if (startsNew) out.push(l.bullet ? { header: [], bullets: [l.text] } : { header: [l.text], bullets: [] });
     else cur!.header.push(l.text);
@@ -89,10 +95,12 @@ function blocks(lines: Line[]): Block[] {
   return out;
 }
 
-function headerParts(header: string[]) {
+// joined: wrapped headers (long project titles) are one text, so a title split across lines stays whole.
+function headerParts(header: string[], joined = false) {
   let dates: Dates | null = null;
   let gpa = '';
-  const segs: string[] = [];
+  const texts: string[] = [];
+  const anyStrong = header.some(strongDate);
   for (const h of header) {
     let text = h;
     const g = text.match(GPA);
@@ -100,13 +108,16 @@ function headerParts(header: string[]) {
       gpa = g[1]!;
       text = text.replace(g[0], '\t');
     }
-    const d = takeDates(text);
-    if (d.dates && !dates) {
-      dates = d.dates;
-      text = d.rest;
+    if (!dates && (!anyStrong || strongDate(text))) {
+      const d = takeDates(text);
+      if (d.dates) {
+        dates = d.dates;
+        text = joined ? d.rest.trim() : d.rest;
+      }
     }
-    segs.push(...segments(text));
+    texts.push(joined ? text.trim() : text);
   }
+  const segs = joined ? segments(texts.join(' ')) : texts.flatMap(segments);
   return { dates, gpa, segs };
 }
 
@@ -136,12 +147,13 @@ function education(b: Block): Education {
   const schools = segs.filter((s) => SCHOOL.test(s) && !DEGREE.test(s));
   const degrees = segs.filter((s) => DEGREE.test(s));
   const deg = degrees[0] ?? '';
-  const inAt = deg.search(/\s+in\s+/i);
+  // "B.S. in Computer Science" or "B.S., Computer Science; Statistics"
+  const split = deg.match(/^(.+?)(?:,\s+|\s+in\s+)(.+)$/i);
   const ok = schools.length === 1 && degrees.length === 1 && !!dates && segs.length === 2;
   return {
     school: schools.length === 1 ? schools[0]! : '',
-    degree: inAt >= 0 ? deg.slice(0, inAt) : deg,
-    majors: inAt >= 0 ? [deg.slice(inAt).replace(/^\s+in\s+/i, '')] : [],
+    degree: split ? split[1]! : deg,
+    majors: split ? split[2]!.split(/\s*;\s*/).filter(Boolean) : [],
     start: dates && !dates.single ? dates.start : '',
     end: dates?.end ?? '',
     expected: dates?.expected ?? false,
@@ -152,7 +164,7 @@ function education(b: Block): Education {
 }
 
 function project(b: Block): Project {
-  const { dates, segs } = headerParts(b.header);
+  const { dates, segs } = headerParts(b.header, true);
   return {
     name: segs[0] ?? '',
     context: segs.slice(1).join(', '),

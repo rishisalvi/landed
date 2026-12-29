@@ -128,10 +128,10 @@ function ResumeEditor(p: {
   const patch = <K extends 'experience' | 'education' | 'projects'>(k: K, i: number, v: Partial<ResumeData[K][number]>) =>
     setR({ ...r, [k]: r[k].map((x, j) => (j === i ? { ...x, ...v } : x)) });
   const remove = (k: 'experience' | 'education' | 'projects', i: number) => setR({ ...r, [k]: r[k].filter((_, j) => j !== i) });
-  const flagged = (x: { needs_review?: boolean }, k: 'experience' | 'education' | 'projects', i: number) =>
+  const flagged = (x: { needs_review?: boolean | string }, k: 'experience' | 'education' | 'projects', i: number) =>
     x.needs_review && (
       <div className="wide">
-        <Review /> <button type="button" onClick={() => patch(k, i, { needs_review: undefined })}>Looks right</button>
+        <Review note={x.needs_review} /> <button type="button" onClick={() => patch(k, i, { needs_review: undefined })}>Looks right</button>
       </div>
     );
 

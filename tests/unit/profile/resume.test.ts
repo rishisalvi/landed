@@ -83,3 +83,36 @@ describe('parser edge cases', () => {
     expect(unparsed).toEqual([{ section: 'Certifications', text: 'AWS Certified Developer' }]);
   });
 });
+
+// LaTeX-style layout: hanging-indent citations and awards, wrapped project titles, "B.S., X; Y" degrees, single dates.
+describe('resume layout d-latex-style.pdf', () => {
+  it('parses wrapped and hanging-indent entries exactly', async () => {
+    const { resume } = parseResume(await load('d-latex-style.pdf'));
+    expect(resume).toEqual({
+      education: [
+        { school: 'Lakeside University', degree: 'B.S.', majors: ['Computer Science', 'Statistics'], start: '', end: '2028-05', expected: true, gpa: '3.9',
+          activities: ['Activities: Robotics Club (Treasurer)'] },
+      ],
+      experience: [
+        { company: 'Harbor Analytics Club (Client: Tidewater Co.)', title: 'Student Consultant', location: '', start: '2025-09', end: null, current: true,
+          bullets: ['Modeled 40K+ shipping records to find a routing delay costing 12% of on-time deliveries.'] },
+        { company: 'Marsh Lab, Lakeside University', title: 'Research Assistant', location: '', start: '2024-06', end: '2024-06', current: false, needs_review: true,
+          bullets: ['Labeled 1,200 drone images of salt marsh vegetation for a segmentation baseline.'] },
+      ],
+      publications: [
+        { citation: 'Rivera, J. (2024). A Lightweight Convolutional Model for Counting Shorebirds in Drone Imagery Collected Along Tidal Flats. 2024 Regional Conference on Applied Machine Learning (RCAML), 101–108.', url: '' },
+        { citation: 'Rivera, J. (2023). Estimating Marsh Elevation Change From Repeat Photogrammetry and Field Survey Data. 2023 Coastal Data Science Symposium, 12–19.', url: '' },
+      ],
+      projects: [
+        { name: 'Comparing Synthetic and Augmented Training Data for Classifying Satellite Images of Coastal Wetlands', context: '2025 Regional Science Fair & State Science Expo',
+          start: '2024-10', end: '2025-04',
+          bullets: ['Generated 5,000 synthetic tiles with a diffusion model and compared classifier recall across 3 regions.'] },
+      ],
+      awards: [
+        'Science Fair: 1st Place & State Science Expo Qualifier (2025); Honorable Mention (2024), Environmental Science and Engineering Category Finalist',
+        'Math: AMC 12 Honor Roll',
+      ],
+      skills: { Languages: ['Python', 'R', 'SQL'] },
+    });
+  });
+});

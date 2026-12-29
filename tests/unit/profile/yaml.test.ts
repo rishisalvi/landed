@@ -40,6 +40,12 @@ describe('profile YAML', () => {
     if (!r.ok) expect(r.errors.join('\n')).toMatch(msg);
   });
 
+  it('accepts needs_review as a flag or a note', () => {
+    const r = profileFromYaml('resumes:\n  - id: a\n    label: A\n    resume:\n      experience:\n        - { company: X, needs_review: true }\n        - { company: Y, needs_review: Confirm the end month. }\n');
+    if (!r.ok) throw new Error(r.errors.join());
+    expect(r.profile.resumes[0]!.resume.experience.map((e) => e.needs_review)).toEqual([true, 'Confirm the end month.']);
+  });
+
   it('accepts custom fields', () => {
     const r = profileFromYaml(
       'custom_fields:\n  - key: highest_degree\n    label: Highest degree earned\n    synonyms: [highest level of education]\n    value: High school diploma\n',

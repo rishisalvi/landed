@@ -34,7 +34,8 @@ export const Rules = obj({
 });
 export type Rules = z.infer<typeof Rules>;
 
-const review = { needs_review: z.boolean().optional() };
+// true, or a note saying what to check ("Confirm the end month").
+const review = { needs_review: z.union([z.boolean(), z.string()]).optional() };
 
 export const Education = z.strictObject({
   school: str,

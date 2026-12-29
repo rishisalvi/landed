@@ -69,22 +69,29 @@ function logicalLines(phys: PhysLine[]): Line[] {
   const right = Math.max(...phys.map((p) => p.x1));
   const glyphMode = phys.some((p) => GLYPH.test(p.text));
   const out: Line[] = [];
+  const full = (l: PhysLine) => l.x1 >= right - Math.max(12, (right - left) * 0.15);
   let prev: PhysLine | null = null;
+  let startX = left; // where the current logical line began
   for (const p of phys) {
     const last = out.at(-1);
     const indented = p.x0 - left >= 6;
-    if (GLYPH.test(p.text)) out.push({ text: p.text.replace(GLYPH, ''), bullet: true });
-    else if (indented && last?.bullet && prev && continues(prev, glyphMode, right - left, right))
+    if (GLYPH.test(p.text)) {
+      out.push({ text: p.text.replace(GLYPH, ''), bullet: true });
+      startX = p.x0;
+    } else if (indented && last?.bullet && prev && (glyphMode || (full(prev) && !/[.!?]$/.test(prev.text))))
+      // Without glyphs, a wrapped bullet line follows a full line that didn't end a sentence.
       last.text += (last.text.endsWith('-') ? '' : ' ') + p.text;
-    else out.push({ text: p.text, bullet: indented && !glyphMode });
+    else if (glyphMode && last && !last.bullet && prev && p.x0 - startX >= 6 && full(prev))
+      // Hanging indent (citations, awards): the paragraph's later lines sit right of its first line.
+      last.text += (last.text.endsWith('-') ? '' : ' ') + p.text;
+    else {
+      out.push({ text: p.text, bullet: indented && !glyphMode });
+      startX = p.x0;
+    }
     prev = p;
   }
   return out;
 }
-
-// Without bullet glyphs, a wrapped line is one that follows a full line that didn't end a sentence.
-const continues = (prev: PhysLine, glyphMode: boolean, width: number, right: number) =>
-  glyphMode || (prev.x1 >= right - Math.max(12, width * 0.15) && !/[.!?]$/.test(prev.text));
 
 export function pdfItemsToLines(pages: { width: number; items: PdfItem[] }[]): Line[] {
   return pages.flatMap(({ width, items }) => {
