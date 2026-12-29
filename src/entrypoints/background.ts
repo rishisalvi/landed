@@ -44,12 +44,15 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
     case 'hello':
       return { ok: true, from: 'worker' };
     case 'hello/tab':
-      try {
-        const reply = ContentHello.parse(await browser.tabs.sendMessage(msg.tabId, { type: 'hello' }, { frameId: 0 }));
-        return { ok: true, content: reply };
-      } catch {
-        return { ok: false, error: 'no content script in this tab' };
+      // The page itself first, then any frame: embedded application forms run only inside their iframe.
+      for (const opts of [{ frameId: 0 }, {}]) {
+        try {
+          return { ok: true, content: ContentHello.parse(await browser.tabs.sendMessage(msg.tabId, { type: 'hello' }, opts)) };
+        } catch {
+          /* try the next */
+        }
       }
+      return { ok: false, error: 'no content script in this tab' };
     case 'content/ready':
       await registerFrame(sender.tab!.id!, sender.frameId ?? 0);
       if (!sender.frameId) void onPageLoad(sender.tab!.id!);
