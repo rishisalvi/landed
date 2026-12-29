@@ -206,6 +206,8 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
   if (m.source === 'fuzzy' && m.field.startsWith('saved:')) return { kind: 'ask', suggested, reason: m.evidence };
   if (m.confidence < 0.9 && sens !== 'none') return { kind: 'ask', suggested, reason: `Sensitive and not certain: ${m.evidence}` };
   if (shown === null) return { kind: 'needs_user', reason: 'No option matches your saved answer', pause: 'missing_required' };
+  // Unknown sites (generic adapter): only near-certain matches fill; the rest are suggestions.
+  if (ctx.ats === 'generic' && m.confidence < 0.9) return { kind: 'ask', suggested, reason: `Unfamiliar site, not certain: ${m.evidence}` };
   return fill(shown, m, m.confidence < 0.9);
 }
 

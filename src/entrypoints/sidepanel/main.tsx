@@ -19,6 +19,18 @@ async function greet(tabId: number | undefined): Promise<string[]> {
   return [worker, tabId === undefined ? 'No active tab' : describe(await ask({ type: 'hello/tab', tabId }))];
 }
 
+// Unknown site: ask for that one origin, on my click (SPEC §7). Both prompts come from this click.
+async function allowSite(tabId: number): Promise<string> {
+  if (!(await browser.permissions.contains({ permissions: ['tabs'] })) && !(await browser.permissions.request({ permissions: ['tabs'] })))
+    return 'AutoApply needs to read this tab\'s address to ask for access to this one site.';
+  const url = (await browser.tabs.get(tabId)).url;
+  if (!url || !/^https?:/.test(url)) return 'AutoApply only works on web pages (http or https).';
+  const origin = new URL(url).origin;
+  if (!(await browser.permissions.request({ origins: [`${origin}/*`] }))) return `Access to ${origin} was not granted.`;
+  const r = await ask({ type: 'site/enable', tabId, origin });
+  return r.ok ? '' : String(r.error);
+}
+
 async function pageInfo(tabId: number) {
   try {
     return PageInfo.parse(await browser.tabs.sendMessage(tabId, { type: 'page/info' })); // any frame: embedded boards have no top-frame script
@@ -144,7 +156,22 @@ function App() {
           {page.job.company ? ` at ${page.job.company}` : ''} <span className="muted">({page.ats})</span>
         </p>
       ) : (
-        <p className="muted">Open a job application on a supported site.</p>
+        <>
+          <p className="muted">AutoApply is not running on this page. If it is a job application on another site, allow AutoApply on that site only.</p>
+          {tabId !== undefined && (
+            <button
+              type="button"
+              onClick={() =>
+                void allowSite(tabId).then(async (err) => {
+                  setError(err);
+                  if (!err) setPage(await pageInfo(tabId));
+                })
+              }
+            >
+              Allow on this site
+            </button>
+          )}
+        </>
       )}
       <label>
         Resume{' '}

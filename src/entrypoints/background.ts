@@ -1,4 +1,5 @@
 import { handleAi } from '@/ai/worker';
+import { enableSite, pruneSites } from '@/engine/sites';
 import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
 import { fillOne, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
 import { controlKey, framesKey, runKey } from '@/engine/state';
@@ -9,6 +10,7 @@ export default defineBackground(() => {
   void browser.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
   void recoverRuns();
+  void pruneSites();
   // Wakes the worker at browser start so the storage lock is applied before job tabs load.
   browser.runtime.onStartup.addListener(() => {});
 
@@ -65,6 +67,8 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
     case 'run/fillOne':
       await fillOne(msg.tabId, msg.key, msg.value, msg.ai);
       return { ok: true };
+    case 'site/enable':
+      return enableSite(msg.tabId, msg.origin);
     case 'ai/test':
     case 'ai/estimate':
     case 'ai/draft':

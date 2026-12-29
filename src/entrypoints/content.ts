@@ -13,6 +13,10 @@ export default defineContentScript({
   matches: ATS_MATCHES,
   allFrames: true, // embedded Greenhouse boards live in iframes
   main() {
+    // Injected on click and also registered for granted sites: never run twice in one frame.
+    const g = globalThis as { __autoapplyLoaded?: boolean };
+    if (g.__autoapplyLoaded) return;
+    g.__autoapplyLoaded = true;
     let els = new Map<string, Element>();
     const navEls = new Map<string, HTMLElement>();
     let stopped = false;

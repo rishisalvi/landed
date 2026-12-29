@@ -178,3 +178,14 @@ describe('resolve: eligibility country names', () => {
     expect(setup((p) => (p.rules.default = 'always')).run(field('Are you authorized to work in the US?', { type: 'radio', options: ['Yes', 'No'] }))).toMatchObject({ kind: 'fill', value: 'Yes' });
   });
 });
+
+describe('generic fallback: stricter limits on unknown sites', () => {
+  const m = (confidence: number) => ({ field: 'first_name', confidence, source: 'fuzzy' as const, evidence: 'close to "First name"' });
+  it('a 0.6 to 0.9 match fills with review on a known ATS, but is only a suggestion on an unknown site', () => {
+    const known = setup(() => {}, { ats: 'greenhouse' }).ctx;
+    const unknown = setup(() => {}, { ats: 'generic' }).ctx;
+    expect(resolve(field('Your given name', { required: 'yes' }), m(0.75), known)).toMatchObject({ kind: 'fill', review: true });
+    expect(resolve(field('Your given name', { required: 'yes' }), m(0.75), unknown)).toMatchObject({ kind: 'ask', suggested: 'Jordan' });
+    expect(resolve(field('First name', { required: 'yes' }), m(0.95), unknown)).toMatchObject({ kind: 'fill', value: 'Jordan' });
+  });
+});

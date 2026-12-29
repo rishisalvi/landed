@@ -13,6 +13,7 @@ export const ToWorker = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run/pause'), tabId }),
   z.object({ type: z.literal('run/resume'), tabId }),
   z.object({ type: z.literal('run/fillOne'), tabId, key: z.string(), value: z.string(), ai: z.boolean().optional() }),
+  z.object({ type: z.literal('site/enable'), tabId, origin: z.string().regex(/^https?:\/\/[^/]+$/) }),
   z.object({ type: z.literal('ai/test') }),
   z.object({ type: z.literal('ai/estimate'), tabId, key: z.string() }),
   z.object({
