@@ -115,6 +115,8 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'salary': return p.compensation.text_answer || p.compensation.target;
     case 'authorized_to_work': return elig()?.authorized_to_work ?? null;
     case 'sponsorship_now': return elig()?.needs_sponsorship_now ?? null;
+    case 'on_opt': return elig()?.on_opt ?? null;
+    case 'stem_opt_eligible': return elig()?.stem_opt_eligible ?? null;
     case 'sponsorship_now_or_future': {
       const e = elig();
       if (!e) return null;
@@ -130,6 +132,10 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'meets_qualifications': return p.common_answers.meets_qualifications;
     case 'internship_experience': return p.common_answers.internship_experience;
     case 'years_experience': return p.common_answers.years_experience;
+    case 'ai_screening_consent': return p.common_answers.ai_screening_consent;
+    case 'language': return p.languages[f.repeatIndex ?? 0]?.language ?? null;
+    case 'language_fluent': return p.languages[f.repeatIndex ?? 0]?.fluent ?? null;
+    case 'language_level': return p.languages[f.repeatIndex ?? 0]?.level ?? null;
     case 'relatives_at_company': return p.common_answers.relatives_at_company;
     case 'gender': return p.demographics.gender;
     case 'race_ethnicity': return p.demographics.race_ethnicity;
@@ -313,9 +319,11 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   }
   if (typeof v === 'boolean' && m.negated) v = !v; // "work WITHOUT sponsorship?" answers the opposite
   // Major from a list: my first major in the list's own wording, else my fallbacks (Computer Science), in order.
+  // Language level likewise: mine (Native), else Fluent.
   let alternatives: string[] | undefined;
-  if (m.field === 'major' && typeof v === 'string' && LISTS.has(f.type)) {
-    const tries = [v.split('; ')[0]!, ...ctx.profile.education_extras.major_fallbacks].filter((x) => x.trim());
+  if ((m.field === 'major' || m.field === 'language_level') && typeof v === 'string' && LISTS.has(f.type)) {
+    // Language level: native, else fluent.
+    const tries = (m.field === 'major' ? [v.split('; ')[0]!, ...ctx.profile.education_extras.major_fallbacks] : [v, 'Fluent']).filter((x) => x.trim());
     v = (f.options?.length && tries.find((t) => matchOption(t, f.options!))) || tries[0]!;
     if (!f.options?.length) alternatives = tries.slice(1); // a list seen only while filling (Workday): tried there
   }

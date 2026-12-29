@@ -102,6 +102,8 @@ export const Eligibility = z.strictObject({
   needs_sponsorship_now: tri,
   needs_sponsorship_future: tri,
   visa_status: str,
+  on_opt: z.boolean().nullable().default(false), // "currently in a period of OPT?"
+  stem_opt_eligible: z.boolean().nullable().default(false), // "eligible for the 24-month STEM OPT extension?"
 });
 
 const ProfileShape = {
@@ -147,8 +149,12 @@ const ProfileShape = {
     how_did_you_hear: str, worked_here_before: tri, relatives_at_company: tri,
     meets_qualifications: z.boolean().nullable().default(true),
     internship_experience: z.boolean().nullable().default(true),
-    years_experience: z.string().default('1-3'), // a range: lists get the option that overlaps it most, numbers the middle
+    years_experience: z.string().default('1-3'),
+    ai_screening_consent: z.boolean().nullable().default(true), // "may we use AI to match your application?" → opt in // a range: lists get the option that overlaps it most, numbers the middle
   }),
+  // Workday's Languages section: one block each.
+  languages: z.array(z.strictObject({ language: z.string(), fluent: z.boolean().default(true), level: z.string().default('Native or bilingual') }))
+    .default(() => [{ language: 'English', fluent: true, level: 'Native or bilingual' }]),
   custom_fields: z.array(CustomField).default([]),
   extra_facts: z.array(z.string()).default([]).transform((a) => a.filter((s) => s.trim() !== '')),
   writing_style: obj({ tone: str, avoid: strs, sample: str }),

@@ -53,6 +53,8 @@ export function ProfileTab({ profile: p, onChange }: Props) {
             {yesNo('Needs sponsorship now', `eligibility.${i}.needs_sponsorship_now`)}
             {yesNo('Needs sponsorship in future', `eligibility.${i}.needs_sponsorship_future`)}
             {text('Visa status', `eligibility.${i}.visa_status`)}
+            {yesNo('Currently on OPT', `eligibility.${i}.on_opt`)}
+            {yesNo('Eligible for the STEM OPT extension', `eligibility.${i}.stem_opt_eligible`)}
             <button type="button" onClick={() => onChange({ ...p, eligibility: p.eligibility.filter((_, j) => j !== i) })}>
               Remove {e.country || 'country'}
             </button>
@@ -63,12 +65,24 @@ export function ProfileTab({ profile: p, onChange }: Props) {
           onClick={() =>
             onChange({
               ...p,
-              eligibility: [...p.eligibility, { country: '', authorized_to_work: null, needs_sponsorship_now: null, needs_sponsorship_future: null, visa_status: '' }],
+              eligibility: [...p.eligibility, { country: '', authorized_to_work: null, needs_sponsorship_now: null, needs_sponsorship_future: null, visa_status: '', on_opt: null, stem_opt_eligible: null }],
             })
           }
         >
           Add country
         </button>
+      </Section>
+
+      <Section title="Languages" note="One block each on Workday. Level is picked from the site’s list (Native or bilingual also matches Native, Bilingual; with neither, Fluent).">
+        {p.languages.map((l, i) => (
+          <div key={`${i}/${p.languages.length}`} className="card wide">
+            {text('Language', `languages.${i}.language`)}
+            {yesNo('Fluent', `languages.${i}.fluent`)}
+            {text('Level (listening, reading, speaking, writing)', `languages.${i}.level`)}
+            <button type="button" onClick={() => onChange({ ...p, languages: p.languages.filter((_, j) => j !== i) })}>Remove {l.language || 'language'}</button>
+          </div>
+        ))}
+        <button type="button" onClick={() => onChange({ ...p, languages: [...p.languages, { language: '', fluent: true, level: 'Native or bilingual' }] })}>Add language</button>
       </Section>
 
       <Section title="Age">
@@ -117,6 +131,7 @@ export function ProfileTab({ profile: p, onChange }: Props) {
         {yesNo('Relatives at the company', 'common_answers.relatives_at_company')}
         {yesNo('Meets the qualifications', 'common_answers.meets_qualifications')}
         {yesNo('Internship experience', 'common_answers.internship_experience')}
+        {yesNo('Allow AI screening (“may we use AI to match your application?”)', 'common_answers.ai_screening_consent')}
         {text('Years of experience', 'common_answers.years_experience', 'A range like 1-3: lists get the option that overlaps it most, number boxes the middle')}
       </Section>
 

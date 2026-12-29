@@ -61,7 +61,7 @@ describe('draft', () => {
   it('never sends contact details, demographics, eligibility or salary', async () => {
     const { deps, api } = setup([message({ answer: 'ok', facts_used: [], missing_info: [] })]);
     deps.profile.compensation.target = 185000;
-    deps.profile.eligibility = [{ country: 'US', authorized_to_work: true, needs_sponsorship_now: false, needs_sponsorship_future: false, visa_status: 'H-1B' }];
+    deps.profile.eligibility = [{ country: 'US', authorized_to_work: true, needs_sponsorship_now: false, needs_sponsorship_future: false, visa_status: 'H-1B', on_opt: false, stem_opt_eligible: false }];
     await draft(Q, deps);
     const wire = JSON.stringify(api.sent[0]!.body);
     for (const secret of ['jordan.rivera@example.com', '555 010 0199', 'Female', '185000', 'H-1B', 'Rivera']) expect(wire).not.toContain(secret);

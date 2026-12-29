@@ -21,6 +21,7 @@ export default defineContentScript({
     let els = new Map<string, Element>();
     const navEls = new Map<string, HTMLElement>();
     let stopped = false;
+    let cleared = false; // "Clear outlines" sticks: a late update from a fill already under way doesn't bring them back
     const adapter = () => adapterFor(new URL(location.href), document);
 
     const info = (): PageInfo => {
@@ -56,6 +57,7 @@ export default defineContentScript({
           return { ...info(), fields, blockers: s.blockers };
         }
         case 'page/fill': {
+          cleared = false;
           const out: FillOutcome[] = [];
           const strategies = adapter().fillStrategies ?? {};
           for (const item of msg.items) {
@@ -106,6 +108,7 @@ export default defineContentScript({
           return [...new Set(found)].slice(0, 50).map((t) => t.slice(0, 300));
         }
         case 'page/marks':
+          if (cleared) return true;
           for (const m of msg.marks) {
             const el = els.get(m.id);
             if (el) mark(m.id, el, m.kind);
@@ -122,6 +125,7 @@ export default defineContentScript({
           stopped = true;
           return true;
         case 'page/clear':
+          cleared = true;
           clearMarks();
           return true;
         case 'page/announce': // the worker lost track of frames (single-page apps navigate without reloading)

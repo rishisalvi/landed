@@ -62,3 +62,38 @@ describe('major', () => {
     expect(run(field('Field of Study', { type: 'typeahead' }))).toMatchObject({ kind: 'fill', value: 'Electrical Engineering & Computer Sciences', alternatives: ['Computer Science'] });
   });
 });
+
+describe('OPT, AI screening and languages', () => {
+  const withElig = (): ResolveCtx => {
+    const c = ctx();
+    c.profile.eligibility = [{ country: 'United States', authorized_to_work: true, needs_sponsorship_now: false, needs_sponsorship_future: false, visa_status: '', on_opt: false, stem_opt_eligible: false }];
+    return c;
+  };
+  const yesNo = ['Select One', 'Yes', 'No'];
+  it('OPT questions → No, from my saved work-authorization answers', () => {
+    const now = select('Are you currently in a period of Optional Practical Training (OPT)?', yesNo);
+    expect(match(now)?.field).toBe('on_opt');
+    expect(resolve(now, match(now), withElig())).toMatchObject({ kind: 'fill', value: 'No' });
+    const stem = select('Are you eligible for a 24-month OPT extension based upon a US degree in STEM?', yesNo);
+    expect(match(stem)?.field).toBe('stem_opt_eligible');
+    expect(resolve(stem, match(stem), withElig())).toMatchObject({ kind: 'fill', value: 'No' });
+  });
+  it('AI screening consent → Yes, I opt-in', () => {
+    const f = select(
+      'As part of the recruiting process, KLA Corporation may use artificial intelligence to match your candidate information to the requirements of the role you have applied for. All selection decisions will always be made by a member of the hiring team. As a candidate, you can choose to opt out of the use of artificial intelligence, and this will not negatively impact your application.',
+      ['Select One', 'Yes, I opt-in', 'No, I opt-out'],
+    );
+    expect(match(f)?.field).toBe('ai_screening_consent');
+    expect(run(f)).toMatchObject({ kind: 'fill', value: 'Yes, I opt-in' });
+  });
+  it('a Languages block: English, fluent, top proficiency in the site’s words; only inside Languages', () => {
+    const inLang = (label: string, extra: Partial<FieldDescriptor>) => field(label, { section: 'Languages', repeatIndex: 0, ...extra });
+    expect(run(inLang('Language', { type: 'combobox', options: ['Danish', 'Dutch', 'English', 'Estonian'] }))).toMatchObject({ kind: 'fill', value: 'English' });
+    expect(run(inLang('I am fluent in this language.', { type: 'checkbox' }))).toMatchObject({ kind: 'fill', value: 'checked' });
+    for (const skill of ['Listening', 'Reading', 'Speaking', 'Writing'])
+      expect(run(inLang(skill, { type: 'combobox', options: ['Beginner', 'Intermediate', 'Advanced', 'Native or Bilingual'] }))).toMatchObject({ kind: 'fill', value: 'Native or Bilingual' });
+    expect(match(field('Reading', { section: 'Application Questions' }))?.field).not.toBe('language_level');
+    // No native option: fluent.
+    expect(run(inLang('Speaking', { type: 'combobox', options: ['Basic', 'Conversational', 'Fluent'] }))).toMatchObject({ kind: 'fill', value: 'Fluent' });
+  });
+});

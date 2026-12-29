@@ -129,7 +129,7 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
   // First visit to this step: add a block for each job and school on my resume, where the page has Add buttons.
   // Not after Resume, so a block I deleted on purpose stays deleted.
   if (!earlier.length) {
-    const want = { experience: Math.min(ctx.resume.experience.length, 10), education: Math.min(ctx.resume.education.length, 10) };
+    const want = { experience: Math.min(ctx.resume.experience.length, 10), education: Math.min(ctx.resume.education.length, 10), languages: Math.min(ctx.profile.languages.length, 10) };
     for (const frameId of await frames(tabId)) await send(tabId, frameId, { type: 'page/expand', want }).catch(() => null);
   }
 

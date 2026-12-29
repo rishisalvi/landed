@@ -14,7 +14,7 @@ function setup(edit: (p: Profile) => void = () => {}, ctx: Partial<ResolveCtx> =
   profile.education_extras.gpa = '3.7';
   profile.links.website = 'https://jordanrivera.example.com';
   profile.links.github = 'https://github.com/jordan-rivera-example';
-  profile.eligibility = [{ country: 'United States', authorized_to_work: true, needs_sponsorship_now: false, needs_sponsorship_future: false, visa_status: '' }];
+  profile.eligibility = [{ country: 'United States', authorized_to_work: true, needs_sponsorship_now: false, needs_sponsorship_future: false, visa_status: '', on_opt: false, stem_opt_eligible: false }];
   profile.rules.fields = { gpa: { policy: 'always' } };
   edit(profile);
   const resume = { education: [], experience: [], projects: [], awards: [], skills: {}, publications: [{ citation: 'Rivera J. Paper.', url: 'https://doi.example.org/123' }] };
@@ -266,7 +266,7 @@ describe('work authorization when the question names no country', () => {
     expect(resolve(q, m, ctx)).toMatchObject({ kind: 'fill', value: 'Yes', review: true });
   });
   it('with two saved countries and no job country, leaves it to me', () => {
-    const { ctx } = setup((p) => p.eligibility.push({ country: 'Canada', authorized_to_work: false, needs_sponsorship_now: true, needs_sponsorship_future: true, visa_status: '' }));
+    const { ctx } = setup((p) => p.eligibility.push({ country: 'Canada', authorized_to_work: false, needs_sponsorship_now: true, needs_sponsorship_future: true, visa_status: '', on_opt: false, stem_opt_eligible: false }));
     expect(resolve(q, m, ctx)).toMatchObject({ kind: 'needs_user' });
   });
 });

@@ -11,18 +11,19 @@ export interface MatchCtx {
 }
 
 type Input = Pick<FieldDescriptor, 'label' | 'section' | 'autocomplete'>;
-type Section = 'reference' | 'experience' | 'education' | null;
+type Section = 'reference' | 'experience' | 'education' | 'languages' | null;
 
 const sectionOf = (s?: string): Section => {
   const n = normalize(s ?? '');
   if (/\b(reference|emergency|referr|recommend|next of kin)/.test(n)) return 'reference';
   if (/\b(experience|employment|work history|job history|employer)/.test(n)) return 'experience';
   if (/\b(education|academic|school|degree)/.test(n)) return 'education';
+  if (/\blanguages?\b/.test(n)) return 'languages';
   return null;
 };
 
 // Section-only fields: "Start date" under Experience is the job start, not my availability.
-const STRICT = new Set(['exp_company', 'exp_title', 'exp_location', 'exp_start', 'exp_end', 'exp_current', 'exp_description', 'edu_start', 'edu_end']);
+const STRICT = new Set(['exp_company', 'exp_title', 'exp_location', 'exp_start', 'exp_end', 'exp_current', 'exp_description', 'edu_start', 'edu_end', 'language', 'language_fluent', 'language_level']);
 const NOT_IN_SECTIONS = new Set(['earliest_start', 'location', 'city']);
 
 const US = /\bin (the )?(united states|us|usa|u s|america)\b/;

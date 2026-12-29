@@ -25,7 +25,10 @@ const block = {
     <div data-automation-id="formField-roleDescription"><label for="rd${++uid}">Role Description</label><textarea id="rd${uid}"></textarea></div></div>`,
   edu: (n) => `<div class="blk" role="group" aria-labelledby="e${n}"><h5 id="e${n}">Education ${n}</h5><button type="button">Delete</button>
     <div data-automation-id="formField-schoolName"><label for="sc${++uid}">School or University <abbr>*</abbr></label><input id="sc${uid}" type="text" aria-required="true"></div></div>`,
-  lang: (n) => `<div class="blk"><h5>Language ${n}</h5><input aria-label="Language"></div>`,
+  lang: (n) => `<div class="blk" role="group" aria-labelledby="l${n}"><h5 id="l${n}">Language ${n}</h5><button type="button">Delete</button>
+    <label for="ln${++uid}">Language <abbr>*</abbr></label><select id="ln${uid}" aria-required="true"><option value="">Select One</option><option>Dutch</option><option>English</option></select>
+    <label><input type="checkbox" id="fl${++uid}"> I am fluent in this language.</label>
+    <label for="rd${++uid}">Reading <abbr>*</abbr></label><select id="rd${uid}" aria-required="true"><option value="">Select One</option><option>Beginner</option><option>Advanced</option><option>Native or Bilingual</option></select></div>`,
 };
 document.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
   window.__adds++;

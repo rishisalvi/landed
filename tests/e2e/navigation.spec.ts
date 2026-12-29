@@ -146,7 +146,8 @@ test('Workday My Experience: adds a block per job and school on my resume and fi
     expect(values('Job Title')).toEqual(['Software Engineer', 'Research Intern', 'Teaching Assistant']);
     expect(values('Company')).toEqual(['Northwind Labs', 'Contoso Research', 'Fabrikam']);
     expect(values('School or University')).toEqual(['Lakeside University']);
-    expect(filled.rows.some((r) => r.label === 'Language')).toBe(false); // Languages wasn't expanded
+    expect(values('Language')).toEqual(['English']); // one Languages block, from my profile
+    expect(values('Reading')).toEqual(['Native or Bilingual']);
     noSubmits();
   } finally {
     await panel.evaluate(async (old) => {

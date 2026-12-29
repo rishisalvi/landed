@@ -4,7 +4,7 @@
 export type Sensitivity = 'none' | 'demographic' | 'eligibility' | 'legal' | 'compensation' | 'left_to_you';
 
 // Where a field is allowed to match. 'personal' fields never match under References or Emergency contact.
-export type Scope = 'personal' | 'experience' | 'education' | 'any';
+export type Scope = 'personal' | 'experience' | 'education' | 'languages' | 'any';
 
 export interface FieldDef {
   id: string;
@@ -84,6 +84,8 @@ export const FIELDS: FieldDef[] = [
   f('authorized_to_work', 'Authorized to work', [], { sensitivity: 'eligibility' }),
   f('sponsorship_now', 'Needs sponsorship now', [], { sensitivity: 'eligibility' }),
   f('sponsorship_now_or_future', 'Needs sponsorship now or in future', [], { sensitivity: 'eligibility' }),
+  f('on_opt', 'Currently on OPT', [/\b(currently )?(in|on) (a period of )?(optional practical training|opt)\b/], { sensitivity: 'eligibility' }),
+  f('stem_opt_eligible', 'Eligible for the STEM OPT extension', [/\b(stem )?opt extension\b/, /\bstem (opt )?extension\b/], { sensitivity: 'eligibility' }),
   f('visa_status', 'Visa status', [/\b(visa|immigration|citizenship) (status|type)\b/, /\bcurrent visa\b/], { sensitivity: 'eligibility' }),
   f('over_18', 'Over 18', [], { sensitivity: 'legal' }),
   f('over_21', 'Over 21', [], { sensitivity: 'legal' }),
@@ -95,6 +97,10 @@ export const FIELDS: FieldDef[] = [
   f('meets_qualifications', 'Meets the qualifications', [/\b(meet|satisfy|possess|have)\b.*\b(minimum|basic|required|preferred|listed|stated|job|these|the) (qualifications|requirements)\b/, /\bare you qualified\b/, /\bqualified for (this|the) (role|position|job)\b/]),
   f('internship_experience', 'Internship experience', [/\b(had|completed|held|done|have) (an? |any )?(previous |prior |past )?internships?\b/, /\binternship experience\b/]),
   f('years_experience', 'Years of experience', [/^(total )?(number of )?years of (relevant |professional |work |industry |full[- ]time )?(work )?experience$/, /^how many years of (relevant |professional |work |industry |full[- ]time )*(work )?experience (do you have)?( related to (this|the) (position|role|job)| for (this|the) (position|role|job))?\??$/]),
+  f('ai_screening_consent', 'AI screening consent', [/\b(use|using|uses) (of )?artificial intelligence\b/, /\bopt (in|out)\b.*\b(artificial intelligence|ai)\b/]),
+  f('language', 'Language', [/^language$/], { scope: 'languages' }),
+  f('language_fluent', 'Fluent in this language', [/\bi am fluent\b/, /\bfluent in this language\b/], { scope: 'languages' }),
+  f('language_level', 'Language proficiency', [/^(listening|reading|speaking|writing|comprehension|(overall )?proficiency)( (level|proficiency))?$/], { scope: 'languages' }),
   f('applied_before', 'Applied here before', [/\b(ever |previously )applied\b/, /\bapplied (to|with|at|for) .*(before|previously)\b/]),
   f('relatives_at_company', 'Relatives at the company', [/\brelatives?\b/, /\bfamily members?\b.*\b(work|employ)/, /\brelated to (anyone|an employee|any employee)\b/]),
   f('referred_by', 'Referred by', [/\b(who )?referred (you|by)\b/, /\breferrer\b/, /\bemployee referral\b/, /\breferral name\b/]),
