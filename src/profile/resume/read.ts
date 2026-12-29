@@ -18,3 +18,17 @@ export async function readResume(file: File): Promise<ParseResult & { text: stri
   if (!lines) throw new Error('Use a PDF or DOCX file');
   return { ...parseResume(lines), text: lines.map((l) => (l.bullet ? `• ${l.text}` : l.text)).join('\n') };
 }
+
+// Plain text of a paper, poster or abstract, for the Background library.
+export async function readText(file: File): Promise<string> {
+  if (/\.(txt|md)$/i.test(file.name)) return file.text();
+  const data = await file.arrayBuffer();
+  const lines = /\.pdf$/i.test(file.name)
+    ? await extractPdf(data, pdfjs as unknown as PdfJs)
+    : /\.docx$/i.test(file.name)
+      ? docxHtmlToLines((await mammoth.convertToHtml({ arrayBuffer: data })).value)
+      : null;
+  if (!lines) throw new Error('Use a PDF, DOCX, TXT or MD file');
+  // Blank lines between paragraphs-ish breaks (a line that ends a sentence) so passages split sensibly.
+  return lines.map((l) => l.text + (/[.!?:]$/.test(l.text) ? '\n' : '')).join('\n');
+}

@@ -13,7 +13,7 @@ export const optionalSkip = (r: Row) => r.status === 'skipped' && r.reason === '
 export const draftable = (r: Row) =>
   TEXTUAL.has(r.type) && (r.status === 'needs_user' || r.status === 'ask' || r.status === 'failed' || (r.status === 'skipped' && !!r.flag) || optionalSkip(r)) && aiMayAnswer(r.label, r.field);
 
-interface Estimate { usd: number; month: number; cap: number | null; hasKey: boolean; aiBanned: boolean; allowed: boolean }
+interface Estimate { usd: number; month: number; cap: number | null; hasKey: boolean; aiBanned: boolean; allowed: boolean; sources?: string[] }
 interface Draft { answer: string; missingInfo: string[]; warnings: string[]; cost: number; month: number }
 
 export const DRAFT_ALL = 'autoapply:draft-all';
@@ -89,6 +89,7 @@ export function DraftBox({ row, tabId }: { row: Row; tabId: number }) {
           </button>
         </div>
       )}
+      {!!est?.sources?.length && <p className="muted">Also draws on: {est.sources.join(' · ')}</p>}
       {est && !est.hasKey && (
         <p className="muted">
           Drafting needs a Claude API key.{' '}

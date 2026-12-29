@@ -20,6 +20,7 @@ test.beforeAll(async () => {
       profile: p, 'resumeFile:main': f, aiKey: 'sk-ant-e2e-fake',
       savedAnswers: [{ id: 's1', question: 'Why us?', answer: 'Because.' }],
       applications: [{ id: 'a1', company: 'Example Co', role: 'Engineer', url: 'https://boards.greenhouse.io/x', date: '2026-12-01' }],
+      background: [{ id: 'b1', title: 'A paper', kind: 'paper', text: 'Abstract text.', fileName: '', added: '2026-12-29' }],
     });
     await chrome.storage.session.set({ 'run:1': { status: 'review' } });
   }, [persona, fakeFile] as const);
@@ -33,7 +34,7 @@ test('full backup excludes the key; wipe deletes everything; restore brings it b
   const path = await dl.path();
   const text = new TextDecoder().decode(readFileSync(path));
   expect(text).not.toContain('sk-ant-e2e-fake');
-  expect(JSON.parse(text)).toMatchObject({ format: 'autoapply-backup', resumeFiles: { main: { name: 'jordan-rivera.pdf' } }, applications: [{ id: 'a1' }] });
+  expect(JSON.parse(text)).toMatchObject({ format: 'autoapply-backup', resumeFiles: { main: { name: 'jordan-rivera.pdf' } }, applications: [{ id: 'a1' }], background: [{ title: 'A paper' }] });
 
   const wipe = page.getByRole('button', { name: 'Delete all AutoApply data' });
   await expect(wipe).toBeDisabled();
@@ -46,7 +47,7 @@ test('full backup excludes the key; wipe deletes everything; restore brings it b
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('tab', { name: 'Import / export' }).click();
   await page.locator('label', { hasText: 'Restore from backup' }).locator('input[type=file]').setInputFiles(path);
-  await expect.poll(async () => Object.keys(await all()).sort()).toEqual(['applications', 'profile', 'resumeFile:main', 'savedAnswers']);
+  await expect.poll(async () => Object.keys(await all()).sort()).toEqual(['applications', 'background', 'profile', 'resumeFile:main', 'savedAnswers']);
 });
 
 test('an invalid backup changes nothing', async () => {

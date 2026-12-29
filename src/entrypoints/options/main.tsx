@@ -10,11 +10,22 @@ import { RulesTab } from './RulesTab';
 import { SavedTab } from './SavedTab';
 import { ClaudeTab } from './ClaudeTab';
 import { TrackerTab } from './TrackerTab';
+import { BackgroundTab } from './BackgroundTab';
 import { makeBackup, restoreBackup, wipeEverything } from '@/profile/backup';
 import './style.css';
 
-const TABS = ['Profile', 'Resumes', 'Rules', 'Saved answers', 'Tracker', 'Claude', 'Import / export'] as const;
+const TABS = ['Profile', 'Resumes', 'Background', 'Rules', 'Saved answers', 'Tracker', 'Claude', 'Import / export'] as const;
 type Tab = (typeof TABS)[number];
+const ABOUT: Record<Tab, { icon: string; text: string }> = {
+  Profile: { icon: '👤', text: 'Contact details, links, eligibility and the answers AutoApply fills.' },
+  Resumes: { icon: '📄', text: 'Resume files and their work history, plus your transcript.' },
+  Background: { icon: '📚', text: 'Papers, posters and abstracts Claude can draw on when drafting.' },
+  Rules: { icon: '⚙️', text: 'Per-field rules: always, never, ask me, or only when required.' },
+  'Saved answers': { icon: '💬', text: 'Answers you wrote once and reuse, with {{company}} and {{role}}.' },
+  Tracker: { icon: '📋', text: 'Applications you marked as applied. Search and export to CSV.' },
+  Claude: { icon: '✨', text: 'API key, models and a monthly spending cap.' },
+  'Import / export': { icon: '⇅', text: 'profile.yaml import and export, full backup, delete everything.' },
+};
 
 function App() {
   // options.html#claude (or #resumes …) opens that tab: the side panel links straight to it.
@@ -73,15 +84,23 @@ function App() {
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
   return (
-    <main>
-      <h1>AutoApply options</h1>
-      <nav role="tablist">
-        {TABS.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} type="button" onClick={() => setTab(t)}>
-            {t}
-          </button>
-        ))}
-      </nav>
+    <div className="shell">
+      <aside className="side">
+        <div className="brand"><span className="logo" aria-hidden="true">A</span> AutoApply</div>
+        <nav role="tablist" aria-orientation="vertical">
+          {TABS.map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} type="button" onClick={() => (setTab(t), history.replaceState(null, '', `#${t.toLowerCase().replace(/\W+/g, '')}`))}>
+              <span aria-hidden="true" className="ico">{ABOUT[t].icon}</span> {t}
+            </button>
+          ))}
+        </nav>
+        <p className="side-note">Everything stays in this browser. Nothing is ever submitted for you.</p>
+      </aside>
+    <main className="content">
+      <header className="page-head">
+        <h1>{tab}</h1>
+        <p className="note">{ABOUT[tab].text}</p>
+      </header>
       {tab === 'Profile' && (
         <>
           <ProfileTab key={version} profile={draft} onChange={(p) => (setDraft(p), setStatus(''))} />
@@ -101,7 +120,9 @@ function App() {
       {tab === 'Tracker' && <TrackerTab />}
       {tab === 'Claude' && <ClaudeTab />}
       {tab === 'Import / export' && <ImportExport key={version} current={saved} onSave={save} />}
+      {tab === 'Background' && <BackgroundTab />}
     </main>
+    </div>
   );
 }
 

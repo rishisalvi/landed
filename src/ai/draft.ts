@@ -3,7 +3,8 @@ import { z } from 'zod/v4';
 import type { Profile, ResumeData } from '@/profile/schema';
 import { aiMayAnswer } from './policy';
 import { classifyError, makeClient, type AiError } from './client';
-import { factsFrom, scrub } from './facts';
+import { factsFrom, scrub, type Fact } from './facts';
+import { relevantExcerpts, type BackgroundDoc } from './background';
 import { ground, overLimit } from './grounding';
 import { buildPrompt, type Limit } from './prompt';
 import { costOf, estimate } from './pricing';
@@ -35,6 +36,7 @@ export interface DraftReq {
 export interface DraftDeps {
   profile: Profile;
   resume: ResumeData;
+  background?: BackgroundDoc[];
   key: string;
   model: string;
   capUsd: number | null;
@@ -48,7 +50,7 @@ export type DraftResult =
   | { ok: true; answer: string; factsUsed: string[]; missingInfo: string[]; warnings: string[]; cost: number; model: string }
   | { ok: false; error: AiError; cost: number };
 
-async function once(req: DraftReq, deps: DraftDeps, facts: ReturnType<typeof factsFrom>) {
+async function once(req: DraftReq, deps: DraftDeps, facts: Fact[]) {
   const { system, user } = buildPrompt({
     ...req,
     facts,
@@ -89,13 +91,19 @@ async function once(req: DraftReq, deps: DraftDeps, facts: ReturnType<typeof fac
   return out.success ? { out: out.data, cost, model: res.model } : { error: 'schema' as const, cost };
 }
 
+// Resume and profile facts, plus the few background passages that fit this question (picked locally).
+export function draftFacts(req: Pick<DraftReq, 'question' | 'jd' | 'role'>, profile: Profile, resume: ResumeData, background: BackgroundDoc[] = []): Fact[] {
+  const extra = relevantExcerpts(background, { question: req.question, jd: req.jd, role: req.role }).map((f) => ({ ...f, text: scrub(f.text, profile) }));
+  return [...factsFrom(profile, resume), ...extra];
+}
+
 export async function draft(req: DraftReq, deps: DraftDeps): Promise<DraftResult> {
   if (!aiMayAnswer(req.question, req.field)) return { ok: false, error: 'sensitive', cost: 0 };
   if (req.aiBanned) return { ok: false, error: 'ai_banned', cost: 0 };
   if (!deps.key) return { ok: false, error: 'no_key', cost: 0 };
   if (WHY_US.test(req.question) && !req.reason?.trim()) return { ok: false, error: 'need_reason', cost: 0 };
 
-  const facts = factsFrom(deps.profile, deps.resume);
+  const facts = draftFacts(req, deps.profile, deps.resume, deps.background);
   let spent = 0;
   try {
     let r = await once(req, deps, facts);

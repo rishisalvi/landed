@@ -2,9 +2,9 @@ import { loadProfile } from '@/profile/store';
 import { loadRun } from '@/engine/state';
 import type { ToWorker } from '@/engine/messages';
 import { AI_ERROR_TEXT, testKey } from './client';
-import { aiMayAnswer, draft, type DraftReq } from './draft';
+import { aiMayAnswer, draft, draftFacts, type DraftReq } from './draft';
+import { loadBackground } from './background';
 import { buildPrompt, type Limit } from './prompt';
-import { factsFrom } from './facts';
 import { estimate } from './pricing';
 import { parseWithClaude } from './parse';
 import { loadAi, loadKey, loadUsage, recordSpend } from './settings';
@@ -39,7 +39,7 @@ async function context(tabId: number, key: string) {
     aiBanned: run.page?.aiBanned,
     mode: 'new',
   };
-  return { run, row, profile, resume, req };
+  return { run, row, profile, resume, req, background: await loadBackground() };
 }
 
 export async function handleAi(msg: Extract<ToWorker, { type: `ai/${string}` }>): Promise<Record<string, unknown>> {
@@ -58,13 +58,16 @@ export async function handleAi(msg: Extract<ToWorker, { type: `ai/${string}` }>)
     }
     case 'ai/estimate': {
       // No request: builds the prompt locally to price it.
-      const { profile, resume, req } = await context(msg.tabId, msg.key);
+      const { profile, resume, req, background } = await context(msg.tabId, msg.key);
       const allowed = aiMayAnswer(req.question, req.field);
-      const { system, user } = buildPrompt({ ...req, facts: factsFrom(profile, resume), tone: profile.writing_style.tone, avoid: profile.writing_style.avoid });
-      return { ok: true, allowed, aiBanned: !!req.aiBanned, hasKey: !!key, usd: estimate(settings.draftModel, system.length + user.length), month: (await loadUsage()).usd, cap: settings.monthlyCapUsd, limit: req.limit ?? null };
+      const facts = draftFacts(req, profile, resume, background);
+      const { system, user } = buildPrompt({ ...req, facts, tone: profile.writing_style.tone, avoid: profile.writing_style.avoid });
+      // Which of my documents this draft would draw on, shown before I click.
+      const sources = [...new Set(facts.filter((f) => f.id.startsWith('B')).map((f) => f.text.match(/“(.+?)”/)?.[1] ?? ''))].filter(Boolean);
+      return { ok: true, allowed, aiBanned: !!req.aiBanned, hasKey: !!key, usd: estimate(settings.draftModel, system.length + user.length), month: (await loadUsage()).usd, cap: settings.monthlyCapUsd, limit: req.limit ?? null, sources };
     }
     case 'ai/draft': {
-      const { profile, resume, req } = await context(msg.tabId, msg.key);
+      const { profile, resume, req, background } = await context(msg.tabId, msg.key);
       const id = `${msg.tabId}|${msg.key}`;
       inflight.get(id)?.abort();
       const ctl = new AbortController();
@@ -72,7 +75,7 @@ export async function handleAi(msg: Extract<ToWorker, { type: `ai/${string}` }>)
       try {
         const r = await draft(
           { ...req, mode: msg.mode, instruction: msg.instruction, answers: msg.answers, reason: msg.reason, previous: msg.previous },
-          { profile, resume, key, model: settings.draftModel, ...money, signal: ctl.signal },
+          { profile, resume, background, key, model: settings.draftModel, ...money, signal: ctl.signal },
         );
         return r.ok ? { ...r, month: (await loadUsage()).usd } : { ok: false, error: AI_ERROR_TEXT[r.error], code: r.error, cost: r.cost };
       } finally {

@@ -133,3 +133,16 @@ test('a rule saved from the side panel is not lost when the open options page sa
   expect(p.contact.phone).toBe('+1 555 010 0100');
   expect(p.rules.fields.gpa).toEqual({ policy: 'always' });
 });
+
+test('Background library: paste an abstract and it is kept', async () => {
+  await page.getByRole('tab', { name: 'Background' }).click();
+  await page.getByLabel('Title').fill('Graph networks for protein contacts');
+  await page.getByLabel('Text').fill('We present a graph neural network that predicts protein contact maps, improving precision by 12%.');
+  await page.getByRole('button', { name: 'Add to library' }).click();
+  await expect(page.locator('.doc', { hasText: 'Graph networks for protein contacts' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('tab', { name: 'Background' }).click();
+  await expect(page.locator('.doc', { hasText: 'Graph networks for protein contacts' })).toBeVisible();
+  const stored = (await page.evaluate(() => chrome.storage.local.get('background'))) as { background: { title: string }[] };
+  expect(stored.background[0]!.title).toBe('Graph networks for protein contacts');
+});

@@ -15,6 +15,7 @@ export const Backup = z.strictObject({
   applications: z.array(Application).optional(),
   ai: AiSettings.optional(),
   resumeFiles: z.record(z.string(), StoredFile).default({}),
+  background: z.unknown().optional(), // papers and abstracts (src/ai/background.ts), re-checked on load
 });
 export type Backup = z.infer<typeof Backup>;
 
@@ -23,7 +24,7 @@ export async function makeBackup(): Promise<Backup> {
   const resumeFiles = Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith('resumeFile:')).map(([k, v]) => [k.slice('resumeFile:'.length), v]));
   return Backup.parse({
     format: 'autoapply-backup', version: 1, created: new Date().toISOString(),
-    profile: all.profile, savedAnswers: all.savedAnswers, applications: all.applications, ai: all.ai, resumeFiles,
+    profile: all.profile, savedAnswers: all.savedAnswers, applications: all.applications, ai: all.ai, resumeFiles, background: all.background,
   });
 }
 
@@ -45,6 +46,7 @@ export async function restoreBackup(text: string): Promise<{ ok: true } | { ok: 
     ...(b.savedAnswers ? { savedAnswers: b.savedAnswers } : {}),
     ...(b.applications ? { applications: b.applications } : {}),
     ...(b.ai ? { ai: b.ai } : {}),
+    ...(b.background ? { background: b.background } : {}),
     ...(aiKey ? { aiKey } : {}),
     ...Object.fromEntries(Object.entries(b.resumeFiles).map(([id, f]) => [`resumeFile:${id}`, f])),
   });
