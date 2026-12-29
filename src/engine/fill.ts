@@ -378,7 +378,7 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
   }
 }
 
-// How often the file's name shows on the page. Sites shorten long names ("Rishi - AI Re….pdf"), so the
+// How often the file's name shows on the page. Sites shorten long names ("Jordan Rivera - Resu….pdf"), so the
 // start of the name counts; and it is compared with before the upload, since "Transcript" may be the label.
 function nameCount(doc: Document, name: string): number {
   const stem = normalize(name.replace(/\.[a-z0-9]+$/i, ''));
