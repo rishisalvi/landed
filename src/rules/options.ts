@@ -19,6 +19,7 @@ const YES = ['yes', 'y', 'true', 'i am', 'i do', 'i have', 'i will', 'correct'];
 const NO = ['no', 'n', 'false', 'i am not', 'i do not', 'i dont', 'i have not', 'i will not', 'i wont'];
 const leads = (n: string, words: string[]) => words.some((w) => n === w || n.startsWith(w + ' '));
 // Negatives first: "I am not a veteran" starts with "I am".
+export const hasYesNo = (options: string[]) => options.some((o) => polarity(o) !== null);
 const polarity = (o: string) => (leads(normalize(o), NO) ? false : leads(normalize(o), YES) ? true : null);
 
 const ALIASES: string[][] = [
@@ -98,6 +99,9 @@ export function matchOption(value: string | boolean | number, options: string[],
   const alias = aliasesOf(v);
   const viaAlias = real.filter((o) => alias.includes(normalize(o)));
   if (viaAlias.length) return one(viaAlias);
+  // Combined options ("US Citizen / Permanent Resident", "F-1 OPT / STEM OPT"): my value is one of the parts.
+  const viaPart = real.filter((o) => o.split(/\s*\/\s*|\s+or\s+/i).some((p) => alias.includes(normalize(p))));
+  if (viaPart.length) return one(viaPart);
 
   // Country with a phone code. A bare "+1" is shared by many countries, so only a single hit counts.
   const code = codeOf(value);

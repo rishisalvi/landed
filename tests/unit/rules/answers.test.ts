@@ -225,3 +225,20 @@ describe('past jobs and degrees', () => {
     expect(resolve(inExp('Location', { required: 'yes' }), match(inExp('Location')), withHistory('always'))).toMatchObject({ kind: 'fill', value: 'Austin, TX' });
   });
 });
+
+describe('work authorization asked as a status', () => {
+  const OPTS = ['US Citizen / Permanent Resident', 'H-1B', 'F-1 OPT / STEM OPT', 'TN', 'Other (please share more details below)'];
+  const c = (visa: string) => { const x = ctx(); x.profile.eligibility = [{ country: 'United States', authorized_to_work: true, needs_sponsorship_now: false, needs_sponsorship_future: false, visa_status: visa, on_opt: false, stem_opt_eligible: false }]; return x; };
+  it.each([['US Citizen', 'US Citizen / Permanent Resident'], ['Permanent resident', 'US Citizen / Permanent Resident'], ['H-1B', 'H-1B'], ['F-1 OPT', 'F-1 OPT / STEM OPT']])('my status %s → %s', (visa, want) => {
+    const f = radio('What is your current US work authorization?', OPTS);
+    expect(resolve(f, match(f), c(visa))).toMatchObject({ kind: 'fill', value: want });
+  });
+  it('no saved status: left to me, never inferred from "authorized"', () => {
+    const f = radio('What is your current US work authorization?', OPTS);
+    expect(resolve(f, match(f), c(''))).toMatchObject({ kind: 'needs_user' });
+  });
+  it('a yes/no authorization question is unchanged', () => {
+    const f = radio('Are you legally authorized to work in the United States?', ['Yes', 'No']);
+    expect(resolve(f, match(f), c(''))).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+});

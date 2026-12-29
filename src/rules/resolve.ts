@@ -2,7 +2,7 @@ import type { Decision, FieldDescriptor, FieldMatch, PauseReason } from '@/engin
 import type { Policy, Profile, ResumeData, Rule } from '@/profile/schema';
 import { FIELD_BY_ID, NEVER_ANSWER, sensitivityOf } from './fields';
 import { normalize } from './normalize';
-import { aliasesOf, isDecline, matchOption } from './options';
+import { aliasesOf, hasYesNo, isDecline, matchOption } from './options';
 import { renderAnswer, type SavedAnswer } from './saved';
 
 export interface ResolveCtx {
@@ -113,7 +113,8 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'relocate': return p.availability.willing_to_relocate;
     case 'travel_percent': return p.availability.travel_percent;
     case 'salary': return p.compensation.text_answer || p.compensation.target;
-    case 'authorized_to_work': return elig()?.authorized_to_work ?? null;
+    // "What is your current work authorization?" with statuses, not Yes/No: my saved status, never inferred.
+    case 'authorized_to_work': return f.options?.length && !hasYesNo(f.options) ? elig()?.visa_status || null : elig()?.authorized_to_work ?? null;
     case 'sponsorship_now': return elig()?.needs_sponsorship_now ?? null;
     case 'on_opt': return elig()?.on_opt ?? null;
     case 'stem_opt_eligible': return elig()?.stem_opt_eligible ?? null;

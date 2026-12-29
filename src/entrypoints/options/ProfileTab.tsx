@@ -52,7 +52,7 @@ export function ProfileTab({ profile: p, onChange }: Props) {
             {yesNo('Authorized to work', `eligibility.${i}.authorized_to_work`)}
             {yesNo('Needs sponsorship now', `eligibility.${i}.needs_sponsorship_now`)}
             {yesNo('Needs sponsorship in future', `eligibility.${i}.needs_sponsorship_future`)}
-            {text('Visa status', `eligibility.${i}.visa_status`)}
+            {text('Visa status', `eligibility.${i}.visa_status`, 'e.g. US Citizen, Permanent resident, F-1 OPT, H-1B. Picks “current work authorization” lists; blank leaves those to you')}
             {yesNo('Currently on OPT', `eligibility.${i}.on_opt`)}
             {yesNo('Eligible for the STEM OPT extension', `eligibility.${i}.stem_opt_eligible`)}
             <button type="button" onClick={() => onChange({ ...p, eligibility: p.eligibility.filter((_, j) => j !== i) })}>
