@@ -339,3 +339,13 @@ describe('real-site controls', () => {
     expect(out).toMatchObject({ status: 'filled' });
   });
 });
+
+describe('upload boxes', () => {
+  it('a box labelled only "Attach" or "Drop files here" takes its name from what is around it', () => {
+    const s = page(`
+      <div class="upload"><div class="label">Resume/CV *</div><div><button type="button">Attach</button><label for="r">Attach</label><input id="r" type="file"></div><p>Accepted file types: pdf</p></div>
+      <div class="upload"><div class="label">Unofficial transcript</div><div><label for="t">Drop files here or Select files</label><input id="t" type="file"></div></div>
+      <div class="upload"><div class="label">Cover Letter</div><div><label for="c">Attach</label><input id="c" type="file"></div></div>`);
+    expect(s.fields.map((f) => f.label)).toEqual(['Resume/CV', 'Unofficial transcript', 'Cover Letter']);
+  });
+});

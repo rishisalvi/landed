@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { classify, clickNext, findNav, stepInfo } from '@/engine/navigation';
+import { classify, clickNext, clickStart, findNav, findStart, stepInfo } from '@/engine/navigation';
 
 const vis = () => true;
 beforeEach(() => (document.body.innerHTML = ''));
@@ -125,5 +125,38 @@ describe('trying to break the submit guard', () => {
     const nav = findNav(document, vis);
     expect(nav.action).toBe('next');
     expect((nav as { el: HTMLElement }).el.textContent).toBe('Next');
+  });
+});
+
+describe('the start-application button', () => {
+  const vis = () => true;
+  const find = (html: string) => {
+    document.body.innerHTML = html;
+    return findStart(document, vis);
+  };
+  it('finds Apply / Start application / the Application tab on a job page', () => {
+    expect(find('<h1>Engineer</h1><p>About the role</p><a href="/apply">Apply for this job</a>')?.evidence).toMatch(/Apply for this job/);
+    expect(find('<div role="tablist"><a role="tab" href="#">Overview</a><a role="tab" href="#">Application</a></div>')).not.toBeNull();
+    expect(find('<button type="button">Start your application</button>')).not.toBeNull();
+  });
+  it('prefers Apply Manually over the autofill choices (Workday)', () => {
+    expect(find('<button>Autofill with Resume</button><button>Apply Manually</button><button>Use My Last Application</button>')?.evidence).toMatch(/Apply Manually/);
+  });
+  it('never a submit button, a button inside a form, or a review page', () => {
+    expect(find('<form><button type="button">Apply</button></form>')).toBeNull();
+    expect(find('<button type="submit">Apply</button>')).toBeNull();
+    expect(find('<h2>Review your application</h2><button type="button">Apply</button>')).toBeNull();
+    expect(find('<button type="button">Submit application</button>')).toBeNull();
+  });
+  it('clickStart re-checks the button before clicking', () => {
+    document.body.innerHTML = '<button type="button" id="b">Apply</button>';
+    const b = document.getElementById('b')!;
+    let clicks = 0;
+    b.addEventListener('click', () => clicks++);
+    b.textContent = 'Submit';
+    expect(clickStart(b, document)).toBe(false);
+    b.textContent = 'Apply';
+    expect(clickStart(b, document)).toBe(true);
+    expect(clicks).toBe(1);
   });
 });

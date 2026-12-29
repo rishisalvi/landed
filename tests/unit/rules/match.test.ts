@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { match } from '@/rules/match';
+import { match, jobCountryOf } from '@/rules/match';
 
 // label, section, expected field (null = must not match), expected negated
 type Row = [string, string | undefined, string | null, boolean?];
@@ -222,5 +222,26 @@ describe('wording from real Workday captures', () => {
     const m = match({ label, type: 'combobox', required: 'yes', id: 'x', frameId: 0, currentValue: null } as never);
     expect(m?.field).toBe(field);
     expect(m?.negated ?? false).toBe(false);
+  });
+});
+
+describe("the job's country", () => {
+  it('from the location or description, only when one country is clear', () => {
+    expect(jobCountryOf({ location: 'Cupertino, CA' })).toBe('United States');
+    expect(jobCountryOf({ location: 'San Francisco, California, United States' })).toBe('United States');
+    expect(jobCountryOf({ location: 'Remote - US' })).toBe('United States');
+    expect(jobCountryOf({ location: 'Toronto, ON, Canada' })).toBe('Canada');
+    expect(jobCountryOf({ description: 'This role is based in our New York, NY office.' })).toBe('United States');
+    expect(jobCountryOf({ description: 'Offices in London, UK and New York, NY.' })).toBeUndefined();
+    expect(jobCountryOf({})).toBeUndefined();
+  });
+});
+
+describe('file fields', () => {
+  it('resume and transcript uploads', () => {
+    const file = (label: string) => match({ label })?.field;
+    expect(file('Resume/CV')).toBe('resume_file');
+    expect(file('Unofficial transcript')).toBe('transcript_file');
+    expect(file('Academic Transcript (PDF)')).toBe('transcript_file');
   });
 });

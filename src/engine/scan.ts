@@ -234,6 +234,20 @@ export function toggleButtons(el: Element): HTMLButtonElement[] {
   return group ? [...group.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')] : [];
 }
 
+// Upload boxes are often labelled only "Attach" or "Drop files here": the question is the text around them.
+const GENERIC_UPLOAD = /^(attach|upload|browse|add file|choose files?|select files?|upload (a )?file|(drag and )?drop files? here.*|drag (and|&) drop.*)$/i;
+function uploadLabel(el: Element): string | null {
+  for (let n = el.parentElement, i = 0; n && i < 5; n = n.parentElement, i++) {
+    if (n.querySelectorAll('input[type=file]').length > 1) break; // that far up, it's another box's text too
+    const c = n.cloneNode(true) as Element;
+    c.querySelectorAll('button, label, input, p, small, script, style, [aria-hidden=true]').forEach((x) => x.remove());
+    // Drop a file name the uploader shows after taking a file ("jordan-river….pdf").
+    const t = clean(c.textContent).replace(/\S*(…|\.(pdf|docx?|txt|rtf|png|jpe?g))(?=\s|$)/gi, ' ').replace(/\s*\*\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    if (t && !GENERIC_UPLOAD.test(t)) return t.slice(0, 120);
+  }
+  return null;
+}
+
 let counter = 0;
 // Stable per element across rescans, so a label that changes after filling ("Resume/CV file.pdf") is the same field.
 const ids = new WeakMap<Element, string>();
@@ -356,6 +370,12 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
     }
     if (type === 'file') {
       if (!isVisible(el) && !isVisible(el.closest('label') ?? el.parentElement ?? el)) continue;
+      const own = labelOf(el, undefined);
+      const near = !own || GENERIC_UPLOAD.test(own) ? uploadLabel(el) : null;
+      if (near) {
+        push(el, type, undefined, { label: near });
+        continue;
+      }
     } else if (!isVisible(el)) continue;
     const options =
       el instanceof HTMLSelectElement

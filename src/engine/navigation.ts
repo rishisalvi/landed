@@ -91,3 +91,29 @@ export function clickNext(el: HTMLElement, doc: Document, adapter?: Nav): Classi
   el.click();
   return now;
 }
+
+// On a job description page, the control that opens the application form. Only before any step is
+// filled (the caller checks) and only on a page with no form fields: "Apply" can also be a submit.
+const START = /^(apply|apply now|apply here|apply manually|apply for this (job|position|role)|apply to this (job|position|role)|application|start (your |my |an )?application|begin (your |my )?application|start applying|i m interested|im interested)$/;
+const startable = (el: HTMLElement, doc: Document) =>
+  START.test(textOf(el)) &&
+  el.isConnected &&
+  !el.closest('form') &&
+  !(el instanceof HTMLInputElement) &&
+  el.getAttribute('type') !== 'submit' && // marked submit: never, form or not (a button with no type outside a form submits nothing)
+  !stepInfo(doc).isReview;
+
+export function findStart(doc: Document, isVisible: (el: Element) => boolean): { el: HTMLElement; evidence: string } | null {
+  if (stepInfo(doc).isReview) return null;
+  const hits = [...doc.querySelectorAll<HTMLElement>('a[href], button, [role=button], [role=tab]')].filter((el) => isVisible(el) && startable(el, doc));
+  // Workday offers Autofill with Resume / Apply Manually / Use My Last Application: manual is the predictable path.
+  const el = hits.find((h) => textOf(h) === 'apply manually') ?? hits[0];
+  return el ? { el, evidence: `“${(el.textContent ?? '').trim()}” starts the application` } : null;
+}
+
+export function clickStart(el: HTMLElement, doc: Document): boolean {
+  if (!startable(el, doc)) return false;
+  if (el instanceof HTMLAnchorElement) el.removeAttribute('target'); // stay in this tab, where the run is
+  el.click();
+  return true;
+}

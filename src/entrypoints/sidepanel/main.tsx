@@ -8,7 +8,7 @@ import { sensitivityOf } from '@/rules/fields';
 import { tokens } from '@/rules/normalize';
 import '../options/style.css';
 import './panel.css';
-import { DRAFT_ALL, DraftBox, draftable } from './DraftBox';
+import { DRAFT_ALL, DraftBox, draftable, optionalSkip } from './DraftBox';
 import { findDuplicate, loadApplications, type Application } from '@/tracker/log';
 
 // ?tab=<id> pins the panel to a tab when it is opened as a page (e2e tests open it in its own tab).
@@ -33,11 +33,15 @@ async function allowSite(tabId: number): Promise<string> {
 }
 
 async function pageInfo(tabId: number) {
-  try {
-    return PageInfo.parse(await browser.tabs.sendMessage(tabId, { type: 'page/info' })); // any frame: embedded boards have no top-frame script
-  } catch {
-    return null;
+  // Any frame: embedded boards have no top-frame script. Right after a load the script may not be ready yet.
+  for (let i = 0; i < 4; i++) {
+    try {
+      return PageInfo.parse(await browser.tabs.sendMessage(tabId, { type: 'page/info' }));
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+    }
   }
+  return null;
 }
 
 // Preselect the resume whose keywords best overlap the job title and description.
@@ -56,14 +60,14 @@ const GROUPS: { title: string; tone: string; hint: string; has: (r: Row) => bool
   { title: 'Needs you', tone: 'bad', hint: 'Fill these yourself, or type a value here.', has: (r) => r.status === 'needs_user' || r.status === 'failed' || r.status === 'ask' || !!r.flag },
   { title: 'Check these', tone: 'warn', hint: 'Filled, but worth a second look.', has: (r) => r.status === 'review' || (!!r.ai && r.status === 'filled') },
   { title: 'Filled', tone: 'good', hint: 'Filled from your profile.', has: (r) => r.status === 'filled' && !r.ai },
-  { title: 'Skipped', tone: 'quiet', hint: 'Left alone: already answered, optional, or no saved value.', has: (r) => r.status === 'skipped' && !r.flag },
+  { title: 'Skipped', tone: 'quiet', hint: 'Left alone: already answered, optional, or no saved value. You can still fill optional ones here.', has: (r) => r.status === 'skipped' && !r.flag },
 ];
 
 function RowView({ row, tabId, tone }: { row: Row; tabId: number; tone?: string }) {
   const [draft, setDraft] = useState(row.suggested ?? '');
   const focus = () => void browser.tabs.sendMessage(tabId, { type: 'page/focus', id: row.fieldId }, { frameId: row.frameId }).catch(() => {});
   const leftToMe = !!row.field && sensitivityOf(row.field) === 'left_to_you';
-  const canType = !leftToMe && (row.status === 'ask' || row.status === 'needs_user' || row.status === 'failed' || !!row.flag) && !['file', 'checkbox', 'multiselect'].includes(row.type);
+  const canType = !leftToMe && (row.status === 'ask' || row.status === 'needs_user' || row.status === 'failed' || !!row.flag || optionalSkip(row)) && !['file', 'checkbox', 'multiselect'].includes(row.type);
   return (
     <li className={`row ${tone ?? ''}`}>
       <div className="row-head">
@@ -152,9 +156,14 @@ function App() {
     };
     void load();
     const onTab = () => void load();
+    // The same tab loading another page (Apply, the next site, a reload) needs a fresh look too.
+    const onUpdated = (id: number, change: { status?: string; url?: string }) => {
+      if ((change.status === 'complete' || change.url) && (pinned ?? id) === id) void activeTab().then((a) => void (a === id && load()));
+    };
     browser.tabs.onActivated.addListener(onTab);
+    browser.tabs.onUpdated.addListener(onUpdated);
     addEventListener('focus', onTab); // back from Options: pick up a newly saved resume
-    return () => (browser.tabs.onActivated.removeListener(onTab), removeEventListener('focus', onTab));
+    return () => (browser.tabs.onActivated.removeListener(onTab), browser.tabs.onUpdated.removeListener(onUpdated), removeEventListener('focus', onTab));
   }, []);
 
   useEffect(() => {

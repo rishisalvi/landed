@@ -79,8 +79,10 @@ test('fills the kitchen sink, reports what it could not do, and never submits', 
 });
 
 test('typing a value in the panel fills that field; outlines can be cleared', async () => {
-  const needs = panel.locator('details', { hasText: 'Needs you' });
-  const row = needs.locator('li', { hasText: 'Anything else' });
+  const skipped = panel.locator('details', { hasText: 'Skipped' }); // optional, so skipped: still fillable on request
+  await skipped.locator('summary').click();
+  const row = skipped.locator('li', { hasText: 'Anything else' });
+  await expect(row).toContainText('Optional: skipped');
   await row.getByRole('textbox', { name: /^Value for / }).fill('Happy to relocate.');
   await row.getByRole('button', { name: 'Fill' }).click();
   await expect(job.locator('#extra')).toHaveText('Happy to relocate.');

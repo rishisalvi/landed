@@ -243,7 +243,9 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
         if (target.getAttribute('aria-pressed') !== 'true') safeClick(target, true);
         return null;
       }
-      const target = choices(el as HTMLInputElement).find((r) => choiceText(r) === normalize(one(value)));
+      const radios = choices(el as HTMLInputElement);
+      const pick = matchOption(one(value), radios.map((r) => choiceText(r)));
+      const target = radios.find((r) => choiceText(r) === normalize(one(value))) ?? radios.find((r) => choiceText(r) === pick);
       if (!target) return { id: item.id, status: 'needs_user', reason: 'Choice not found on the page' };
       setChecked(target, true);
       return null;
@@ -331,11 +333,12 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
       const bytes = Uint8Array.from(atob(item.file.dataB64), (c) => c.charCodeAt(0));
       const dt = new DataTransfer();
       dt.items.add(new File([bytes], item.file.name, { type: item.file.mime }));
+      namesBefore.set(item.id, nameCount(doc, item.file.name));
       input.files = dt.files;
       fire(input, 'input', 'change');
       await settle(near(input), 100, 1500);
-      if (!doc.body.textContent?.includes(item.file.name)) {
-        // Some uploaders only listen for a drop on their zone.
+      // Some uploaders only listen for a drop on their zone. One that swapped its input already took the file.
+      if (input.isConnected && !fileShown(doc, item)) {
         const zone = input.closest('label, [class*=drop], [data-dropzone]') ?? input.parentElement!;
         for (const t of ['dragenter', 'dragover', 'drop']) zone.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
       }
@@ -353,6 +356,16 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
   }
 }
 
+// How often the file's name shows on the page. Sites shorten long names ("Rishi - AI Re….pdf"), so the
+// start of the name counts; and it is compared with before the upload, since "Transcript" may be the label.
+function nameCount(doc: Document, name: string): number {
+  const stem = normalize(name.replace(/\.[a-z0-9]+$/i, ''));
+  const key = stem.slice(0, 10);
+  return key ? normalize(doc.body.textContent ?? '').split(key).length - 1 : 0;
+}
+const namesBefore = new Map<string, number>();
+const fileShown = (doc: Document, item: FillItem) => !!item.file && nameCount(doc, item.file.name) > (namesBefore.get(item.id) ?? 0);
+
 function errorShown(el: Element): string | null {
   if (el.getAttribute('aria-invalid') === 'true') return 'The page marked this field invalid';
   for (const id of `${el.getAttribute('aria-describedby') ?? ''} ${el.getAttribute('aria-errormessage') ?? ''}`.split(/\s+/).filter(Boolean)) {
@@ -363,7 +376,7 @@ function errorShown(el: Element): string | null {
 }
 
 function holds(el: Element, item: FillItem, shown: string | null): boolean {
-  if (item.type === 'file') return !!item.file && (!!(el as HTMLInputElement).files?.length || !!el.ownerDocument.body.textContent?.includes(item.file.name));
+  if (item.type === 'file') return !!item.file && (!!(el as HTMLInputElement).files?.length || fileShown(el.ownerDocument, item));
   if (item.type === 'phone') {
     const tel = (el instanceof HTMLInputElement ? el : el.querySelector('input[type=tel]')) as HTMLInputElement;
     return !!tel.value && normalize(one(item.value)).endsWith(normalize(tel.value));
@@ -391,7 +404,7 @@ export async function fillOne(el: Element, item: FillItem): Promise<FillOutcome>
   await settle(near(el));
   if (!el.isConnected) {
     // Uploaders (Greenhouse) swap in a fresh input once they take the file and show its name.
-    if (item.type === 'file' && item.file && el.ownerDocument.body.textContent?.includes(item.file.name)) return { id: item.id, status: 'filled' };
+    if (item.type === 'file' && fileShown(el.ownerDocument, item)) return { id: item.id, status: 'filled' };
     return { id: item.id, status: 'failed', reason: 'The field was replaced while filling' };
   }
   const err = errorShown(el);

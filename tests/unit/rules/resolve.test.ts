@@ -80,9 +80,9 @@ describe('resolve: acceptance checks', () => {
     expect(run(field('Will you now or in the future require sponsorship in the US?', { type: 'radio', options: ['Yes', 'No'], required: 'yes' }))).toMatchObject({ kind: 'needs_user' });
   });
 
-  it('eligibility with no country in the question or job location is not answered', () => {
+  it('eligibility with no country in the question or job location: my only country, marked for review', () => {
     const { run } = setup();
-    expect(run(field('Are you legally authorized to work?', { type: 'radio', options: ['Yes', 'No'], required: 'yes' }))).toMatchObject({ kind: 'needs_user' });
+    expect(run(field('Are you legally authorized to work?', { type: 'radio', options: ['Yes', 'No'], required: 'yes' }))).toMatchObject({ kind: 'fill', value: 'Yes', review: true });
     const withJob = setup(() => {}, { jobCountry: 'United States' });
     expect(withJob.run(field('Are you legally authorized to work?', { type: 'radio', options: ['Yes', 'No'], required: 'yes' }))).toMatchObject({ value: 'Yes' });
   });
@@ -251,5 +251,40 @@ describe('phone country code', () => {
   it('a bare code when no country is saved', () => {
     const { ctx } = setup((p) => ((p.contact.phone = '+44 20 7946 0000'), (p.contact.address.country = '')));
     expect(resolve(field('Country', { type: 'typeahead', required: 'yes' }), m, ctx)).toMatchObject({ kind: 'fill', value: '+44' });
+  });
+});
+
+describe('work authorization when the question names no country', () => {
+  const m = { field: 'authorized_to_work', confidence: 1, source: 'synonym' as const, evidence: 'work authorization question' };
+  const q = field('Are you legally authorized to work in the country where this job is located?', { type: 'radio', required: 'yes', options: ['Yes', 'No'] });
+  it("uses the job's country when the page shows it", () => {
+    const { ctx } = setup(() => {}, { jobCountry: 'United States' });
+    expect(resolve(q, m, ctx)).toMatchObject({ kind: 'fill', value: 'Yes', review: false });
+  });
+  it('with one saved country and no job country, fills it but asks me to check', () => {
+    const { ctx } = setup();
+    expect(resolve(q, m, ctx)).toMatchObject({ kind: 'fill', value: 'Yes', review: true });
+  });
+  it('with two saved countries and no job country, leaves it to me', () => {
+    const { ctx } = setup((p) => p.eligibility.push({ country: 'Canada', authorized_to_work: false, needs_sponsorship_now: true, needs_sponsorship_future: true, visa_status: '' }));
+    expect(resolve(q, m, ctx)).toMatchObject({ kind: 'needs_user' });
+  });
+});
+
+describe('optional free-text questions stay out of my way', () => {
+  it('an unmarked free-text box I have no answer for is skipped quietly, not flagged', () => {
+    const { ctx } = setup();
+    for (const label of ['Twitter', 'Additional information', 'If other, please specify', 'Current company'])
+      expect(resolve(field(label, { type: 'textarea', required: 'unknown' }), null, ctx)).toEqual({ kind: 'skip', reason: 'Optional: skipped' });
+  });
+  it('an optional compensation box is skipped, a required one is left to me', () => {
+    const { ctx } = setup();
+    const m = { field: 'salary', confidence: 1, source: 'synonym' as const, evidence: 'x' };
+    expect(resolve(field('Compensation expectations', { required: 'no' }), m, ctx)).toEqual({ kind: 'skip', reason: 'Optional: skipped' });
+    expect(resolve(field('Compensation expectations', { required: 'yes' }), m, ctx)).toMatchObject({ kind: 'needs_user' });
+  });
+  it('a required box with no answer still needs me', () => {
+    const { ctx } = setup();
+    expect(resolve(field('Why us?', { type: 'textarea', required: 'yes' }), null, ctx)).toMatchObject({ kind: 'needs_user' });
   });
 });

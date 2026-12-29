@@ -33,6 +33,25 @@ const COUNTRIES: [RegExp, string][] = [
 ];
 const countryIn = (n: string) => COUNTRIES.find(([re]) => re.test(n))?.[1];
 
+// The job's country, for eligibility questions that don't name one. Only when exactly one is evident.
+const STATE_ABBR = /,\s*(A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b(?!,?\s*(Canada|Australia))/;
+const STATE_NAME = /,\s*(Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming)\b/;
+export function jobCountryOf(job: { location?: string; description?: string; role?: string }): string | undefined {
+  const found = (text: string) => {
+    const hits = new Set<string>();
+    if (STATE_ABBR.test(text) || STATE_NAME.test(text) || /\b(United States|USA|U\.S\.A?\.?)\b|\bUS\b/.test(text)) hits.add('United States');
+    if (/\bCanada\b|,\s*(ON|BC|QC|AB)\b/.test(text)) hits.add('Canada');
+    if (/\b(United Kingdom|UK|England|Scotland)\b/.test(text)) hits.add('United Kingdom');
+    return hits;
+  };
+  for (const text of [job.location ?? '', `${job.role ?? ''} ${(job.description ?? '').slice(0, 4000)}`]) {
+    const hits = found(text);
+    if (hits.size === 1) return [...hits][0];
+    if (hits.size > 1) return undefined;
+  }
+  return undefined;
+}
+
 // Confusable pairs get explicit code, not patterns: these answers are often opposites.
 function classify(n: string): Omit<FieldMatch, 'source' | 'confidence'> | null {
   // "Require employer support to obtain authorization" asks about sponsorship, not current authorization.

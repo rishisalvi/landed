@@ -48,6 +48,7 @@ export const ToContent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('page/stop') }),
   z.object({ type: z.literal('page/nav') }),
   z.object({ type: z.literal('page/next'), id: z.string() }),
+  z.object({ type: z.literal('page/start') }),
   z.object({ type: z.literal('page/errors') }),
   z.object({ type: z.literal('page/clear') }),
   z.object({ type: z.literal('page/announce') }),
@@ -93,6 +94,7 @@ export const NavReply = z.object({
   fingerprint: z.string().max(5000),
 });
 export type NavReply = z.infer<typeof NavReply>;
+export const StartReply = z.object({ clicked: z.boolean(), evidence: z.string().max(500) });
 export const ClickReply = z.object({ kind: z.enum(['next', 'submit', 'other', 'unknown']), evidence: z.string().max(500) });
 export const ErrorsReply = z.array(z.string().max(300)).max(50);
 export const FillReply = z.array(z.object({ id: z.string(), status: z.enum(['filled', 'failed', 'needs_user']), reason: z.string().optional() }));

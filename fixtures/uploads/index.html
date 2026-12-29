@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Uploads (fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto} .box{border:1px dashed #999;padding:12px;margin:12px 0} input[type=file]{position:absolute;opacity:0;width:1px;height:1px}</style></head><body>
+<h1>Apply</h1>
+<form action="/submitted" method="post">
+<!-- Greenhouse-style: labelled "Attach"; swaps in a fresh input and shows the name once it has the file -->
+<div class="box" id="resume-box"><div class="label">Resume/CV *</div><div><button type="button">Attach</button><label for="resume">Attach</label><input id="resume" type="file" accept=".pdf"></div></div>
+<!-- Workday-style drop zone: listens only for a drop -->
+<div class="box" id="transcript-zone" data-dropzone><div class="label">Unofficial Transcript</div><label for="tr">Drop files here or Select files</label><input id="tr" type="file"></div>
+<div class="box"><div class="label">Other attachments</div><label for="other">Attach</label><input id="other" type="file"></div>
+<label>Twitter <input name="twitter"></label>
+<label>Additional information <textarea name="extra"></textarea></label>
+<button type="submit">Submit application</button>
+</form>
+<script>
+// SIMULATED. Counts any submit; the test also watches for requests to /submitted.
+window.__submitCount = 0;
+document.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); window.__submitCount++; });
+window.__uploads = {};
+function watchResume() {
+  document.getElementById('resume').addEventListener('change', (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    window.__uploads.resume = f.name;
+    document.querySelector('#resume-box > div:last-child').innerHTML = '<span>' + f.name.slice(0, 12) + '….pdf</span><label for="resume">Attach</label><input id="resume" type="file" accept=".pdf">';
+    watchResume();
+  });
+}
+watchResume();
+const zone = document.getElementById('transcript-zone');
+zone.addEventListener('dragover', (e) => e.preventDefault());
+zone.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; window.__uploads.transcript = f.name; zone.insertAdjacentHTML('beforeend', '<p>' + f.name + ' uploaded</p>'); });
+</script></body></html>

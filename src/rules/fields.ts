@@ -114,6 +114,7 @@ export const FIELDS: FieldDef[] = [
   // Files and long answers
   f('resume_file', 'Resume', [/^(resume|cv|resume cv|cv resume)( upload| attachment| file)?( (no file chosen|attach|drag and drop|choose file|upload|drop)\b.*)?$/, /\b(upload|attach) (your )?(resume|cv)\b/]),
   f('cover_letter', 'Cover letter', [/\bcover letter\b/]),
+  f('transcript_file', 'Transcript', [/\b(unofficial |official |academic )?transcripts?\b/]),
 ];
 
 export const FIELD_BY_ID = new Map(FIELDS.map((d) => [d.id, d]));

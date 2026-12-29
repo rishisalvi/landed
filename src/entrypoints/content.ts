@@ -2,7 +2,7 @@ import { adapterFor } from '@/adapters';
 import { ATS_MATCHES } from '@/adapters/hosts';
 import { fillOne, type FillOutcome } from '@/engine/fill';
 import { ToContent, type ContentHello, type NavReply, type PageInfo } from '@/engine/messages';
-import { clickNext, findNav, stepInfo } from '@/engine/navigation';
+import { clickNext, clickStart, findNav, findStart, stepInfo } from '@/engine/navigation';
 import { clearMarks, mark, pulse } from '@/engine/outline';
 import { idOf, labelOf, scan, visible } from '@/engine/scan';
 import { isConfirmation } from '@/tracker/log';
@@ -79,6 +79,14 @@ export default defineContentScript({
             action: n.action, id: el ? idOf(el) : undefined, evidence: n.evidence.slice(0, 500),
             step: stepInfo(document, a), title: title(), fingerprint: fingerprint(),
           } satisfies NavReply;
+        }
+        case 'page/start': {
+          // Only a page with no form on it: a job description, or Workday's Apply Manually choice.
+          const formish = scan(document).fields.filter((f) => !/\b(search|keywords?|job alerts?|newsletter|subscribe)\b/i.test(f.label));
+          if (formish.length) return { clicked: false, evidence: 'The page already has a form' };
+          const s = findStart(document, visible);
+          if (!s || stopped) return { clicked: false, evidence: 'No start button' };
+          return { clicked: clickStart(s.el, document), evidence: s.evidence };
         }
         case 'page/next': {
           const el = navEls.get(msg.id);

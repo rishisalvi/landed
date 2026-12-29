@@ -39,6 +39,7 @@ test('with a key saved, no API request happens until I click Draft; Insert is wh
   await panel.goto(`chrome-extension://${extId}/sidepanel.html?tab=${tabId}`);
   await panel.getByRole('button', { name: 'Fill this page' }).click();
   await expect(panel.getByRole('heading', { name: 'Ready for your review' })).toBeVisible({ timeout: 30_000 });
+  await panel.locator('details', { hasText: 'Skipped' }).locator('summary').click(); // optional: skipped, draftable on request
   const row = panel.locator('li', { hasText: 'Anything else you would like us to know?' });
   await expect(row.getByRole('button', { name: /Draft with Claude \(about \$/ })).toBeVisible(); // estimate is local
   await job.waitForTimeout(500);

@@ -35,3 +35,6 @@ export async function loadResumeFile(id: string): Promise<File | null> {
 }
 
 export const deleteResumeFile = (id: string) => browser.storage.local.remove(`resumeFile:${id}`);
+
+// One transcript, stored beside the resume files so backups and wipes include it.
+export const TRANSCRIPT_ID = '__transcript';

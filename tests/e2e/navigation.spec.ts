@@ -21,6 +21,8 @@ const serve = {
   [`${BASE}/trap/validation`]: 'fixtures/traps/validation.html',
   [`${BASE}/trap/sign-in`]: 'fixtures/traps/sign-in.html',
   [`${BASE}/kitchen-sink`]: 'fixtures/kitchen-sink/index.html',
+  [`${BASE}/multi/job`]: 'fixtures/multi-step/job.html',
+  [`${BASE}/uploads`]: 'fixtures/uploads/index.html',
 };
 
 test.beforeAll(async () => {
@@ -135,4 +137,30 @@ test('a single-page app that changed its address without reloading still runs (A
   await panel.getByRole('button', { name: 'Fill this page' }).click();
   await expect(panel.getByRole('heading', { name: 'Ready for your review' })).toBeVisible({ timeout: 45_000 });
   noSubmits();
+});
+
+test('on a job description page it clicks Apply first, in this tab, then fills every step', async () => {
+  const tabId = await openAndRun('/multi/job');
+  await expect(panel.getByRole('heading', { name: 'Ready for your review' })).toBeVisible({ timeout: 45_000 });
+  expect(job.url()).toBe(`${BASE}/multi/review`);
+  expect((await run(tabId)).steps).toHaveLength(4); // 3 steps + review; the job page is not a step
+  noSubmits();
+});
+
+test('uploads the resume and the transcript where each is asked for, and skips optional free text', async () => {
+  await panel.evaluate(async (f) => chrome.storage.local.set({ 'resumeFile:__transcript': { ...f, name: 'transcript.pdf' } }), fakeFile);
+  const tabId = await openAndRun('/uploads');
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 30_000 }).toMatch(/review|done|paused/);
+  const rows = (await panel.evaluate(async (id) => (await chrome.storage.session.get(`run:${id}`))[`run:${id}`], tabId)) as { rows: { label: string; status: string; reason: string }[] };
+  const by = (l: string) => rows.rows.find((r) => r.label === l);
+  expect(await job.evaluate(() => (window as unknown as { __uploads: Record<string, string> }).__uploads)).toEqual({ resume: 'jordan-rivera.pdf', transcript: 'transcript.pdf' });
+  expect(by('Resume/CV')?.status).toBe('filled');
+  expect(by('Unofficial Transcript')?.status).toBe('filled');
+  expect(by('Other attachments')).toMatchObject({ status: 'skipped', reason: 'Optional: skipped' }); // nothing uploaded where it wasn't asked for
+  expect(rows.rows.filter((r) => r.label === 'Resume/CV' && r.status === 'filled')).toHaveLength(1); // the swapped-in box isn't uploaded to again
+  expect(rows.rows.some((r) => r.label === 'Attach')).toBe(false);
+  expect(by('Twitter')).toMatchObject({ status: 'skipped', reason: 'Optional: skipped' });
+  expect(by('Additional information')).toMatchObject({ status: 'skipped', reason: 'Optional: skipped' });
+  expect(await job.evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
+  await panel.evaluate(() => chrome.storage.local.remove('resumeFile:__transcript'));
 });

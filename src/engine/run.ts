@@ -1,10 +1,10 @@
 import type { CustomField } from '@/profile/schema';
-import { loadProfile, saveProfile, StoredFile } from '@/profile/store';
+import { loadProfile, saveProfile, StoredFile, TRANSCRIPT_ID } from '@/profile/store';
 import { FIELD_BY_ID, sensitivityOf } from '@/rules/fields';
-import { match } from '@/rules/match';
+import { jobCountryOf, match } from '@/rules/match';
 import { resolve, resolveForm, ruleKey, type ResolveCtx } from '@/rules/resolve';
 import { loadSavedAnswers } from '@/rules/saved';
-import { ClickReply, ErrorsReply, FillReply, NavReply, PageInfo, ScanReply, type ToContent } from './messages';
+import { ClickReply, ErrorsReply, StartReply, FillReply, NavReply, PageInfo, ScanReply, type ToContent } from './messages';
 import { control, controlKey, framesKey, loadRun, patchRun, saveRun, type Row, type RunState } from './state';
 import type { Decision, FieldDescriptor, FieldMatch, PauseReason } from './types';
 import { classifyLabels } from '@/ai/classify';
@@ -57,9 +57,11 @@ async function context(state: RunState): Promise<ResolveCtx & { custom: CustomFi
     resume: entry.resume,
     saved: await loadSavedAnswers(),
     custom: profile.custom_fields,
-    resumeFile: entry.file_name || undefined,
+    resumeFile: (await fileFor(state))?.name,
+    transcriptFile: (await fileFor(state, 'transcript_file'))?.name,
     ats: state.page?.ats,
     company: state.page?.job.company,
+    jobCountry: state.page ? jobCountryOf(state.page.job) : undefined,
     role: state.page?.job.role,
     runRules: state.runRules,
   };
@@ -95,11 +97,12 @@ async function fillFrame(tabId: number, frameId: number, items: { id: string; ty
   return FillReply.parse(await send(tabId, frameId, { type: 'page/fill', items }));
 }
 
-async function fileFor(state: RunState) {
-  const k = `resumeFile:${state.resumeId}`;
+async function fileFor(state: RunState, field = 'resume_file') {
+  const k = `resumeFile:${field === 'transcript_file' ? TRANSCRIPT_ID : state.resumeId}`;
   const raw = (await browser.storage.local.get(k))[k];
   return raw ? StoredFile.parse(raw) : undefined;
 }
+const UPLOADS = new Set(['resume_file', 'transcript_file']);
 
 async function pushMarks(state: RunState, step: number) {
   const rows = state.rows.filter((r) => r.step === step);
@@ -115,9 +118,11 @@ const sameField = (a: Row, b: Row) => a.label === b.label && a.section === b.sec
 async function fillStep(tabId: number, step: number): Promise<boolean> {
   const state = (await loadRun(tabId))!;
   const ctx = await context(state);
-  const file = await fileFor(state);
+  const files = { resume_file: await fileFor(state), transcript_file: await fileFor(state, 'transcript_file') };
   const links = new Set(state.links);
   const handled = new Set<string>();
+  // Uploaders swap in a fresh input after taking a file; the same box must not get it twice.
+  const uploaded = new Set(state.rows.filter((r) => r.step === step && r.type === 'file' && r.status === 'filled').map((r) => r.label));
   const earlier = state.rows.filter((r) => r.step === step); // re-processing this step after Resume
   await patchRun(tabId, (s) => (s.rows = s.rows.filter((r) => r.step !== step)));
 
@@ -151,7 +156,8 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
       handled.add(`${f.frameId}|${f.id}`);
       let d = decisions[i]!;
       // Only the resume field takes a file; nothing else can be typed into an upload.
-      if (f.type === 'file' && d.kind === 'fill' && matches[i]?.field !== 'resume_file') d = decisions[i] = { kind: 'needs_user', reason: 'File upload' };
+      if (f.type === 'file' && d.kind === 'fill' && !UPLOADS.has(matches[i]?.field ?? '')) d = decisions[i] = { kind: 'needs_user', reason: 'File upload' };
+      if (f.type === 'file' && d.kind === 'fill' && uploaded.has(f.label)) d = decisions[i] = { kind: 'skip', reason: 'Already uploaded' };
       const row = toRow(step, f, d, matches[i]!);
       // After Resume, a field I filled before now "already has a value": keep what it was.
       const before = row.reason === 'Already has a value' && earlier.find((e) => sameField(e, row) && (e.status === 'filled' || e.status === 'review'));
@@ -162,14 +168,18 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
     for (const frameId of new Set(fresh.map((f) => f.frameId))) {
       if (await control(tabId)) return false;
       const items = fresh
-        .map((f, i) => ({ f, d: decisions[i]! }))
+        .map((f, i) => ({ f, d: decisions[i]!, m: matches[i] }))
         .filter(({ f, d }) => f.frameId === frameId && d.kind === 'fill')
-        .map(({ f, d }) => ({ id: f.id, type: f.type, value: (d as Extract<Decision, { kind: 'fill' }>).value, ...(f.type === 'file' ? { file } : {}) }));
+        .map(({ f, d, m }) => {
+          const file = f.type === 'file' ? files[(m?.field === 'transcript_file' ? 'transcript_file' : 'resume_file') as keyof typeof files] : undefined;
+          return { id: f.id, type: f.type, value: (d as Extract<Decision, { kind: 'fill' }>).value, ...(file ? { file } : {}) };
+        });
       const outcomes = await fillFrame(tabId, frameId, items);
       await patchRun(tabId, (s) => {
         for (const o of outcomes) {
           const row = s.rows.find((r) => r.step === step && r.frameId === frameId && r.fieldId === o.id);
           if (row && o.status !== 'filled') Object.assign(row, { status: o.status, reason: o.reason ?? o.status, value: undefined });
+          if (row?.type === 'file' && o.status === 'filled') uploaded.add(row.label);
         }
       });
     }
@@ -250,6 +260,7 @@ async function waitForChange(tabId: number, before: string): Promise<boolean> {
 }
 
 async function drive(tabId: number) {
+  let starts = 0; // Apply, then Workday's Apply Manually; more means something is looping
   try {
     for (;;) {
       let s = await loadRun(tabId);
@@ -262,8 +273,21 @@ async function drive(tabId: number) {
       if (!ids.length) throw new Error('No application form found in this tab. Reload the page and try again.');
       const top = ids[0]!;
       const info = PageInfo.parse(await send(tabId, top, { type: 'page/info' }));
-      if (new URL(info.url).host !== s.startHost) throw new Error('This tab moved to a different site. Start a new run.');
+      if (new URL(info.url).host !== s.startHost) {
+        // "Apply" on a company page often opens the ATS on its own site: fine before any step is filled.
+        if (!(starts && !s.steps.length)) throw new Error('This tab moved to a different site. Start a new run.');
+        s = (await patchRun(tabId, (x) => ((x.startHost = new URL(info.url).host), (x.page = info))))!;
+      }
       const here = await nav(tabId, top);
+      // A job description page: open the application first (never once a step has been filled).
+      if (!s.steps.length && starts < 2) {
+        const st = StartReply.parse(await send(tabId, top, { type: 'page/start' }).catch(() => ({ clicked: false, evidence: '' })));
+        if (st.clicked) {
+          starts++;
+          await waitForChange(tabId, here.fingerprint);
+          continue;
+        }
+      }
       const last = s.steps.at(-1);
       const step = last?.fingerprint === here.fingerprint ? s.steps.length : s.steps.length + 1;
       if (step > MAX_STEPS) return pause(tabId, 'too_many_steps');
@@ -307,7 +331,12 @@ async function drive(tabId: number) {
 }
 
 export async function startRun(tabId: number, resumeId: string) {
-  const ids = await waitForFrames(tabId, 2000);
+  let ids = await waitForFrames(tabId, 2000);
+  if (!ids.length) {
+    // A tab opened before the extension was (re)loaded has no script yet: add it where we have access.
+    await browser.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['/content-scripts/content.js'] }).catch(() => {});
+    ids = await waitForFrames(tabId, 3000);
+  }
   const info = ids.length ? await send(tabId, ids[0]!, { type: 'page/info' }).then((r) => PageInfo.parse(r)).catch(() => null) : null;
   await browser.storage.session.remove(controlKey(tabId));
   await saveRun({
@@ -352,7 +381,7 @@ export async function fillOne(tabId: number, key: string, value: string, ai = fa
   if (!s || !row) return;
   // Hard rule 5: signatures, attestations, passwords and IDs are typed by me on the page, never relayed.
   if (row.field && sensitivityOf(row.field) === 'left_to_you') return;
-  const file = row.type === 'file' ? await fileFor(s) : undefined;
+  const file = row.type === 'file' ? await fileFor(s, row.field) : undefined;
   const [o] = await fillFrame(tabId, row.frameId, [{ id: row.fieldId, type: row.type, value, ...(file ? { file } : {}) }]);
   const done = await patchRun(tabId, (x) => {
     const r = x.rows.find((y) => y.key === key);

@@ -24,7 +24,7 @@ const stored = () => page.evaluate(() => chrome.storage.local.get(null)) as Prom
 for (const file of ['b-two-column.pdf', 'c-docx.docx']) {
   test(`adds a resume from ${file}: correct, review diff, apply`, async () => {
     await page.getByRole('tab', { name: 'Resumes' }).click();
-    await page.locator('input[type=file]').last().setInputFiles(`fixtures/resumes/${file}`);
+    await page.getByLabel('Add resume (PDF or DOCX)').setInputFiles(`fixtures/resumes/${file}`);
 
     // Correction screen, parsed in the browser (pdfjs worker under the extension CSP).
     await expect(page.getByLabel('Company').first()).toHaveValue('Northwind Analytics');

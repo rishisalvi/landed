@@ -8,8 +8,10 @@ import { loadSavedAnswers, saveSavedAnswers } from '@/rules/saved';
 // until I click Insert (hard rules 2 and 3).
 
 const TEXTUAL = new Set(['text', 'textarea', 'richtext']);
+// An optional box skipped on purpose can still be answered if I choose to.
+export const optionalSkip = (r: Row) => r.status === 'skipped' && r.reason === 'Optional: skipped';
 export const draftable = (r: Row) =>
-  TEXTUAL.has(r.type) && (r.status === 'needs_user' || r.status === 'ask' || r.status === 'failed' || (r.status === 'skipped' && !!r.flag)) && aiMayAnswer(r.label, r.field);
+  TEXTUAL.has(r.type) && (r.status === 'needs_user' || r.status === 'ask' || r.status === 'failed' || (r.status === 'skipped' && !!r.flag) || optionalSkip(r)) && aiMayAnswer(r.label, r.field);
 
 interface Estimate { usd: number; month: number; cap: number | null; hasKey: boolean; aiBanned: boolean; allowed: boolean }
 interface Draft { answer: string; missingInfo: string[]; warnings: string[]; cost: number; month: number }
@@ -57,13 +59,14 @@ export function DraftBox({ row, tabId }: { row: Row; tabId: number }) {
   const latest = useRef({ send, needReason, draft });
   useEffect(() => void (latest.current = { send, needReason, draft }));
   useEffect(() => {
+    if (optionalSkip(row)) return; // "Draft all" is for Needs you only: optional boxes cost nothing unless I ask
     const onAll = () => {
       const l = latest.current;
       if (!l.needReason && !l.draft) void l.send('new');
     };
     addEventListener(DRAFT_ALL, onAll);
     return () => removeEventListener(DRAFT_ALL, onAll);
-  }, []);
+  }, [row]);
 
   if (est && !est.allowed) return null;
   if (est?.aiBanned) return <p className="muted">This page says AI-written answers are not allowed, so drafting is off here.</p>;

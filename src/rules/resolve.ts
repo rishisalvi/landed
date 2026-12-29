@@ -15,6 +15,7 @@ export interface ResolveCtx {
   runRules?: Record<string, Rule>; // "only this time"
   saved?: SavedAnswer[];
   resumeFile?: string; // name of the stored file for the picked resume
+  transcriptFile?: string;
 }
 
 type Value = string | number | boolean | string[] | null;
@@ -42,7 +43,8 @@ function eligibilityFor(m: FieldMatch, ctx: ResolveCtx) {
   const blocks = ctx.profile.eligibility;
   // Country: stated in the question, else the job's location. Never assumed from my profile.
   const country = m.country ?? ctx.jobCountry;
-  if (!country) return null;
+  // No country anywhere: my only saved block is the answer, and the caller marks it for review.
+  if (!country) return blocks.length === 1 ? blocks[0]! : null;
   const names = aliasesOf(normalize(country)); // "US" and "United States" are the same block
   return blocks.find((b) => names.includes(normalize(b.country))) ?? null;
 }
@@ -133,6 +135,7 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'transgender': return 'decline'; // no profile field: only ever declined
     case 'pronouns': return c.pronouns;
     case 'resume_file': return ctx.resumeFile ?? null; // the engine uploads the stored file itself
+    case 'transcript_file': return ctx.transcriptFile ?? null;
     case 'cover_letter': return null; // Phase 6 drafts
     default: return null;
   }
@@ -212,7 +215,22 @@ function present(v: Exclude<Value, null>, f: Field, sensitive: boolean): string 
 
 const fill = (value: string | string[], m: FieldMatch, review = false): Decision => ({ kind: 'fill', value, review, evidence: m.evidence });
 
+// Free text and uploads count as optional unless the page marks them required.
+const FREE_TEXT = new Set(['text', 'textarea', 'richtext', 'file']);
+
+// Optional free-text boxes (Twitter, "Additional information", "If other…") I have no answer for are
+// skipped quietly. Unmarked ones count as optional: if the site does require one, its own error pauses the run.
 export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
+  const d = decide(f, m, ctx);
+  const optionalText = FREE_TEXT.has(f.type) && f.required !== 'yes';
+  // Kept: fills, pauses (signatures, IDs), the site's own values, my rules, and suggestions from my saved answers.
+  const keep =
+    d.kind === 'fill' || (d.kind === 'needs_user' && d.pause && d.pause !== 'missing_required') ||
+    /^(Already|Prefilled|Rule)/.test(d.reason ?? '') || (d.kind === 'ask' && !d.reason.startsWith('Unfamiliar site'));
+  return optionalText && !keep ? { kind: 'skip', reason: 'Optional: skipped' } : d;
+}
+
+function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   const required = f.required !== 'no'; // unknown counts as required, except for demographics below
   if (!m || m.confidence < 0.6)
     return required ? { kind: 'needs_user', reason: 'No confident match', pause: 'missing_required' } : { kind: 'skip', reason: 'No confident match', flag: true };
@@ -246,7 +264,10 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
   if (policy === 'required_only' && !required) return { kind: 'skip', reason: 'Optional, and the rule is required only' };
 
   let v: Value = picked?.rule.value ?? valueOf(m, f, ctx);
-  if (blank(v)) return required ? { kind: 'needs_user', reason: 'No saved value', pause: 'missing_required' } : { kind: 'skip', reason: 'No saved value' };
+  if (blank(v)) {
+    const why = m.field === 'resume_file' ? 'No PDF is attached to this resume (Settings → Resumes)' : m.field === 'transcript_file' ? 'No transcript saved (Settings → Resumes)' : 'No saved value';
+    return required ? { kind: 'needs_user', reason: why, pause: 'missing_required' } : { kind: 'skip', reason: why };
+  }
   if (typeof v === 'boolean' && m.negated) v = !v; // "work WITHOUT sponsorship?" answers the opposite
   const shown = present(v!, f, sens !== 'none');
   const suggested = Array.isArray(shown) ? shown.join(', ') : (shown ?? String(v));
@@ -257,7 +278,8 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
   if (shown === null) return { kind: 'needs_user', reason: 'No option matches your saved answer', pause: 'missing_required' };
   // Unknown sites (generic adapter): only near-certain matches fill; the rest are suggestions.
   if (ctx.ats === 'generic' && m.confidence < 0.9) return { kind: 'ask', suggested, reason: `Unfamiliar site, not certain: ${m.evidence}` };
-  return fill(shown, m, m.confidence < 0.9);
+  const assumed = sens === 'eligibility' && !m.country && !ctx.jobCountry; // answered from my only saved country
+  return assumed ? fill(shown, { ...m, evidence: `${m.evidence}; the job's country wasn't found, so this assumes ${ctx.profile.eligibility[0]?.country}` }, true) : fill(shown, m, m.confidence < 0.9);
 }
 
 function demographic(f: Field, m: FieldMatch, ctx: ResolveCtx): Decision {
