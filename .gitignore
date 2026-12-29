@@ -1,5 +1,8 @@
 profile.yaml
-resumes/
+# Real personal files. Anchored so fixtures/resumes/ (made-up test data) is still tracked.
+/resumes/
+/*.pdf
+/*.docx
 raw-captures/
 .env*
 node_modules/
