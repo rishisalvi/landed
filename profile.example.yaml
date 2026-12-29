@@ -1,0 +1,105 @@
+# Copy to profile.yaml and fill it in. profile.yaml must stay in .gitignore.
+# Import it on the extension's options page. You don't need to show the real
+# file to Claude Code; it can build and test with this example.
+# The resume section is filled from your resume, with bullets kept verbatim.
+# Leave anything blank that you'd rather answer yourself.
+
+contact:
+  first_name: ""
+  last_name: ""
+  preferred_name: ""
+  pronouns: ""
+  email: ""
+  phone: ""            # include country code, e.g. +1 555 010 0000
+  address: { street: "", city: "", state: "", postal_code: "", country: "" }
+
+links:
+  linkedin: ""
+  github: ""
+  portfolio: ""
+  website: ""          # used for every "website" field; never paper links
+
+resume:
+  education:
+    - { school: "", degree: "", majors: [], start: "", end: "", expected: false, gpa: "", activities: [] }
+  experience:            # newest first; dates are YYYY-MM; end: null means current
+    - company: ""
+      title: ""
+      location: ""
+      start: ""
+      end: null
+      current: true
+      bullets: []
+      # optional: client, needs_review
+  publications: []       # { citation, url }
+  projects: []           # { name, context, start, end, bullets }
+  awards: []
+  skills: {}             # { "Languages": ["Python"] }
+
+education_extras:      # things often missing from a resume
+  gpa: ""
+  gpa_scale: "4.0"
+  graduation_date: ""  # YYYY-MM
+  coursework: []
+
+eligibility:           # one entry per country you apply in
+  - country: "United States"
+    authorized_to_work: null         # true / false
+    needs_sponsorship_now: null
+    needs_sponsorship_future: null
+    visa_status: ""
+  # Add another country block if needed
+
+age:
+  over_18: null
+  over_21: null
+  date_of_birth: ""    # optional; only used if a form asks for it
+
+availability:
+  earliest_start: ""   # YYYY-MM-DD or "2 weeks notice"
+  willing_to_relocate: null
+  work_modes: []       # remote, hybrid, onsite
+  travel_percent: null
+
+compensation:
+  minimum: null
+  target: null
+  currency: "USD"
+  text_answer: ""      # e.g. "Open, based on the full package"
+
+demographics:          # used only when the form requires an answer
+  gender: "decline"
+  race_ethnicity: "decline"
+  hispanic_latino: "decline"
+  veteran_status: "decline"
+  disability_status: "decline"
+
+common_answers:
+  how_did_you_hear: "Company website"
+  worked_here_before: null     # true / false; null asks you
+  relatives_at_company: null
+
+extra_facts:           # true details Claude may use in drafts
+  - ""                 # e.g. "Led a 4-person capstone; cut load time 40%"
+
+writing_style:
+  tone: "Direct, warm, specific. First person."
+  avoid: ["passionate", "synergy", "I am writing to express"]
+  sample: ""           # paste a paragraph you wrote
+
+rules:
+  default: required_only   # always | required_only | ask | never
+  fields:
+    gpa: { policy: always }
+    # gpa: { policy: always, when: { gpa_at_least: 3.5 } }
+    linkedin: { policy: always }
+    github: { policy: always }
+    portfolio: { policy: always }
+    pronouns: { policy: never }
+    cover_letter: { policy: ask }
+    salary: { policy: ask }
+    date_of_birth: { policy: ask }
+    website: { policy: always }
+    demographics: { policy: required_only }   # optional: untouched. required: decline
+  companies: {}
+    # "Example Corp": { salary: { policy: never } }
