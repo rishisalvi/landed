@@ -125,3 +125,14 @@ test('a run cut off by a worker restart is paused as interrupted, then resumes',
   expect(job.url()).toBe(`${BASE}/multi/review`);
   noSubmits();
 });
+
+test('a single-page app that changed its address without reloading still runs (Ashby "Application" tab)', async () => {
+  await job.goto(`${BASE}/multi/step2`);
+  const tabId = await tabIdFor(panel, `${BASE}/multi/step2`);
+  await job.evaluate(() => history.pushState({}, '', '/multi/step2?tab=application'));
+  await panel.evaluate((id) => chrome.storage.session.remove(`frames:${id}`), tabId); // what Chrome's "loading" event does
+  await panel.goto(`chrome-extension://${extId}/sidepanel.html?tab=${tabId}`);
+  await panel.getByRole('button', { name: 'Fill this page' }).click();
+  await expect(panel.getByRole('heading', { name: 'Ready for your review' })).toBeVisible({ timeout: 45_000 });
+  noSubmits();
+});

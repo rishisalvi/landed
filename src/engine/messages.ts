@@ -50,6 +50,7 @@ export const ToContent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('page/next'), id: z.string() }),
   z.object({ type: z.literal('page/errors') }),
   z.object({ type: z.literal('page/clear') }),
+  z.object({ type: z.literal('page/announce') }),
 ]);
 export type ToContent = z.infer<typeof ToContent>;
 

@@ -111,6 +111,9 @@ export default defineContentScript({
         case 'page/clear':
           clearMarks();
           return true;
+        case 'page/announce': // the worker lost track of frames (single-page apps navigate without reloading)
+          await browser.runtime.sendMessage({ type: 'content/ready' }).catch(() => {});
+          return true;
       }
     }
 

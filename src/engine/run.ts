@@ -39,6 +39,9 @@ export async function registerFrame(tabId: number, frameId: number) {
 }
 
 async function waitForFrames(tabId: number, ms = 5000): Promise<number[]> {
+  // No frame on record: ask every frame in the tab to check in again. Chrome reports in-page
+  // navigation (history.pushState) as "loading", which clears the list without reloading the script.
+  if (!(await frames(tabId)).length) await browser.tabs.sendMessage(tabId, { type: 'page/announce' }).catch(() => {});
   for (const end = Date.now() + ms; ; await sleep(200)) {
     const ids = await frames(tabId);
     if (ids.length || Date.now() > end) return ids;
@@ -304,7 +307,7 @@ async function drive(tabId: number) {
 }
 
 export async function startRun(tabId: number, resumeId: string) {
-  const ids = await frames(tabId);
+  const ids = await waitForFrames(tabId, 2000);
   const info = ids.length ? await send(tabId, ids[0]!, { type: 'page/info' }).then((r) => PageInfo.parse(r)).catch(() => null) : null;
   await browser.storage.session.remove(controlKey(tabId));
   await saveRun({
