@@ -7,6 +7,7 @@ import { generic } from '../generic';
 const HINTS: Record<string, string> = {
   first_name: 'first_name', last_name: 'last_name', email: 'email', phone: 'phone',
   country: 'phone_country_code', // "Country" sits in the Phone fieldset and shows "+1"
+  resume: 'resume_file', cover_letter: 'cover_letter', // their labels just say "Attach"
   'candidate-location': 'location', gender: 'gender', hispanic_ethnicity: 'hispanic_latino', veteran_status: 'veteran_status', disability_status: 'disability_status',
 };
 const hint = (field: string): FieldMatch => ({ field, confidence: 1, source: 'adapter', evidence: 'Greenhouse field id' });

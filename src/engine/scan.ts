@@ -146,6 +146,7 @@ function choiceLabel(input: HTMLInputElement): string {
 export function readValue(el: Element, type: ControlType): string | string[] | null {
   switch (type) {
     case 'radio': {
+      if (el instanceof HTMLButtonElement) return clean(toggleButtons(el).find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent) || null;
       const name = (el as HTMLInputElement).name;
       const checked = [...rootOf(el).querySelectorAll<HTMLInputElement>(`input[type=radio][name="${CSS.escape(name)}"]`)].find((r) => r.checked);
       return checked ? choiceLabel(checked) : null;
@@ -227,6 +228,12 @@ function controlType(el: Element): ControlType | null {
   return null;
 }
 
+// Yes/No as pressable buttons in one group (Ashby): the buttons of the group this one is in.
+export function toggleButtons(el: Element): HTMLButtonElement[] {
+  const group = el.closest('[role=group], [role=radiogroup]') ?? el.parentElement;
+  return group ? [...group.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')] : [];
+}
+
 let counter = 0;
 // Stable per element across rescans, so a label that changes after filling ("Resume/CV file.pdf") is the same field.
 const ids = new WeakMap<Element, string>();
@@ -289,6 +296,14 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
       ...extra,
     });
   };
+
+  // A group of 2+ pressable buttons is one single-choice question; its hidden checkbox is Ashby's own state.
+  for (const g of all.filter((e) => e.matches('[role=group], [role=radiogroup]'))) {
+    const btns = [...g.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+    if (btns.length < 2 || btns.some((b) => b.type === 'submit') || !btns.some(isVisible)) continue;
+    g.querySelectorAll('input').forEach((i) => consumed.add(i));
+    push(btns[0]!, 'radio', g, { options: btns.map((b) => clean(b.textContent)) });
+  }
 
   // Split dates and phones-with-country-code are one question each.
   for (const g of all.filter((e) => e.matches('fieldset, [role=group]'))) {

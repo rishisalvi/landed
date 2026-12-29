@@ -240,3 +240,16 @@ it('a prefilled degree that is the same degree is not flagged', () => {
   expect(resolve(field('Degree', { type: 'combobox', currentValue: 'Masters' }), { field: 'degree', confidence: 1, source: 'adapter', evidence: 'x' }, ctx)).toMatchObject({ flag: true });
   expect(resolve(field('Degree', { type: 'combobox', currentValue: 'B.A.' }), { field: 'degree', confidence: 1, source: 'adapter', evidence: 'x' }, ctx)).toMatchObject({ flag: true });
 });
+
+describe('phone country code', () => {
+  const m = { field: 'phone_country_code', confidence: 1, source: 'adapter' as const, evidence: 'x' };
+  it('carries the country, so "+1" lists shared by 25 countries pick mine', () => {
+    const { ctx } = setup((p) => ((p.contact.phone = '+1 555 010 0199'), (p.contact.address.country = 'United States')));
+    expect(resolve(field('Country', { type: 'typeahead', required: 'yes' }), m, ctx)).toMatchObject({ kind: 'fill', value: 'United States +1' });
+    expect(resolve(field('Country', { type: 'typeahead', currentValue: '+1' }), m, ctx)).toEqual({ kind: 'skip', reason: 'Already has a value' });
+  });
+  it('a bare code when no country is saved', () => {
+    const { ctx } = setup((p) => ((p.contact.phone = '+44 20 7946 0000'), (p.contact.address.country = '')));
+    expect(resolve(field('Country', { type: 'typeahead', required: 'yes' }), m, ctx)).toMatchObject({ kind: 'fill', value: '+44' });
+  });
+});

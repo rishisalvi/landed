@@ -70,7 +70,11 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'preferred_name': return c.preferred_name;
     case 'email': return c.email;
     case 'phone': return c.phone;
-    case 'phone_country_code': return c.phone.match(/^\+\d{1,3}/)?.[0] ?? null;
+    case 'phone_country_code': {
+      // "+1" alone is shared by 25 countries in a dial-code list; with the country it is one option.
+      const code = c.phone.match(/^\+\d{1,3}/)?.[0];
+      return code ? (c.address.country ? `${c.address.country} ${code}` : code) : null;
+    }
     case 'street': return c.address.street;
     case 'city': return c.address.city;
     case 'state': return c.address.state;
@@ -174,7 +178,8 @@ function sameValue(want: string, have: string): boolean {
   if (normalize(want) === normalize(have)) return true;
   const dw = want.replace(/\D/g, ''), dh = have.replace(/\D/g, '');
   if (dw.length >= 7 && dh.length >= 7 && (dw.endsWith(dh) || dh.endsWith(dw))) return true;
-  if (/^\+\d{1,3}$/.test(want.trim()) && have.includes(want.trim())) return true; // "+1" in "United States (+1)"
+  const code = (x: string) => x.match(/\+\s?(\d{1,4})\b/)?.[1];
+  if (code(want) && code(want) === code(have)) return true; // "United States +1" and "+1" or "United States (+1)"
   // "B.S." and "Bachelors"; "M.S." and "Master of Science".
   const level = (d: string) => (/^b\.?\s?[a-z]{1,3}\.?$|bachelor/i.test(d.trim()) ? 'bachelor' : /^m\.?\s?[a-z]{1,3}\.?$|master/i.test(d.trim()) ? 'master' : /^ph\.?\s?d|doctor/i.test(d.trim()) ? 'doctor' : '');
   const generic = (d: string) => /^(bachelor|master|doctor)'?s?( degree)?$|^doctorate$/i.test(d.trim());

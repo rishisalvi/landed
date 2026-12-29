@@ -39,7 +39,34 @@ const US_STATES: Record<string, string> = {
 };
 for (const [abbr, name] of Object.entries(US_STATES)) ALIASES.push([name, abbr]);
 
-export const aliasesOf = (n: string) => ALIASES.find((a) => a.includes(n)) ?? [n];
+// Every list the word is in: "ca" is both Canada and California, and the caller's other parts decide.
+export const aliasesOf = (n: string) => {
+  const all = ALIASES.filter((a) => a.includes(n)).flat();
+  return all.length ? [...new Set(all)] : [n];
+};
+
+// "+1" in "United States +1" or "United States (+1)". normalize() drops the "+", so read the raw text.
+const codeOf = (s: string) => s.match(/\+\s?(\d{1,4})\b/)?.[1] ?? null;
+const withoutCode = (s: string) => normalize(s.replace(/\(?\+\s?\d{1,4}\)?/g, ' '));
+
+// Degree wording: "B.S.", "BS", "Bachelor of Science", "Bachelor's Degree", "Bachelors".
+function degree(s: string): { level: string; field: string } | null {
+  const n = normalize(s.replace(/\./g, ''));
+  const abbr = n.match(/^(b|m)(s|a|eng|e|ba|fa|sc)$/);
+  if (abbr) return { level: abbr[1] === 'b' ? 'bachelor' : 'master', field: abbr[2]!.startsWith('s') || abbr[2] === 'sc' ? 'science' : abbr[2]!.startsWith('e') ? 'engineering' : abbr[2] === 'ba' ? 'business' : abbr[2] === 'fa' ? 'fine arts' : 'arts' };
+  if (/^(phd|ph d|doctorate)\b/.test(n)) return { level: 'doctor', field: '' };
+  const m = n.match(/^(bachelor|master|doctor|associate)s?( degree)?( of ([a-z ]+?))?( degree)?$/);
+  return m ? { level: m[1]!, field: m[4] ?? '' } : null;
+}
+
+// Same words, ignoring "&"/"and", "of"/"the", plurals and order: "EE & Computer Sciences" = "EE and Computer Science".
+const UC = /^uc\s+(.+)$/;
+function canonical(s: string): string {
+  let n = normalize(s.replace(/&/g, ' and '));
+  const uc = n.match(UC);
+  if (uc) n = `university california ${uc[1]}`;
+  return n.split(' ').filter((w) => !['and', 'of', 'the', 'at'].includes(w)).map((w) => w.replace(/(?<=[a-z]{3})s$/, '')).sort().join(' ');
+}
 
 // "3 years" fits "2-4 years", "3+ years", "less than 5 years".
 function inRange(value: number, option: string): boolean {
@@ -67,6 +94,39 @@ export function matchOption(value: string | boolean | number, options: string[],
   const alias = aliasesOf(v);
   const viaAlias = real.filter((o) => alias.includes(normalize(o)));
   if (viaAlias.length) return one(viaAlias);
+
+  // Country with a phone code. A bare "+1" is shared by many countries, so only a single hit counts.
+  const code = codeOf(value);
+  const name = withoutCode(value);
+  if (code) {
+    const sameCode = real.filter((o) => codeOf(o) === code);
+    const named = name ? sameCode.filter((o) => aliasesOf(name).includes(withoutCode(o))) : [];
+    if (named.length) return one(named);
+    if (sameCode.every((o) => withoutCode(o) === '')) return one(sameCode); // a list of bare codes
+    return null;
+  }
+  const noCode = real.filter((o) => codeOf(o) && aliasesOf(v).includes(withoutCode(o)));
+  if (noCode.length) return one(noCode);
+
+  // "Yes" / "No" against "Yes, I am authorized…" / "No, I will not…".
+  if (/^(yes|no)$/.test(v)) {
+    const hits = real.filter((o) => polarity(o) === (v === 'yes'));
+    if (hits.length) return one(hits);
+  }
+
+  const d = degree(value);
+  if (d) {
+    const same = real.filter((o) => degree(o)?.level === d.level);
+    const exactField = same.filter((o) => degree(o)!.field === d.field);
+    if (exactField.length) return one(exactField);
+    const generic = same.filter((o) => degree(o)!.field === '');
+    if (generic.length) return one(generic); // "Bachelor's Degree" fits any bachelor's; "Bachelor of Arts" never fits a B.S.
+    if (!d.field && same.length) return one(same);
+  }
+
+  const c = canonical(value);
+  const same = real.filter((o) => canonical(o) === c);
+  if (same.length) return one(same);
   const years = v.match(/^(\d+(?:\.\d+)?) (years?|yrs?)$/);
   if (years && !opts.sensitive) return one(real.filter((o) => inRange(Number(years[1]), o)));
   // Never "Other" or the closest option for sensitive fields.
@@ -77,6 +137,9 @@ export function matchOption(value: string | boolean | number, options: string[],
 export function pickTypeahead(value: string, options: string[]): string | null {
   const direct = matchOption(value, options);
   if (direct) return direct;
+  // "UC Berkeley" against "University of California, Berkeley": compare without the comma.
+  const joined = options.filter((o) => canonical(o.replace(/,/g, ' ')) === canonical(value));
+  if (joined.length === 1) return joined[0]!;
   const [first = '', ...rest] = value.split(',').map(normalize);
   const parts = (o: string) => o.split(',').map(normalize);
   const hits = options.filter((o) => {

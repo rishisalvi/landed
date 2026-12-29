@@ -44,3 +44,32 @@ describe('pickTypeahead', () => {
     expect(pickTypeahead(value, options)).toBe(expected);
   });
 });
+
+describe('real-site wording (Greenhouse, Ashby, Workday)', () => {
+  it('CA is California in a US location, not Canada', () => {
+    expect(pickTypeahead('Cupertino, CA', ['Cupertino, California, United States', 'Cupertino, Texas, United States'])).toBe('Cupertino, California, United States');
+    expect(pickTypeahead('Cupertino, CA', ['Cupertino, CA, USA'])).toBe('Cupertino, CA, USA');
+  });
+  it('a saved Yes/No string still picks a long Yes/No option', () => {
+    expect(matchOption('Yes', ['Yes, I am authorized to work in the US', 'No, I am not authorized'])).toBe('Yes, I am authorized to work in the US');
+    expect(matchOption('No', ['Yes, I will require sponsorship', 'No, I will not require sponsorship'])).toBe('No, I will not require sponsorship');
+  });
+  it('a country with a phone code: one option only, never another +1 country', () => {
+    const opts = ['United States +1', 'American Samoa +1', 'Canada +1', 'United Kingdom +44'];
+    expect(matchOption('United States +1', opts)).toBe('United States +1');
+    expect(matchOption('United States', ['United States (+1)', 'Canada (+1)'])).toBe('United States (+1)');
+    expect(matchOption('United States +1', ['+1', '+44'])).toBe('+1');
+    expect(matchOption('+1', opts)).toBeNull(); // 3 countries share +1
+  });
+  it('degrees: B.S. picks Bachelor of Science or a lone Bachelor option, never B.A.', () => {
+    expect(matchOption('B.S.', ['Bachelor of Arts', 'Bachelor of Science', 'Master of Science'])).toBe('Bachelor of Science');
+    expect(matchOption('B.S.', ["Associate's Degree", "Bachelor's Degree", "Master's Degree"])).toBe("Bachelor's Degree");
+    expect(matchOption('Bachelor of Science', ['Bachelors', 'Masters', 'PhD'])).toBe('Bachelors');
+    expect(matchOption('B.S.', ['Bachelor of Arts', 'Master of Science'])).toBeNull();
+  });
+  it('majors and schools written differently', () => {
+    expect(matchOption('Electrical Engineering & Computer Sciences', ['Electrical Engineering and Computer Science', 'Computer Science'])).toBe('Electrical Engineering and Computer Science');
+    expect(matchOption('UC Berkeley', ['University of California, Berkeley', 'University of California, Los Angeles'])).toBe('University of California, Berkeley');
+    expect(pickTypeahead('UC Berkeley', ['University of California, Berkeley', 'Berkeley College'])).toBe('University of California, Berkeley');
+  });
+});

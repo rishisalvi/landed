@@ -301,3 +301,41 @@ describe('repeated blocks and segmented dates (Workday)', () => {
     expect(s.fields[0]).toMatchObject({ label: 'Country', currentValue: '+1' });
   });
 });
+
+describe('real-site controls', () => {
+  it('Ashby Yes/No toggle buttons are one question, read and filled like radios', async () => {
+    const s = page(`<div class="fieldEntry"><label>Will you now or in the future require sponsorship?</label>
+      <div role="group"><button type="button" aria-pressed="false">Yes</button><button type="button" aria-pressed="false">No</button><input type="checkbox" tabindex="-1" name="q1"></div></div>`);
+    expect(s.fields.map((f) => [f.label, f.type, f.options])).toEqual([['Will you now or in the future require sponsorship?', 'radio', ['Yes', 'No']]]);
+    const [yes, no] = [...document.querySelectorAll('button')];
+    yes!.addEventListener('click', () => yes!.setAttribute('aria-pressed', 'true'));
+    no!.addEventListener('click', () => no!.setAttribute('aria-pressed', 'true'));
+    const f = s.fields[0]!;
+    const r = await fillOne(s.els.get(f.id)!, { id: f.id, type: "radio", value: "No" });
+    expect(r).toMatchObject({ status: "filled" });
+    expect(no!.getAttribute('aria-pressed')).toBe('true');
+  });
+  it('a dropdown that opens only on a full pointer sequence (react-select) still opens', async () => {
+    document.body.innerHTML = `<label id="l" for="c">Authorized?</label><div class="select__control"><div class="select__single-value"></div><input id="c" role="combobox" aria-labelledby="l"></div><div id="menu"></div>`;
+    const input = document.getElementById('c')!;
+    let down = false;
+    input.closest('.select__control')!.addEventListener('pointerdown', () => (down = true));
+    input.closest('.select__control')!.addEventListener('mousedown', () => {
+      if (!down) return; // like react-select on Greenhouse: mousedown alone does nothing
+      input.setAttribute('aria-controls', 'menu');
+      document.getElementById('menu')!.innerHTML = '<div role="option">Yes</div><div role="option">No</div>';
+      for (const o of document.querySelectorAll('[role=option]')) o.addEventListener('click', () => (document.querySelector('.select__single-value')!.textContent = o.textContent));
+    });
+    expect(await fillOne(input, { id: 'c', type: 'combobox', value: 'Yes' })).toMatchObject({ status: 'filled' });
+  });
+  it('a resume upload whose input the page replaces counts as filled when the file name shows', async () => {
+    document.body.innerHTML = `<div id="z"><input id="resume" type="file"></div>`;
+    const input = document.getElementById('resume') as HTMLInputElement;
+    // jsdom has no DataTransfer or settable FileList; Chrome does.
+    (globalThis as { DataTransfer?: unknown }).DataTransfer = class { files = [] as unknown as FileList; items = { add() {} }; };
+    Object.defineProperty(input, 'files', { set() {}, get: () => [] });
+    input.addEventListener('change', () => (document.getElementById('z')!.innerHTML = '<span>jordan.pdf</span><input id="resume" type="file">'));
+    const out = await fillOne(input, { id: 'resume', type: 'file', value: 'jordan.pdf', file: { name: 'jordan.pdf', mime: 'application/pdf', dataB64: btoa('%PDF') } });
+    expect(out).toMatchObject({ status: 'filled' });
+  });
+});

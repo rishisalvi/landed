@@ -1,6 +1,6 @@
 import { normalize } from '@/rules/normalize';
 import { matchOption, pickTypeahead } from '@/rules/options';
-import { checkboxGroup, readValue } from './scan';
+import { checkboxGroup, readValue, toggleButtons } from './scan';
 import type { ControlType } from './types';
 
 // Sets controls the way a page's framework will accept, then verifies. A value on screen is not proof:
@@ -25,7 +25,7 @@ export interface FillOutcome {
 }
 
 // Resolves once the DOM has been quiet for `quiet` ms, or after `max` ms. No fixed sleeps.
-export function settle(root: Node, quiet = 120, max = 2000): Promise<void> {
+export function settle(root: Node, quiet = 60, max = 700): Promise<void> {
   return new Promise((resolve) => {
     let t: ReturnType<typeof setTimeout>;
     const done = () => (obs.disconnect(), clearTimeout(t), clearTimeout(cap), resolve());
@@ -64,11 +64,45 @@ export function safeClick(el: Element, mousedown = false): void {
   const label = el.closest('label');
   if (isSubmitLike(el) || (label?.control && isSubmitLike(label.control))) throw new Error('Refused to click a control that could submit or navigate');
   if (mousedown) {
-    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+    // React dropdowns (react-select on Greenhouse) open only on the full sequence a real click makes.
+    const Pointer = typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
+    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+      const init = { bubbles: true, cancelable: true, composed: true, button: 0, buttons: t.endsWith('down') ? 1 : 0, pointerType: 'mouse', isPrimary: true };
+      const make = (view: Window | null) => (t.startsWith('pointer') ? new Pointer(t, { ...init, view }) : new MouseEvent(t, { ...init, view }));
+      let ev: MouseEvent;
+      try {
+        ev = make(el.ownerDocument.defaultView);
+      } catch {
+        ev = make(null); // test DOMs refuse the window from another realm
+      }
+      el.dispatchEvent(ev);
+    }
   }
   (el as HTMLElement).click();
 }
+
+// While I click in the side panel, the page itself isn't focused, so focus() and blur() fire no
+// events, and pages that open menus or save values on focus/blur never notice. Send them ourselves.
+function focusOn(el: Element) {
+  (el as HTMLElement).focus();
+  if (el.ownerDocument.hasFocus()) return;
+  el.dispatchEvent(new FocusEvent('focus'));
+  el.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+}
+function blurOff(el: Element) {
+  const had = el.ownerDocument.activeElement === el;
+  (el as HTMLElement).blur();
+  if (!had || el.ownerDocument.hasFocus()) return;
+  el.dispatchEvent(new FocusEvent('blur'));
+  el.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }));
+}
+
+// Wait on the field's own surroundings, not the whole page: busy pages never go quiet.
+const near = (el: Element): Node => {
+  let n: Element = el;
+  for (let i = 0; i < 4 && n.parentElement && n.parentElement !== n.ownerDocument.body; i++) n = n.parentElement;
+  return n;
+};
 
 const fire = (el: Element, ...types: string[]) => types.forEach((t) => el.dispatchEvent(new Event(t, { bubbles: true })));
 
@@ -79,7 +113,7 @@ export function setNative(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelec
 }
 
 function typeText(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
-  el.focus();
+  focusOn(el);
   setNative(el, value);
   fire(el, 'input', 'change');
 }
@@ -132,7 +166,7 @@ function setPart(ctl: Element, want: string, monthIndex?: number) {
     return true;
   }
   typeText(ctl as HTMLInputElement, want);
-  (ctl as HTMLElement).blur();
+  blurOff(ctl);
   return true;
 }
 
@@ -153,6 +187,15 @@ function partHolds(ctl: Element | undefined, n: string | undefined, monthIndex?:
   return Number(v) === Number(n);
 }
 
+// What to type into a search box, best first: "United States +1" → itself, then "United States";
+// "Cupertino, CA" → "Cupertino"; "UC Berkeley" → also "Berkeley" (the list says "University of California, Berkeley").
+export function searches(v: string): string[] {
+  const head = v.split(',')[0]!.trim();
+  const noCode = head.replace(/\(?\+\s?\d{1,4}\)?/g, '').trim();
+  const longest = noCode.split(/\s+/).filter((w) => !/^(uc|of|the|and|&|university|college)$/i.test(w)).sort((a, b) => b.length - a.length)[0] ?? '';
+  return [...new Set([/\+\d/.test(v) ? v.trim() : head, noCode, longest].filter((q) => q.length >= 2))];
+}
+
 // Returns an early outcome, the exact text the page should now show (pickers), or null.
 async function apply(el: Element, item: FillItem): Promise<FillOutcome | string | null> {
   const value = item.value;
@@ -162,7 +205,7 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
     case 'textarea':
     case 'number': {
       typeText(el as HTMLInputElement, one(value));
-      (el as HTMLElement).blur();
+      blurOff(el);
       return null;
     }
     case 'date': {
@@ -171,17 +214,17 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
       const ok = input.type === 'month' ? /^\d{4}-\d{2}$/.test(v) : /^\d{4}-\d{2}-\d{2}$/.test(v);
       if (!ok) return { id: item.id, status: 'needs_user', reason: 'This date needs a format or day you have not saved' };
       typeText(input, v);
-      input.blur();
+      blurOff(input);
       return null;
     }
     case 'select': {
       const s = el as HTMLSelectElement;
       const o = [...s.options].find((o) => normalize(o.text) === normalize(one(value)));
       if (!o) return { id: item.id, status: 'needs_user', reason: 'Option not found on the page' };
-      s.focus();
+      focusOn(s);
       setNative(s, o.value);
       fire(s, 'input', 'change');
-      s.blur();
+      blurOff(s);
       return null;
     }
     case 'multiselect': {
@@ -192,6 +235,14 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
       return null;
     }
     case 'radio': {
+      if (el instanceof HTMLButtonElement) {
+        const btns = toggleButtons(el);
+        const pick = matchOption(one(value), btns.map((b) => (b.textContent ?? '').trim()));
+        const target = btns.find((b) => (b.textContent ?? '').trim() === pick);
+        if (!target) return { id: item.id, status: 'needs_user', reason: 'Choice not found on the page' };
+        if (target.getAttribute('aria-pressed') !== 'true') safeClick(target, true);
+        return null;
+      }
       const target = choices(el as HTMLInputElement).find((r) => choiceText(r) === normalize(one(value)));
       if (!target) return { id: item.id, status: 'needs_user', reason: 'Choice not found on the page' };
       setChecked(target, true);
@@ -207,6 +258,7 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
     }
     case 'combobox': {
       remember(el);
+      focusOn(el);
       safeClick(el, true);
       let opts = await waitFor(doc, () => optionsOf(el).length && optionsOf(el));
       if (!opts) {
@@ -226,21 +278,26 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
     case 'typeahead': {
       const input = el as HTMLInputElement;
       const v = one(value);
-      remember(input);
-      typeText(input, v.split(',')[0]!.trim());
-      // Wait for results, then for them to stop changing.
-      await waitFor(doc, () => optionsOf(input).length > 0, 3000);
-      await settle(doc, 250, 3000);
-      const opts = optionsOf(input);
-      const texts = opts.map((o) => (o.textContent ?? '').trim());
-      const pick = pickTypeahead(v, texts);
-      if (!pick) {
-        typeText(input, ''); // never leave raw text behind
-        input.blur();
-        return { id: item.id, status: 'needs_user', reason: 'No confident match in the suggestions' };
+      for (const [i, q] of searches(v).entries()) {
+        remember(input);
+        focusOn(input);
+        safeClick(input, true); // opens lists that show options on click
+        typeText(input, q);
+        // Wait for results (they may come from the network), then for the list to stop changing.
+        const first = await waitFor(doc, () => optionsOf(input)[0], i ? 1500 : 3000);
+        if (first?.parentElement) await settle(first.parentElement, 150, 1500);
+        const opts = optionsOf(input);
+        const texts = opts.map((o) => (o.textContent ?? '').trim());
+        const pick = pickTypeahead(v, texts);
+        if (pick) {
+          safeClick(opts[texts.indexOf(pick)]!, true);
+          return pick;
+        }
       }
-      safeClick(opts[texts.indexOf(pick)]!, true);
-      return pick;
+      typeText(input, ''); // never leave raw text behind
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      blurOff(input);
+      return { id: item.id, status: 'needs_user', reason: 'No confident match in the suggestions' };
     }
     case 'date_split': {
       const m = one(value).match(DATE);
@@ -265,7 +322,7 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
         fire(code, 'input', 'change');
       }
       typeText(tel, code && cc ? full.slice(cc[0].length).trim() : full);
-      tel.blur();
+      blurOff(tel);
       return null;
     }
     case 'file': {
@@ -276,7 +333,7 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
       dt.items.add(new File([bytes], item.file.name, { type: item.file.mime }));
       input.files = dt.files;
       fire(input, 'input', 'change');
-      await settle(doc);
+      await settle(near(input), 100, 1500);
       if (!doc.body.textContent?.includes(item.file.name)) {
         // Some uploaders only listen for a drop on their zone.
         const zone = input.closest('label, [class*=drop], [data-dropzone]') ?? input.parentElement!;
@@ -286,11 +343,11 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
     }
     case 'richtext': {
       const box = el as HTMLElement;
-      box.focus();
+      focusOn(box);
       doc.getSelection()?.selectAllChildren(box);
       // Real input events, not innerHTML, so the editor's model updates.
       doc.execCommand('insertText', false, one(value));
-      box.blur();
+      blurOff(box);
       return null;
     }
   }
@@ -331,8 +388,12 @@ export async function fillOne(el: Element, item: FillItem): Promise<FillOutcome>
     return { id: item.id, status: 'failed', reason: (e as Error).message };
   }
   if (r && typeof r === 'object') return r;
-  await settle(el.ownerDocument);
-  if (!el.isConnected) return { id: item.id, status: 'failed', reason: 'The field was replaced while filling' };
+  await settle(near(el));
+  if (!el.isConnected) {
+    // Uploaders (Greenhouse) swap in a fresh input once they take the file and show its name.
+    if (item.type === 'file' && item.file && el.ownerDocument.body.textContent?.includes(item.file.name)) return { id: item.id, status: 'filled' };
+    return { id: item.id, status: 'failed', reason: 'The field was replaced while filling' };
+  }
   const err = errorShown(el);
   if (err) return { id: item.id, status: 'failed', reason: err };
   return holds(el, item, r) ? { id: item.id, status: 'filled' } : { id: item.id, status: 'failed', reason: 'The page did not keep the value' };
