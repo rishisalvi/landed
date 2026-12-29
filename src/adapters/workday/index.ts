@@ -53,6 +53,13 @@ export const workday: Adapter = {
   }),
   refine: (f, el) => {
     if (el.closest('[data-automation-id="utilityMenuButton"], header, [data-automation-id="header"]')) return null; // language and account menus
+    // The Resume/CV upload has no label of its own. A file already listed beside it (Use My Last Application,
+    // or an earlier visit) counts as an answer, so it isn't uploaded twice.
+    if (el.matches('input[type=file][data-automation-id="file-upload-input-ref"]')) {
+      const zone = el.closest('[data-automation-id*="attachments" i], [data-automation-id^="formField-"], section, [role=group]') ?? el.parentElement?.parentElement;
+      const listed = zone?.querySelector('[data-automation-id="file-upload-item"]')?.textContent?.trim();
+      return { ...f, label: f.label || 'Resume/CV', hint: hint('resume_file'), ...(listed ? { currentValue: listed } : {}) };
+    }
     const box = el.closest('[data-automation-id^="formField-"]')?.getAttribute('data-automation-id') ?? '';
     const hit = FIELD.find(([re]) => re.test(box));
     return hit ? { ...f, hint: hint(hit[1]) } : f;

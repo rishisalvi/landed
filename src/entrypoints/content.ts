@@ -89,8 +89,9 @@ export default defineContentScript({
         }
         case 'page/start': {
           // Only a page with no form on it: a job description, or Workday's Apply Manually choice.
-          const formish = scan(document).fields.filter((f) => !/\b(search|keywords?|job alerts?|newsletter|subscribe)\b/i.test(f.label));
-          if (formish.length) return { clicked: false, evidence: 'The page already has a form' };
+          // A search box, a job-alert email or a cookie toggle on a job page isn't the application.
+          const formish = scan(document).fields.filter((f) => f.type !== 'checkbox' && !/\b(search|keywords?|alerts?|newsletter|subscribe|talent (community|network)|cookies?)\b/i.test(`${f.label} ${f.section ?? ''}`));
+          if (formish.length >= 3 || formish.some((f) => f.type === 'file')) return { clicked: false, evidence: 'The page already has a form' };
           const s = findStart(document, visible);
           if (!s || stopped) return { clicked: false, evidence: 'No start button' };
           return { clicked: clickStart(s.el, document), evidence: s.evidence };

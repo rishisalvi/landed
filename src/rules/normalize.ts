@@ -2,6 +2,8 @@
 export const normalize = (s: string) =>
   s
     .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // résumé → resume
     .replace(/[’‘`]/g, "'")
     .replace(/\((required|optional)\)/g, ' ')
     .replace(/'/g, '')

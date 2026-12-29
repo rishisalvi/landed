@@ -22,6 +22,7 @@ const serve = {
   [`${BASE}/trap/validation`]: 'fixtures/traps/validation.html',
   [`${BASE}/trap/sign-in`]: 'fixtures/traps/sign-in.html',
   [`${BASE}/trap/choices`]: 'fixtures/traps/choices.html',
+  [`${BASE}/trap/typed`]: 'fixtures/traps/typed.html',
   [`${BASE}/kitchen-sink`]: 'fixtures/kitchen-sink/index.html',
   [`${BASE}/multi/job`]: 'fixtures/multi-step/job.html',
   [`${BASE}/uploads`]: 'fixtures/uploads/index.html',
@@ -116,6 +117,16 @@ test('a step waiting on my yes/no answers and the terms box carries on once I ha
   expect(job.url()).toContain('/trap/choices'); // one of two is not enough
   await job.locator('input[name=terms]').check();
   await expect(job).toHaveURL(/\/multi\/review/, { timeout: 15_000 });
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
+  noSubmits();
+});
+
+test('one Fill per application: after I answer a question and click Continue myself, it fills the next steps too', async () => {
+  const tabId = await openAndRun('/trap/typed');
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 20_000 }).toBe('paused');
+  await job.locator('#q').fill('Teal-ish');
+  await job.locator('#next').click(); // my click, not the extension's
+  await expect(job).toHaveURL(/\/multi\/review/, { timeout: 30_000 }); // step 2 and 3 filled and passed by the run
   await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
   noSubmits();
 });

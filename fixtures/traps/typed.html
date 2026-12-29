@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Typed answer (fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto} label{display:block;margin:8px 0}</style></head><body>
+<h1>A question only you can answer</h1><form action="/submitted" method="post">
+<label for="q">What is your favourite shade of teal? *</label><input id="q" name="q" required>
+<button type="button" id="next">Continue</button>
+</form><script>
+// SIMULATED. I type the answer and click Continue myself; the run should carry on from the next step.
+document.getElementById('next').addEventListener('click', () => { if (document.getElementById('q').value) location.href = '/multi/step2'; });
+</script></body></html>

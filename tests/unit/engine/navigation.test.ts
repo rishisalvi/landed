@@ -139,6 +139,23 @@ describe('the start-application button', () => {
     expect(find('<div role="tablist"><a role="tab" href="#">Overview</a><a role="tab" href="#">Application</a></div>')).not.toBeNull();
     expect(find('<button type="button">Start your application</button>')).not.toBeNull();
   });
+  it.each([
+    '<a href="/apply"><span>Apply Now</span> <svg></svg></a>',
+    '<a href="/apply" class="btn">Apply now →</a>',
+    '<button type="button">Apply Online</button>',
+    '<button type="button">Apply today</button>',
+    '<a href="/apply">Apply now for Software Engineer Intern</a>',
+    '<a href="/apply">Apply to this job</a>',
+    // Whole-page forms (ASP.NET, iCIMS): a link inside one navigates, it never submits
+    '<form action="/x"><h1>Engineer</h1><a href="/jobs/1/apply">Apply Now</a></form>',
+  ])('finds %s', (html) => {
+    expect(find(html)).not.toBeNull();
+  });
+  it('not: filter buttons, links to nowhere inside a form', () => {
+    expect(find('<button type="button">Apply filters</button>')).toBeNull();
+    expect(find('<form><a href="#">Apply Now</a></form>')).toBeNull();
+    expect(find('<form><a href="javascript:void(0)">Apply Now</a></form>')).toBeNull();
+  });
   it('Workday: my last application (prefilled with my own answers) first, then Apply Manually, never Autofill with Resume', () => {
     expect(find('<button>Autofill with Resume</button><button>Apply Manually</button><button>Use My Last Application</button>')?.evidence).toMatch(/Use My Last Application/);
     expect(find('<button>Autofill with Resume</button><button>Apply Manually</button>')?.evidence).toMatch(/Apply Manually/);

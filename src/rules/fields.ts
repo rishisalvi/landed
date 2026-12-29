@@ -125,7 +125,9 @@ export const FIELDS: FieldDef[] = [
   f('password', 'Password', [/\bpassword\b/, /\bpasscode\b/], { sensitivity: 'left_to_you', scope: 'any' }),
 
   // Files and long answers
-  f('resume_file', 'Resume', [/^(resume|cv|resume cv|cv resume)( upload| attachment| file)?( (no file chosen|attach|drag and drop|choose file|upload|drop)\b.*)?$/, /\b(upload|attach) (your )?(resume|cv)\b/]),
+  f('resume_file', 'Resume', [
+    // "Resume or CV", "Resume (PDF only)", "Drop your resume here", "Attach a copy of your resume"; not a headline or gap question
+    /^(?!.*\b(headline|cover|transcript|autofill|auto fill|parse|summary|text|paste|link|url|website|gaps?|title)\b)((please )?(upload|attach|drop|add|submit)( a copy of)? )?(your )?(resume|cv)( (or|and) (resume|cv)| (resume|cv))?( \S+){0,6}$/,/^(resume|cv|resume cv|cv resume)( upload| attachment| file)?( (no file chosen|attach|drag and drop|choose file|upload|drop)\b.*)?$/, /\b(upload|attach) (your )?(resume|cv)\b/]),
   f('cover_letter', 'Cover letter', [/\bcover letter\b/]),
   f('transcript_file', 'Transcript', [/\b(unofficial |official |academic )?transcripts?\b/]),
 ];

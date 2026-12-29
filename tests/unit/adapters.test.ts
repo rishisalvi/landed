@@ -85,6 +85,12 @@ describe('workday (real captures)', () => {
     expect(fields.find((f) => f.hint?.field === 'school')?.currentValue).toBe('Lakeside University');
     expect(fields.some((f) => f.label === 'Year')).toBe(false);
   });
+  it('the Resume/CV upload box (no label of its own) is the resume; one already attached is not uploaded again', () => {
+    const { fields } = load('fixtures/workday/04-my-experience-after-parse.html', 'https://example.wd5.myworkdayjobs.com/apply');
+    const up = fields.find((f) => f.type === 'file');
+    expect(up?.hint?.field).toBe('resume_file');
+    expect(up?.currentValue).toBeTruthy(); // this capture already shows an uploaded file
+  });
   it('questions: the areas-of-interest checkboxes are one question; employer support reads as sponsorship', () => {
     const { fields } = load('fixtures/workday/06-application-questions-1-of-2.html', 'https://example.wd5.myworkdayjobs.com/apply');
     const areas = fields.filter((f) => f.type === 'checkbox' && /areas of interest/i.test(f.label));

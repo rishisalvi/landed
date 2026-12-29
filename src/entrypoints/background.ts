@@ -2,7 +2,7 @@ import { handleAi } from '@/ai/worker';
 import { enableSite, pruneSites } from '@/engine/sites';
 import { onPageLoad, recordApplication } from '@/tracker/record';
 import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
-import { fillOne, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
+import { fillOne, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
 import { controlKey, framesKey, runKey } from '@/engine/state';
 
 export default defineBackground(() => {
@@ -55,7 +55,7 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
       return { ok: false, error: 'no content script in this tab' };
     case 'content/ready':
       await registerFrame(sender.tab!.id!, sender.frameId ?? 0);
-      if (!sender.frameId) void onPageLoad(sender.tab!.id!);
+      if (!sender.frameId) void onPageLoad(sender.tab!.id!).catch(() => {}).then(() => onTopFrameReady(sender.tab!.id!));
       return { ok: true };
     case 'tracker/mark':
       return (await recordApplication(msg.tabId, false)) ? { ok: true } : { ok: false, error: 'No run in this tab to record' };

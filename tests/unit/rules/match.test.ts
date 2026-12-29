@@ -249,4 +249,10 @@ describe('file fields', () => {
     expect(file('Unofficial transcript')).toBe('transcript_file');
     expect(file('Academic Transcript (PDF)')).toBe('transcript_file');
   });
+  it.each(['Resume or CV', 'Resume (PDF only)', 'Resume / CV (PDF, DOC, DOCX)', 'Your resume', 'Your CV', 'Drop your resume here', 'Résumé', 'Resume file (max 5MB)', 'Please attach your resume', 'Upload CV/Resume', 'Attach a copy of your resume'])('"%s" is the resume', (label) => {
+    expect(match({ label })?.field).toBe('resume_file');
+  });
+  it.each(['Resume headline', 'Cover letter', 'Upload your transcript', 'Autofill from resume'])('"%s" is not the resume upload', (label) => {
+    expect(match({ label })?.field).not.toBe('resume_file');
+  });
 });

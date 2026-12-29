@@ -229,6 +229,35 @@ const PAUSE_TEXT: Record<PauseReason, string> = {
 
 async function pause(tabId: number, reason: PauseReason, detail?: string) {
   await patchRun(tabId, (s) => ((s.status = 'paused'), (s.pause = { reason, detail: detail ?? PAUSE_TEXT[reason] })));
+  if (reason !== 'user' && reason !== 'too_many_steps') void followSteps(tabId);
+}
+
+// One run per application: when I move on to the next step myself (after answering what was left to me),
+// filling carries on there without another click on Fill. A new step means a new address, heading or step
+// number; a question that appears when I answer another is the same step.
+const place = (fingerprint: string) => fingerprint.split('#').slice(0, 3).join('#');
+const following = new Set<number>();
+export async function followSteps(tabId: number) {
+  if (following.has(tabId)) return;
+  following.add(tabId);
+  try {
+    for (const end = Date.now() + 30 * 60_000; Date.now() < end; await sleep(WATCH_POLL)) {
+      const s = await loadRun(tabId);
+      const waiting = s?.status === 'done' || (s?.status === 'paused' && s.pause?.reason !== 'user' && s.pause?.reason !== 'too_many_steps');
+      if (!s || !waiting || (await control(tabId)) === 'stop') return;
+      const [top] = await frames(tabId);
+      if (top === undefined) continue; // loading
+      const now = await nav(tabId, top).catch(() => null);
+      if (!now) continue;
+      const host = await send(tabId, top, { type: 'page/info' }).then((r) => new URL(PageInfo.parse(r).url).host).catch(() => '');
+      if (host !== s.startHost || s.steps.some((x) => place(x.fingerprint) === place(now.fingerprint))) continue;
+      await browser.storage.session.remove(controlKey(tabId));
+      await patchRun(tabId, (x) => ((x.status = 'running'), (x.pause = undefined), (x.lastClick = undefined)));
+      return void drive(tabId);
+    }
+  } finally {
+    following.delete(tabId);
+  }
 }
 
 function blocking(state: RunState, step: number): { reason: PauseReason; detail?: string } | null {
@@ -267,7 +296,18 @@ async function waitForChange(tabId: number, before: string): Promise<boolean> {
   return false;
 }
 
+const driving = new Set<number>();
 async function drive(tabId: number) {
+  if (driving.has(tabId)) return; // a watcher and Resume at once: one loop
+  driving.add(tabId);
+  try {
+    await driveLoop(tabId);
+  } finally {
+    driving.delete(tabId);
+  }
+}
+
+async function driveLoop(tabId: number) {
   let starts = 0; // Apply, then Workday's Apply Manually; more means something is looping
   try {
     for (;;) {
@@ -289,7 +329,12 @@ async function drive(tabId: number) {
       const here = await nav(tabId, top);
       // A job description page: open the application first (never once a step has been filled).
       if (!s.steps.length && starts < 2) {
-        const st = StartReply.parse(await send(tabId, top, { type: 'page/start' }).catch(() => ({ clicked: false, evidence: '' })));
+        // The page first, then any frame (a careers widget embedded in the company site).
+        let st = { clicked: false, evidence: '' };
+        for (const id of ids) {
+          st = StartReply.parse(await send(tabId, id, { type: 'page/start' }).catch(() => ({ clicked: false, evidence: '' })));
+          if (st.clicked) break;
+        }
         if (st.clicked) {
           starts++;
           await waitForChange(tabId, here.fingerprint);
@@ -320,7 +365,7 @@ async function drive(tabId: number) {
       }
       if (after.action === 'none') {
         await patchRun(tabId, (x) => (x.status = 'done'));
-        return;
+        return void followSteps(tabId);
       }
       const block = blocking(s, step);
       if (block) {
@@ -411,6 +456,13 @@ export async function resumeRun(tabId: number) {
   await browser.storage.session.remove(controlKey(tabId));
   await patchRun(tabId, (x) => ((x.status = 'running'), (x.pause = undefined), (x.lastClick = undefined)));
   void drive(tabId);
+}
+
+// A page finished loading in a tab with a run waiting on me: watch for the next step (the worker may have
+// restarted since the pause, losing its watchers).
+export async function onTopFrameReady(tabId: number) {
+  const s = await loadRun(tabId);
+  if (s && (s.status === 'done' || (s.status === 'paused' && s.pause?.reason !== 'user'))) void followSteps(tabId);
 }
 
 // A new worker has no run loop, so any run still marked running was cut off.

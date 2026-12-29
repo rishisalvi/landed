@@ -94,11 +94,12 @@ export function clickNext(el: HTMLElement, doc: Document, adapter?: Nav): Classi
 
 // On a job description page, the control that opens the application form. Only before any step is
 // filled (the caller checks) and only on a page with no form fields: "Apply" can also be a submit.
-const START = /^(apply|apply now|apply here|apply manually|use my last application|apply for this (job|position|role)|apply to this (job|position|role)|application|start (your |my |an )?application|begin (your |my )?application|start applying|i m interested|im interested)$/;
+const START = /^(apply|apply (now|here|online|today)( (for|to) .{1,80})?|apply manually|use my last application|apply for this (job|position|role)|apply to this (job|position|role)|application|start (your |my |an )?application|begin (your |my )?application|start applying|i m interested|im interested)$/;
+const realLink = (el: HTMLElement) => el instanceof HTMLAnchorElement && /^(https?:|\/|[\w.-]+(\/|$))/i.test(el.getAttribute('href') ?? '') && !/^javascript:/i.test(el.getAttribute('href') ?? '');
 const startable = (el: HTMLElement, doc: Document) =>
   START.test(textOf(el)) &&
   el.isConnected &&
-  !el.closest('form') &&
+  (!el.closest('form') || realLink(el)) && // a real link inside a whole-page form navigates; it never submits
   !(el instanceof HTMLInputElement) &&
   el.getAttribute('type') !== 'submit' && // marked submit: never, form or not (a button with no type outside a form submits nothing)
   !stepInfo(doc).isReview;
