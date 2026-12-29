@@ -28,6 +28,14 @@ export default defineContentScript({
       return { url: location.href, ats: a.id, job: a.jobInfo(document), viewport: { w: innerWidth, h: innerHeight }, aiBanned: AI_BANNED.test(document.body?.textContent ?? ''), confirmed: isConfirmation((document.querySelector('main, [role=main]') ?? document.body)?.textContent?.slice(0, 5000) ?? '') };
     };
 
+    // A company page that only embeds the application (a Greenhouse or Lever board in an iframe) steps aside,
+    // so the run and the panel talk to the board's frame, as they did before every site had this script.
+    const BOARD = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|icims\.com|smartrecruiters\.com|workable\.com|jobvite\.com|bamboohr\.com|recruitee\.com|teamtailor\.com)$/;
+    const hostsBoard = () =>
+      window === window.top &&
+      [...document.querySelectorAll('iframe')].some((f) => { try { return BOARD.test(new URL(f.src, location.href).hostname); } catch { return false; } }) &&
+      !scan(document).fields.some((f) => !/\b(search|keywords?|alerts?|newsletter|subscribe|cookies?)\b/i.test(f.label));
+
     const title = () => (document.querySelector('h1, h2, [role=heading]')?.textContent ?? document.title).trim().slice(0, 300);
     // What identifies a step: where we are, its heading, its step number and the questions on it.
     const fingerprint = () => {
@@ -129,7 +137,7 @@ export default defineContentScript({
           clearMarks();
           return true;
         case 'page/announce': // the worker lost track of frames (single-page apps navigate without reloading)
-          await browser.runtime.sendMessage({ type: 'content/ready' }).catch(() => {});
+          if (!hostsBoard()) await browser.runtime.sendMessage({ type: 'content/ready' }).catch(() => {});
           return true;
       }
     }
@@ -139,9 +147,10 @@ export default defineContentScript({
       if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/'))) return;
       const msg = ToContent.safeParse(raw);
       if (!msg.success) return;
+      if (msg.data.type !== 'hello' && msg.data.type !== 'page/announce' && hostsBoard()) return; // the board's frame answers
       handle(msg.data).then(sendResponse, (e: Error) => sendResponse({ error: e.message }));
       return true;
     });
-    void browser.runtime.sendMessage({ type: 'content/ready' }).catch(() => {});
+    if (!hostsBoard()) void browser.runtime.sendMessage({ type: 'content/ready' }).catch(() => {});
   },
 });
