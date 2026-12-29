@@ -148,8 +148,7 @@ function App() {
       const [p, r] = await Promise.all([pageInfo(id), loadRun(id)]);
       setPage(p);
       setDup(p ? findDuplicate(await loadApplications(), { url: p.url, company: p.job.company, role: p.job.role }) : undefined);
-      setResumeId(r?.resumeId ?? pickResume(profile?.resumes ?? [], p));
-      setRun(r);
+      setResumeId(r?.resumeId ?? pickResume(profile?.resumes ?? [], p)); // the run itself is set by the listener below, so a stale read can't win
     };
     void load();
     const onTab = () => void load();
@@ -165,6 +164,7 @@ function App() {
       if (k in changes) setRun((changes[k]!.newValue as RunState | undefined) ?? null);
     };
     browser.storage.session.onChanged.addListener(onChange);
+    void loadRun(tabId).then(setRun); // catch a change made between the first read and this listener
     return () => browser.storage.session.onChanged.removeListener(onChange);
   }, [tabId]);
 
