@@ -2,7 +2,7 @@ import { handleAi } from '@/ai/worker';
 import { enableSite, pruneSites } from '@/engine/sites';
 import { onPageLoad, recordApplication } from '@/tracker/record';
 import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
-import { fillOne, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
+import { fillOne, noteAnswer, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
 import { controlKey, framesKey, runKey } from '@/engine/state';
 
 export default defineBackground(() => {
@@ -28,9 +28,9 @@ export default defineBackground(() => {
       sendResponse({ ok: false, error: 'bad message' } satisfies WorkerReply);
       return;
     }
-    // Content scripts may only announce themselves; everything else must come from extension pages.
+    // Content scripts may only announce themselves and report my own answers; everything else must come from extension pages.
     const fromPage = !sender.url?.startsWith(browser.runtime.getURL('/')); // extension pages can be tabs too
-    if (fromPage !== (msg.data.type === 'content/ready')) {
+    if (fromPage !== (msg.data.type === 'content/ready' || msg.data.type === 'content/answered')) {
       sendResponse({ ok: false, error: 'not allowed' } satisfies WorkerReply);
       return;
     }
@@ -53,6 +53,9 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
         }
       }
       return { ok: false, error: 'no content script in this tab' };
+    case 'content/answered':
+      await noteAnswer(sender.tab!.id!, msg.label, msg.fieldType, msg.value);
+      return { ok: true };
     case 'content/ready':
       await registerFrame(sender.tab!.id!, sender.frameId ?? 0);
       if (!sender.frameId) void onPageLoad(sender.tab!.id!).catch(() => {}).then(() => onTopFrameReady(sender.tab!.id!));

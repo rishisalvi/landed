@@ -1,3 +1,4 @@
+import { learnable, rememberAnswers } from '@/rules/saved';
 import type { z } from 'zod';
 import type { CustomField } from '@/profile/schema';
 import { loadProfile, saveProfile, StoredFile, TRANSCRIPT_ID } from '@/profile/store';
@@ -251,6 +252,7 @@ export async function followSteps(tabId: number) {
       if (!now) continue;
       const host = await send(tabId, top, { type: 'page/info' }).then((r) => new URL(PageInfo.parse(r).url).host).catch(() => '');
       if (host !== s.startHost || s.steps.some((x) => place(x.fingerprint) === place(now.fingerprint))) continue;
+      await learnMine(tabId);
       await browser.storage.session.remove(controlKey(tabId));
       await patchRun(tabId, (x) => ((x.status = 'running'), (x.pause = undefined), (x.lastClick = undefined)));
       return void drive(tabId);
@@ -296,6 +298,44 @@ async function waitForChange(tabId: number, before: string): Promise<boolean> {
   return false;
 }
 
+// Apply buttons that open the application with window.open: Chrome blocks that popup (the click isn't mine),
+// and the run lives in this tab anyway. For a few seconds, window.open loads the address here instead.
+async function sameTabOpens(tabId: number, frameIds: number[]) {
+  // Only frames that have our script (a frame that never finishes loading would hold this up), and never long.
+  const done = browser.scripting
+    .executeScript({
+      target: { tabId, frameIds },
+      world: 'MAIN',
+      func: () => {
+        const open = window.open;
+        window.open = (url?: string | URL) => (url && location.assign(String(url)), window);
+        setTimeout(() => (window.open = open), 4000);
+      },
+    })
+    .catch(() => {});
+  await Promise.race([done, sleep(1000)]);
+}
+
+// What I answered myself on the page while the run waited on me, for the questions it left to me: learned so
+// the same question is filled next time (learnable() keeps out sensitive, per-job and long answers).
+export async function noteAnswer(tabId: number, label: string, type: string, value: string) {
+  const s = await loadRun(tabId);
+  if (!s || (s.status !== 'paused' && s.status !== 'done')) return;
+  await patchRun(tabId, (x) => (x.mine = [...(x.mine ?? []).filter((m) => m.label !== label), { label, type, value }].slice(-50)));
+}
+async function learnMine(tabId: number) {
+  const s = await loadRun(tabId);
+  if (!s?.mine?.length) return;
+  const step = s.steps.length;
+  const waiting = s.rows.filter((r) => r.step === step && (r.status === 'needs_user' || r.status === 'failed' || r.status === 'ask' || (r.status === 'skipped' && r.reason === 'No saved value')));
+  const learned = waiting.flatMap((r) => {
+    const m = s.mine!.find((x) => x.label === r.label && x.type === r.type);
+    return m && learnable(r, m.value) ? [{ question: r.label, answer: m.value }] : [];
+  });
+  await patchRun(tabId, (x) => (x.mine = []));
+  await rememberAnswers(learned).catch(() => {});
+}
+
 const driving = new Set<number>();
 async function drive(tabId: number) {
   if (driving.has(tabId)) return; // a watcher and Resume at once: one loop
@@ -331,6 +371,7 @@ async function driveLoop(tabId: number) {
       if (!s.steps.length && starts < 2) {
         // The page first, then any frame (a careers widget embedded in the company site).
         let st = { clicked: false, evidence: '' };
+        await sameTabOpens(tabId, ids);
         for (const id of ids) {
           st = StartReply.parse(await send(tabId, id, { type: 'page/start' }).catch(() => ({ clicked: false, evidence: '' })));
           if (st.clicked) break;
@@ -453,6 +494,7 @@ export async function pauseRun(tabId: number) {
 export async function resumeRun(tabId: number) {
   const s = await loadRun(tabId);
   if (!s || s.status !== 'paused') return;
+  await learnMine(tabId);
   await browser.storage.session.remove(controlKey(tabId));
   await patchRun(tabId, (x) => ((x.status = 'running'), (x.pause = undefined), (x.lastClick = undefined)));
   void drive(tabId);
@@ -487,6 +529,7 @@ export async function fillOne(tabId: number, key: string, value: string, ai = fa
     if (r) Object.assign(r, o?.status === 'filled' ? { status: 'filled', reason: ai ? 'Written by Claude, inserted by you' : 'Filled by you', value, pause: undefined, ai } : { status: o?.status ?? 'failed', reason: o?.reason ?? 'Not filled' });
   });
   if (done) await pushMarks(done, row.step);
+  if (o?.status === 'filled' && !ai && typeof value === 'string' && learnable(row, value)) await rememberAnswers([{ question: row.label, answer: value }]).catch(() => {});
 }
 
 // Quick menu: "always fill this", "never fill this", "only this time".

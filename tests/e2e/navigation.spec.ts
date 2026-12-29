@@ -25,6 +25,7 @@ const serve = {
   [`${BASE}/trap/typed`]: 'fixtures/traps/typed.html',
   [`${BASE}/kitchen-sink`]: 'fixtures/kitchen-sink/index.html',
   [`${BASE}/multi/job`]: 'fixtures/multi-step/job.html',
+  [`${BASE}/multi/job-newtab`]: 'fixtures/multi-step/job-newtab.html',
   [`${BASE}/uploads`]: 'fixtures/uploads/index.html',
   [`${BASE}/uploads-async`]: 'fixtures/uploads/async.html',
   [`${WD}/my-experience`]: 'fixtures/workday/04b-my-experience-empty.html',
@@ -129,6 +130,9 @@ test('one Fill per application: after I answer a question and click Continue mys
   await job.locator('#next').click(); // my click, not the extension's
   await expect(job).toHaveURL(/\/multi\/review/, { timeout: 30_000 }); // step 2 and 3 filled and passed by the run
   await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
+  // …and my answer is remembered for the next application that asks the same question
+  const saved = await panel.evaluate(async () => (await chrome.storage.local.get('savedAnswers')).savedAnswers) as { question: string; answer: string; learned?: boolean }[];
+  expect(saved).toContainEqual(expect.objectContaining({ question: 'What is your favourite shade of teal?', answer: 'Teal-ish', learned: true }));
   noSubmits();
 });
 
@@ -222,6 +226,15 @@ test('on a job description page it clicks Apply first, in this tab, then fills e
   await expect(panel.getByRole('heading', { name: 'Ready for your review' })).toBeVisible({ timeout: 45_000 });
   expect(job.url()).toBe(`${BASE}/multi/review`);
   expect((await run(tabId)).steps).toHaveLength(4); // 3 steps + review; the job page is not a step
+  noSubmits();
+});
+
+test('Apply that opens a new tab by script: the application opens in this tab, where the run is, and every step is filled', async () => {
+  const pages = context.pages().length;
+  const tabId = await openAndRun('/multi/job-newtab');
+  await expect(job).toHaveURL(/\/multi\/review/, { timeout: 45_000 });
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
+  expect(context.pages()).toHaveLength(pages); // no extra tab
   noSubmits();
 });
 

@@ -30,6 +30,7 @@ export function SavedTab() {
         {!list.length && <div className="empty-state"><Icon name="message" size={22} /><p>No saved answers yet. Add one for a question you answer the same way everywhere.</p></div>}
         {list.map((s, i) => (
           <div key={`${s.id}`} className="card">
+            {s.learned && <span className="kind wide" title="Saved from your own answer on an application. Edit or delete it like any other.">Learned from your answer</span>}
             <Text wide label="Question" value={s.question} onChange={(question) => patch(i, { question })} />
             <Area label="Answer" value={s.answer} onChange={(answer) => patch(i, { answer })} />
             <button type="button" onClick={() => setList(list.filter((_, j) => j !== i))}>Delete</button>

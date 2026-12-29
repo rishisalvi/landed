@@ -19,7 +19,7 @@ export interface ResolveCtx {
 }
 
 type Value = string | number | boolean | string[] | null;
-type Field = Pick<FieldDescriptor, 'type' | 'options' | 'required' | 'currentValue' | 'repeatIndex' | 'dateFormat' | 'datePart'>;
+type Field = Pick<FieldDescriptor, 'label' | 'type' | 'options' | 'required' | 'currentValue' | 'repeatIndex' | 'dateFormat' | 'datePart'>;
 
 const PAUSE: Record<string, PauseReason> = {
   signature: 'signature',
@@ -315,6 +315,11 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   if (policy === 'required_only' && !required) return { kind: 'skip', reason: 'Optional, and the rule is required only' };
 
   let v: Value = picked?.rule.value ?? valueOf(m, f, ctx);
+  // Nothing in my profile: my own answer from last time to this same question (never for sensitive ones).
+  if (blank(v) && sens === 'none') {
+    const before = ctx.saved?.find((s) => normalize(s.question) === normalize(f.label));
+    if (before) v = renderAnswer(before.answer, { company: ctx.company, role: ctx.role });
+  }
   if (blank(v)) {
     const why = m.field === 'resume_file' ? 'No PDF is attached to this resume (Settings → Resumes)' : m.field === 'transcript_file' ? 'No transcript saved (Settings → Resumes)' : 'No saved value';
     return required ? { kind: 'needs_user', reason: why, pause: 'missing_required' } : { kind: 'skip', reason: why };
@@ -338,7 +343,9 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   const suggested = Array.isArray(shown) ? shown.join(', ') : (shown ?? String(v));
 
   if (policy === 'ask') return { kind: 'ask', suggested, reason: 'Rule: ask me' };
-  if (m.source === 'fuzzy' && m.field.startsWith('saved:')) return { kind: 'ask', suggested, reason: m.evidence };
+  // A similar saved question: a choice that is exactly one of the options fills, for me to check; typed text is a suggestion.
+  if (m.source === 'fuzzy' && m.field.startsWith('saved:'))
+    return f.options?.length && typeof shown === 'string' && f.options.includes(shown) && m.confidence >= 0.6 ? fill(shown, m, true) : { kind: 'ask', suggested, reason: m.evidence };
   if (m.confidence < 0.9 && sens !== 'none') return { kind: 'ask', suggested, reason: `Sensitive and not certain: ${m.evidence}` };
   if (shown === null) return { kind: 'needs_user', reason: 'No option matches your saved answer', pause: 'missing_required' };
   // Unknown sites (generic adapter): only near-certain matches fill; the rest are suggestions.

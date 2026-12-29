@@ -83,7 +83,7 @@ function classify(n: string): Omit<FieldMatch, 'source' | 'confidence'> | null {
 }
 const age18Generic = /\blegal (working )?age\b/;
 
-const SENSITIVE_WORDS = /\b(sponsor|authori|visa|citizen|gender|sex|race|ethnic|hispanic|latin|veteran|disab|orientation|transgender|pronoun|criminal|convict|felony|salary|compensation|pay|age|birth|18|21|sign|signature|certify|attest|consent|agree|ssn|social security|password)/;
+export const SENSITIVE_WORDS = /\b(sponsor|authori|visa|citizen|gender|sex|race|ethnic|hispanic|latin|veteran|disab|orientation|transgender|pronoun|criminal|convict|felony|salary|compensation|pay|age|birth|18|21|sign|signature|certify|attest|consent|agree|ssn|social security|password)/;
 
 export function match(input: Input, ctx: MatchCtx = {}): FieldMatch | null {
   if (ctx.adapter) return ctx.adapter;

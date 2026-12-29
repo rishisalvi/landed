@@ -8,6 +8,7 @@ export const ToWorker = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello'), from: z.enum(['sidepanel', 'options']) }),
   z.object({ type: z.literal('hello/tab'), tabId }),
   z.object({ type: z.literal('content/ready') }),
+  z.object({ type: z.literal('content/answered'), label: z.string().max(300), fieldType: z.string().max(20), value: z.string().max(500) }),
   z.object({ type: z.literal('run/start'), tabId, resumeId: z.string() }),
   z.object({ type: z.literal('run/stop'), tabId }),
   z.object({ type: z.literal('run/pause'), tabId }),

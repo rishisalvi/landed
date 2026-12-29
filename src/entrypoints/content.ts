@@ -152,5 +152,14 @@ export default defineContentScript({
       return true;
     });
     if (!hostsBoard()) void browser.runtime.sendMessage({ type: 'content/ready' }).catch(() => {});
+    // My own answers (real changes, not ours) on a page a run has read: the worker keeps the ones to questions it
+    // left to me, to fill them next time. Never sent from pages no run has scanned.
+    document.addEventListener('change', (e) => {
+      if (!e.isTrusted || !els.size) return;
+      const s = scan(document);
+      const hit = s.fields.find((f) => s.els.get(f.id) === e.target || s.els.get(f.id)?.contains(e.target as Node));
+      const v = hit?.currentValue;
+      if (hit && typeof v === 'string' && v.trim()) void browser.runtime.sendMessage({ type: 'content/answered', label: hit.label.slice(0, 300), fieldType: hit.type, value: v.slice(0, 500) }).catch(() => {});
+    }, true);
   },
 });

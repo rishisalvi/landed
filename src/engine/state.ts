@@ -33,6 +33,7 @@ export type RunStatus = 'running' | 'paused' | 'review' | 'done' | 'stopped' | '
 export interface RunState {
   tabId: number;
   status: RunStatus;
+  mine?: { label: string; type: string; value: string }[]; // what I answered myself on the page while the run waited
   pause?: { reason: PauseReason; detail: string };
   resumeId: string;
   startHost: string;

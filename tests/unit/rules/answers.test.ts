@@ -169,3 +169,30 @@ describe('disability: No; dates: today', () => {
     for (const l of ['Start date', 'Date of birth', 'Graduation date', 'Date available']) expect(match(field(l))?.field).not.toBe('todays_date');
   });
 });
+
+describe('answers I gave before', () => {
+  it('a blank profile answer uses my last answer to the same question', () => {
+    const c = ctx();
+    c.saved = [{ id: 's1', question: 'Are you willing to relocate?', answer: 'Yes', learned: true }];
+    const f = radio('Are you willing to relocate?', ['Yes', 'No']);
+    expect(resolve(f, match(f, { saved: c.saved }), c)).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+  it('never for sensitive questions', () => {
+    const c = ctx();
+    c.saved = [{ id: 's1', question: 'Are you a protected veteran?', answer: 'No', learned: true }];
+    const f = radio('Are you a protected veteran?', ['Yes', 'No']);
+    expect(resolve(f, match(f, { saved: c.saved }), c)).not.toMatchObject({ kind: 'fill', value: 'No' });
+  });
+});
+
+describe('a saved answer to a similar question', () => {
+  const c = () => { const x = ctx(); x.saved = [{ id: 't', question: 'Do you have reliable transportation?', answer: 'Yes' }]; return x; };
+  it('a choice that is one of the options: filled, for me to check', () => {
+    const f = radio('Do you have reliable transportation to the office?', ['Yes', 'No']);
+    expect(resolve(f, match(f, { saved: c().saved }), c())).toMatchObject({ kind: 'fill', value: 'Yes', review: true });
+  });
+  it('typed text: still only a suggestion', () => {
+    const f = field('Do you have reliable transportation to the office?');
+    expect(resolve(f, match(f, { saved: c().saved }), c())).toMatchObject({ kind: 'ask' });
+  });
+});

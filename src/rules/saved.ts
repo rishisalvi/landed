@@ -1,10 +1,14 @@
 import { z } from 'zod';
+import { sensitivityOf } from './fields';
+import { match, SENSITIVE_WORDS } from './match';
+import { normalize } from './normalize';
 
 // Saved question and answer pairs. Answers may use {{company}} and {{role}}.
 export const SavedAnswer = z.strictObject({
   id: z.string().min(1),
   question: z.string().min(1),
   answer: z.string(),
+  learned: z.boolean().optional(), // from my own answer on a page; updated when I answer differently
 });
 export type SavedAnswer = z.infer<typeof SavedAnswer>;
 export const SavedAnswers = z.array(SavedAnswer);
@@ -29,4 +33,30 @@ export async function loadSavedAnswers(): Promise<SavedAnswer[]> {
 
 export async function saveSavedAnswers(list: SavedAnswer[]): Promise<void> {
   await browser.storage.local.set({ savedAnswers: SavedAnswers.parse(list) });
+}
+
+// Learning my answers, so a question I answered once is filled next time (hard rule 2: the value is mine).
+// Only short answers to questions with no profile field, and never anything sensitive (rule 4) or per-job.
+const PER_JOB = new Set(['textarea', 'richtext', 'file']);
+export function learnable(row: { label: string; type: string; field?: string }, value: string): boolean {
+  const v = value.trim();
+  if (!v || v.length > 120 || PER_JOB.has(row.type) || !row.label.trim()) return false;
+  if (row.field && sensitivityOf(row.field) !== 'none') return false;
+  if (SENSITIVE_WORDS.test(normalize(row.label))) return false;
+  const m = match({ label: row.label });
+  return !(m && sensitivityOf(m.field) !== 'none');
+}
+
+export function mergeLearned(list: SavedAnswer[], learned: { question: string; answer: string }[]): SavedAnswer[] {
+  const out = [...list];
+  for (const l of learned) {
+    const i = out.findIndex((s) => normalize(s.question) === normalize(l.question));
+    if (i < 0) out.push({ id: crypto.randomUUID(), question: l.question.trim(), answer: l.answer.trim(), learned: true });
+    else if (out[i]!.learned) out[i] = { ...out[i]!, answer: l.answer.trim() }; // ones I wrote myself are mine to change
+  }
+  return out;
+}
+
+export async function rememberAnswers(learned: { question: string; answer: string }[]): Promise<void> {
+  if (learned.length) await saveSavedAnswers(mergeLearned(await loadSavedAnswers(), learned));
 }
