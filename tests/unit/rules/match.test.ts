@@ -193,10 +193,10 @@ describe('match', () => {
   });
 
   it('custom fields match by label or synonym, and fuzzily below 0.9', () => {
-    const custom = [{ key: 'highest_degree', label: 'Highest degree earned so far', synonyms: ['Highest level of education'], value: 'High school diploma' }];
-    expect(match({ label: 'Highest level of education' }, { custom })).toMatchObject({ field: 'custom:highest_degree', confidence: 0.95 });
-    const fuzzy = match({ label: 'What is the highest degree you have earned?' }, { custom });
-    expect(fuzzy?.field).toBe('custom:highest_degree');
+    const custom = [{ key: 'shirt', label: 'T-shirt size for company swag', synonyms: ['Shirt size'], value: 'M' }];
+    expect(match({ label: 'Shirt size' }, { custom })).toMatchObject({ field: 'custom:shirt', confidence: 0.95 });
+    const fuzzy = match({ label: 'What t-shirt size should we send for company swag?' }, { custom });
+    expect(fuzzy?.field).toBe('custom:shirt');
     expect(fuzzy!.confidence).toBeLessThan(0.9);
   });
 

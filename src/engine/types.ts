@@ -41,7 +41,7 @@ export type PauseReason =
   | 'user' | 'interrupted' | 'too_many_steps';
 
 export type Decision =
-  | { kind: 'fill'; value: string | string[]; review: boolean; evidence: string }
+  | { kind: 'fill'; value: string | string[]; review: boolean; evidence: string; alternatives?: string[] } // tried in order if the list lacks value
   | { kind: 'ask'; suggested?: string; reason: string }
   | { kind: 'skip'; reason: string; flag?: boolean } // flag: list it for my review
   | { kind: 'needs_user'; reason: string; pause?: PauseReason };

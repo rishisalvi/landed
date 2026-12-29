@@ -25,6 +25,7 @@ const ALIASES: string[][] = [
   ['united states', 'united states of america', 'usa', 'us', 'u s', 'u s a', 'america'],
   ['united kingdom', 'uk', 'great britain', 'britain', 'england'],
   ['canada', 'ca'],
+  ['high school diploma', 'high school', 'high school diploma ged', 'high school diploma or ged', 'high school or ged', 'high school ged', 'high school or equivalent', 'high school diploma or equivalent', 'high school graduate', 'ged', 'secondary school'],
   ['mobile', 'mobile phone', 'cell', 'cell phone', 'cellular', 'home cellular', 'personal cell', 'mobile cell'],
   ['remote', 'fully remote', 'work from home'],
   ['onsite', 'on site', 'in office', 'in person'],

@@ -92,7 +92,8 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'publications': return r.publications.map((x) => (x.url ? `${x.citation} ${x.url}` : x.citation)).join('\n');
     case 'school': return edu?.school ?? null;
     case 'degree': return edu?.degree ?? null;
-    case 'major': return edu?.majors.join(', ') ?? null;
+    case 'major': return edu?.majors.join('; ') ?? null;
+    case 'highest_completed': return p.education_extras.highest_completed;
     case 'edu_start': return edu?.start ?? null;
     case 'edu_end': return edu?.end ?? null;
     case 'gpa': return gpaOf(ctx);
@@ -126,6 +127,9 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'date_of_birth': return p.age.date_of_birth;
     case 'how_did_you_hear': return p.common_answers.how_did_you_hear;
     case 'worked_here_before': return p.common_answers.worked_here_before;
+    case 'meets_qualifications': return p.common_answers.meets_qualifications;
+    case 'internship_experience': return p.common_answers.internship_experience;
+    case 'years_experience': return p.common_answers.years_experience;
     case 'relatives_at_company': return p.common_answers.relatives_at_company;
     case 'gender': return p.demographics.gender;
     case 'race_ethnicity': return p.demographics.race_ethnicity;
@@ -195,7 +199,39 @@ function sameValue(want: string, have: string): boolean {
   return matchOption(want, [have]) !== null || aliasesOf(want).some((a) => normalize(a) === normalize(have));
 }
 
+// "1-3", "1 to 3 years", "Less than 1 year", "5+ years" → [low, high]; null when the option names no number.
+function rangeOf(o: string): [number, number] | null {
+  const t = normalize(o);
+  let m: RegExpMatchArray | null;
+  if (/^(none|no( prior)? experience|no experience yet)$/.test(t)) return [0, 0];
+  if ((m = t.match(/\b(?:less than|under|fewer than)\s+(\d+)/))) return [0, Number(m[1]) - 0.01];
+  if ((m = t.match(/(\d+)\s*(?:\+|or more|and above|plus)|\b(?:more than|over)\s+(\d+)/) ?? o.match(/(\d+)\s*\+/))) return [Number(m[1] ?? m[2]), 99];
+  if ((m = t.match(/(\d+)\s*(?:-|to|–)\s*(\d+)/) ?? o.match(/(\d+)\s*[-–]\s*(\d+)/))) return [Number(m[1]), Number(m[2])];
+  if ((m = t.match(/^(\d+)( years?)?$/))) return [Number(m[1]), Number(m[1])];
+  return null;
+}
+// The option whose range overlaps mine most; a tie goes to the one holding my middle value.
+function pickRange([lo, hi]: [number, number], options: string[]): string | null {
+  const mid = (lo + hi) / 2;
+  let best: { o: string; score: number } | null = null;
+  for (const o of options) {
+    const r = rangeOf(o);
+    if (!r) continue;
+    const overlap = Math.min(hi, r[1]) - Math.max(lo, r[0]);
+    const score = overlap + (r[0] <= mid && mid <= r[1] ? 0.5 : 0);
+    if ((overlap > 0 || score > 0) && (!best || score > best.score)) best = { o, score };
+  }
+  return best?.o ?? null;
+}
+const RANGE = /^(\d{1,2})\s*(?:-|to|–)\s*(\d{1,2})$/;
+
 function present(v: Exclude<Value, null>, f: Field, sensitive: boolean): string | string[] | null {
+  const range = typeof v === 'string' ? v.trim().match(RANGE) : null;
+  if (range) {
+    const r: [number, number] = [Number(range[1]), Number(range[2])];
+    if (f.options?.length) return pickRange(r, f.options);
+    if (f.type === 'number') return String(Math.round((r[0] + r[1]) / 2));
+  }
   if (f.datePart && typeof v === 'string' && /^\d{4}(-\d{2}){0,2}$/.test(v)) {
     const [y, m, d] = v.split('-');
     const p = f.datePart === 'year' ? y : f.datePart === 'month' ? m : d;
@@ -214,7 +250,9 @@ function present(v: Exclude<Value, null>, f: Field, sensitive: boolean): string 
   return Array.isArray(v) ? v.join(', ') : String(v);
 }
 
-const fill = (value: string | string[], m: FieldMatch, review = false): Decision => ({ kind: 'fill', value, review, evidence: m.evidence });
+const fill = (value: string | string[], m: FieldMatch, review = false, alternatives?: string[]): Decision => ({ kind: 'fill', value, review, evidence: m.evidence, ...(alternatives?.length ? { alternatives } : {}) });
+
+const LISTS = new Set(['select', 'combobox', 'typeahead', 'radio']);
 
 // Free text and uploads count as optional unless the page marks them required.
 const FREE_TEXT = new Set(['text', 'textarea', 'richtext', 'file']);
@@ -274,6 +312,13 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     return required ? { kind: 'needs_user', reason: why, pause: 'missing_required' } : { kind: 'skip', reason: why };
   }
   if (typeof v === 'boolean' && m.negated) v = !v; // "work WITHOUT sponsorship?" answers the opposite
+  // Major from a list: my first major in the list's own wording, else my fallbacks (Computer Science), in order.
+  let alternatives: string[] | undefined;
+  if (m.field === 'major' && typeof v === 'string' && LISTS.has(f.type)) {
+    const tries = [v.split('; ')[0]!, ...ctx.profile.education_extras.major_fallbacks].filter((x) => x.trim());
+    v = (f.options?.length && tries.find((t) => matchOption(t, f.options!))) || tries[0]!;
+    if (!f.options?.length) alternatives = tries.slice(1); // a list seen only while filling (Workday): tried there
+  }
   const shown = present(v!, f, sens !== 'none');
   const suggested = Array.isArray(shown) ? shown.join(', ') : (shown ?? String(v));
 
@@ -284,7 +329,7 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   // Unknown sites (generic adapter): only near-certain matches fill; the rest are suggestions.
   if (ctx.ats === 'generic' && m.confidence < 0.9) return { kind: 'ask', suggested, reason: `Unfamiliar site, not certain: ${m.evidence}` };
   const assumed = sens === 'eligibility' && !m.country && !ctx.jobCountry; // answered from my only saved country
-  return assumed ? fill(shown, { ...m, evidence: `${m.evidence}; the job's country wasn't found, so this assumes ${ctx.profile.eligibility[0]?.country}` }, true) : fill(shown, m, m.confidence < 0.9);
+  return assumed ? fill(shown, { ...m, evidence: `${m.evidence}; the job's country wasn't found, so this assumes ${ctx.profile.eligibility[0]?.country}` }, true) : fill(shown, m, m.confidence < 0.9, alternatives);
 }
 
 function demographic(f: Field, m: FieldMatch, ctx: ResolveCtx): Decision {

@@ -41,6 +41,8 @@ export function ProfileTab({ profile: p, onChange }: Props) {
         {text('GPA scale', 'education_extras.gpa_scale')}
         {text('Graduation date', 'education_extras.graduation_date', 'YYYY-MM')}
         <List label="Coursework" value={p.education_extras.coursework} onChange={set('education_extras.coursework')} />
+        {text('Highest degree completed', 'education_extras.highest_completed', 'For “highest level of education completed”: what you hold now, not what you’re studying')}
+        <List label="Majors to pick when a list lacks yours (in order)" value={p.education_extras.major_fallbacks} onChange={set('education_extras.major_fallbacks')} />
       </Section>
 
       <Section title="Work eligibility" note="One block per country you apply in. Not set means the extension asks you.">
@@ -113,6 +115,9 @@ export function ProfileTab({ profile: p, onChange }: Props) {
         {text('How did you hear about us', 'common_answers.how_did_you_hear')}
         {yesNo('Worked here before', 'common_answers.worked_here_before')}
         {yesNo('Relatives at the company', 'common_answers.relatives_at_company')}
+        {yesNo('Meets the qualifications', 'common_answers.meets_qualifications')}
+        {yesNo('Internship experience', 'common_answers.internship_experience')}
+        {text('Years of experience', 'common_answers.years_experience', 'A range like 1-3: lists get the option that overlaps it most, number boxes the middle')}
       </Section>
 
       <CustomFields profile={p} onChange={onChange} />

@@ -173,7 +173,8 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
         .filter(({ f, d }) => f.frameId === frameId && d.kind === 'fill')
         .map(({ f, d, m }) => {
           const file = f.type === 'file' ? files[(m?.field === 'transcript_file' ? 'transcript_file' : 'resume_file') as keyof typeof files] : undefined;
-          return { id: f.id, type: f.type, value: (d as Extract<Decision, { kind: 'fill' }>).value, ...(file ? { file } : {}) };
+          const fd = d as Extract<Decision, { kind: 'fill' }>;
+          return { id: f.id, type: f.type, value: fd.value, ...(fd.alternatives ? { alternatives: fd.alternatives } : {}), ...(file ? { file } : {}) };
         });
       const outcomes = await fillFrame(tabId, frameId, items);
       await patchRun(tabId, (s) => {

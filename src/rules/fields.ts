@@ -51,6 +51,7 @@ export const FIELDS: FieldDef[] = [
   // Education (newest entry unless the form gives a repeat index)
   f('school', 'School', [/^(school|university|college|institution)( name)?$/, /^(school|college) or (university|college)( name)?$/, /^name of (school|university|college|institution)$/, /^most recent (school|university|college)$/], { scope: 'education' }),
   f('degree', 'Degree', [/^degree( type| earned| name)?$/, /^type of degree$/], { scope: 'education' }),
+  f('highest_completed', 'Highest degree completed', [/\bhighest (level of )?(education|degree|qualification)\b/]),
   f('major', 'Major', [/^(major|majors|field of study|area of study|discipline|concentration)$/, /^major field of study$/], { scope: 'education' }),
   f('edu_start', 'Education start', [/^start (date|year|month)$/, /^from$/, /^(date|year) started$/], { scope: 'education' }),
   f('edu_end', 'Education end', [/^end (date|year|month)$/, /^to$/, /^(date|year) (ended|completed)$/], { scope: 'education' }),
@@ -91,6 +92,9 @@ export const FIELDS: FieldDef[] = [
   // Common
   f('how_did_you_hear', 'How did you hear about us', [/\bhow did you (hear|find|learn)\b/, /\bwhere did you (hear|find|learn)\b/, /^(referral |application )?source$/, /\bhow were you referred\b/]),
   f('worked_here_before', 'Worked here before', [/\b(have you )?(ever |previously |formerly )(been )?(worked|employed)\b/, /\b(former|previous|past) employee\b/, /\bcurrent or former employee\b/, /\b(worked|been employed) (here|for us|at this company)\b/, /\bworked (for|at|with) (us|this company|.+) (before|previously)\b/]),
+  f('meets_qualifications', 'Meets the qualifications', [/\b(meet|satisfy|possess|have)\b.*\b(minimum|basic|required|preferred|listed|stated|job|these|the) (qualifications|requirements)\b/, /\bare you qualified\b/, /\bqualified for (this|the) (role|position|job)\b/]),
+  f('internship_experience', 'Internship experience', [/\b(had|completed|held|done|have) (an? |any )?(previous |prior |past )?internships?\b/, /\binternship experience\b/]),
+  f('years_experience', 'Years of experience', [/^(total )?(number of )?years of (relevant |professional |work |industry |full[- ]time )?(work )?experience$/, /^how many years of (relevant |professional |work |industry |full[- ]time )?(work )?experience (do you have)?\??$/]),
   f('applied_before', 'Applied here before', [/\b(ever |previously )applied\b/, /\bapplied (to|with|at|for) .*(before|previously)\b/]),
   f('relatives_at_company', 'Relatives at the company', [/\brelatives?\b/, /\bfamily members?\b.*\b(work|employ)/, /\brelated to (anyone|an employee|any employee)\b/]),
   f('referred_by', 'Referred by', [/\b(who )?referred (you|by)\b/, /\breferrer\b/, /\bemployee referral\b/, /\breferral name\b/]),

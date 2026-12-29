@@ -117,7 +117,11 @@ const ProfileShape = {
   }),
   links: obj({ linkedin: str, github: str, portfolio: str, website: str }),
   resumes: z.array(ResumeEntry).default([]),
-  education_extras: obj({ gpa: str, gpa_scale: z.string().default('4.0'), graduation_date: ym, coursework: strs }),
+  education_extras: obj({
+    gpa: str, gpa_scale: z.string().default('4.0'), graduation_date: ym, coursework: strs,
+    highest_completed: z.string().default('High school diploma'), // "highest degree completed": what I hold now, not what I'm studying
+    major_fallbacks: z.array(z.string()).default(['Computer Science']), // a list without my major: these, in order
+  }),
   eligibility: z.array(Eligibility).default([]),
   age: obj({ over_18: tri, over_21: tri, date_of_birth: str }),
   availability: obj({
@@ -139,7 +143,12 @@ const ProfileShape = {
     veteran_status: z.string().default('decline'),
     disability_status: z.string().default('decline'),
   }),
-  common_answers: obj({ how_did_you_hear: str, worked_here_before: tri, relatives_at_company: tri }),
+  common_answers: obj({
+    how_did_you_hear: str, worked_here_before: tri, relatives_at_company: tri,
+    meets_qualifications: z.boolean().nullable().default(true),
+    internship_experience: z.boolean().nullable().default(true),
+    years_experience: z.string().default('1-3'), // a range: lists get the option that overlaps it most, numbers the middle
+  }),
   custom_fields: z.array(CustomField).default([]),
   extra_facts: z.array(z.string()).default([]).transform((a) => a.filter((s) => s.trim() !== '')),
   writing_style: obj({ tone: str, avoid: strs, sample: str }),

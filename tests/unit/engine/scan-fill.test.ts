@@ -377,6 +377,17 @@ describe('dropdowns are picked from, not typed into', () => {
     expect(typed.filter(Boolean)).toEqual([]); // never typed
   });
 
+  it('falls back in order when the list lacks my first choice (major: EECS, then Computer Science)', async () => {
+    const { input } = reactSelect('Field of Study', ['Bioengineering', 'Computer Science', 'Economics']);
+    const out = await fillOne(input, { id: 'c', type: 'typeahead', value: 'Electrical Engineering & Computer Sciences', alternatives: ['Computer Science'] });
+    expect(out).toMatchObject({ status: 'filled' });
+    expect(document.querySelector('.select__single-value')!.textContent).toBe('Computer Science');
+  });
+  it('the first choice wins when the list has it, in the list’s wording', async () => {
+    const { input } = reactSelect('Field of Study', ['Computer Science', 'Electrical Engineering and Computer Science']);
+    await fillOne(input, { id: 'c', type: 'typeahead', value: 'Electrical Engineering & Computer Sciences', alternatives: ['Computer Science'] });
+    expect(document.querySelector('.select__single-value')!.textContent).toBe('Electrical Engineering and Computer Science');
+  });
   it('a long list that only shows matches after typing still works by searching', async () => {
     const countries = Array.from({ length: 30 }, (_, i) => `Country ${i}`).concat('United States');
     const { input } = reactSelect('Country', countries);

@@ -15,6 +15,7 @@ export interface FillItem {
   id: string;
   type: ControlType;
   value: string | string[];
+  alternatives?: string[]; // tried in order when the list lacks value
   file?: FillFile;
 }
 export type FillStatus = 'filled' | 'failed' | 'needs_user';
@@ -144,6 +145,9 @@ const allOptions = (scope: ParentNode) => [...scope.querySelectorAll<HTMLElement
 function remember(trigger: Element) {
   before.set(trigger, new Set(allOptions(trigger.ownerDocument)));
 }
+// My answer, then its fallbacks in order (major: EECS, then Computer Science).
+const candidates = (item: FillItem) => [one(item.value), ...(item.alternatives ?? [])];
+
 function optionsOf(trigger: Element): HTMLElement[] {
   const listId = trigger.getAttribute('aria-controls') ?? trigger.getAttribute('aria-owns');
   const list = listId ? (rootOf(trigger).getElementById?.(listId) ?? trigger.ownerDocument.getElementById(listId)) : null;
@@ -269,7 +273,7 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
         opts = await waitFor(doc, () => optionsOf(el).length && optionsOf(el));
       }
       const texts = (opts || []).map((o) => (o.textContent ?? '').trim());
-      const pick = matchOption(one(value), texts);
+      const pick = candidates(item).map((c) => matchOption(c, texts)).find(Boolean) ?? null;
       const target = opts && pick ? opts[texts.indexOf(pick)] : undefined;
       if (!target) {
         el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -296,13 +300,13 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
       const shown = await waitFor(doc, () => optionsOf(input).length && optionsOf(input), 500);
       if (shown) {
         const texts = shown.map((o) => (o.textContent ?? '').trim());
-        const pick = pickTypeahead(v, texts);
+        const pick = candidates(item).map((c) => pickTypeahead(c, texts)).find(Boolean);
         if (pick) {
           safeClick(shown[texts.indexOf(pick)]!, true);
           return pick;
         }
       }
-      for (const [i, q] of searches(v).entries()) {
+      for (const [i, { c, q }] of candidates(item).flatMap((c) => searches(c).map((q) => ({ c, q }))).entries()) {
         remember(input);
         focusOn(input);
         safeClick(input, true); // opens lists that show options on click
@@ -312,7 +316,7 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
         if (first?.parentElement) await settle(first.parentElement, 150, 1500);
         const opts = optionsOf(input);
         const texts = opts.map((o) => (o.textContent ?? '').trim());
-        const pick = pickTypeahead(v, texts);
+        const pick = pickTypeahead(c, texts);
         if (pick) {
           safeClick(opts[texts.indexOf(pick)]!, true);
           return pick;
