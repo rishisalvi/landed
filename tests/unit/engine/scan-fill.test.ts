@@ -349,3 +349,78 @@ describe('upload boxes', () => {
     expect(s.fields.map((f) => f.label)).toEqual(['Resume/CV', 'Unofficial transcript', 'Cover Letter']);
   });
 });
+
+describe('dropdowns are picked from, not typed into', () => {
+  // A react-select style list that shows every option when clicked, and filters as you type.
+  const reactSelect = (label: string, options: string[]) => {
+    document.body.innerHTML = `<label id="l" for="c">${label}</label><div class="select__control"><div class="select__single-value"></div>
+      <input id="c" role="combobox" aria-labelledby="l" aria-autocomplete="list"></div><div id="menu"></div>`;
+    const input = document.getElementById('c') as HTMLInputElement;
+    const typed: string[] = [];
+    const show = (q: string) => {
+      input.setAttribute('aria-controls', 'menu');
+      document.getElementById('menu')!.innerHTML = options.filter((o) => o.toLowerCase().includes(q.toLowerCase())).map((o) => `<div role="option">${o}</div>`).join('');
+      for (const o of document.querySelectorAll('[role=option]'))
+        o.addEventListener('click', () => ((document.querySelector('.select__single-value')!.textContent = o.textContent), (input.value = ''), (document.getElementById('menu')!.innerHTML = '')));
+    };
+    input.closest('.select__control')!.addEventListener('mousedown', () => show(''));
+    input.addEventListener('input', () => (typed.push(input.value), show(input.value)));
+    return { input, typed };
+  };
+
+  it('"How did you hear about us?": opens the list and clicks the matching option without typing', async () => {
+    const { input, typed } = reactSelect('How did you hear about us?', ['Job board', 'LinkedIn', 'Employee referral', 'Other']);
+    const s = scan(document, vis);
+    expect(s.fields[0]).toMatchObject({ type: 'typeahead' });
+    expect(await fillOne(input, { id: 'c', type: 'typeahead', value: 'Linkedin' })).toMatchObject({ status: 'filled' });
+    expect(document.querySelector('.select__single-value')!.textContent).toBe('LinkedIn');
+    expect(typed.filter(Boolean)).toEqual([]); // never typed
+  });
+
+  it('a long list that only shows matches after typing still works by searching', async () => {
+    const countries = Array.from({ length: 30 }, (_, i) => `Country ${i}`).concat('United States');
+    const { input } = reactSelect('Country', countries);
+    input.closest('.select__control')!.addEventListener('mousedown', () => (document.getElementById('menu')!.innerHTML = '<div role="option">Type to search</div>'));
+    expect(await fillOne(input, { id: 'c', type: 'typeahead', value: 'United States' })).toMatchObject({ status: 'filled' });
+    expect(document.querySelector('.select__single-value')!.textContent).toBe('United States');
+  });
+
+  it('a plain input that opens a list (placeholder "Select…", aria-haspopup, or a datalist) is a dropdown', () => {
+    const s = page(`
+      <label for="a">Where did you see this role?</label><input id="a" placeholder="Select...">
+      <label for="b">Source</label><input id="b" aria-haspopup="listbox">
+      <label for="c">Degree</label><input id="c" list="deg"><datalist id="deg"><option value="Bachelor's"><option value="Master's"></datalist>
+      <label for="d">City</label><input id="d" placeholder="Seattle">
+      <label for="e">Start date</label><input id="e" placeholder="Pick date...">`);
+    expect(s.fields.map((f) => [f.label, f.type])).toEqual([
+      ['Where did you see this role?', 'typeahead'],
+      ['Source', 'typeahead'],
+      ['Degree', 'typeahead'],
+      ['City', 'text'],
+      ['Start date', 'text'],
+    ]);
+    expect(byLabel(s, 'Degree').f.options).toEqual(["Bachelor's", "Master's"]);
+  });
+
+  it('a datalist input gets the exact option text, or nothing', async () => {
+    document.body.innerHTML = `<label for="c">Degree</label><input id="c" list="deg"><datalist id="deg"><option value="Bachelor's Degree"><option value="Master's Degree"></datalist>`;
+    const input = document.getElementById('c') as HTMLInputElement;
+    expect(await fillOne(input, { id: 'c', type: 'typeahead', value: 'Bachelor of Science' })).toMatchObject({ status: 'filled' });
+    expect(input.value).toBe("Bachelor's Degree");
+    input.value = '';
+    expect(await fillOne(input, { id: 'c', type: 'typeahead', value: 'PhD' })).toMatchObject({ status: 'needs_user' });
+    expect(input.value).toBe('');
+  });
+
+  it('a text box that turns out to show a list when typed in: the option is clicked, raw text is not left', async () => {
+    document.body.innerHTML = `<label for="c">Referral source</label><input id="c"><ul id="sugg"></ul>`;
+    const input = document.getElementById('c') as HTMLInputElement;
+    let chosen = '';
+    input.addEventListener('input', () => {
+      document.getElementById('sugg')!.innerHTML = input.value ? '<li role="option">LinkedIn</li><li role="option">Glassdoor</li>' : '';
+      for (const o of document.querySelectorAll('[role=option]')) o.addEventListener('click', () => ((chosen = o.textContent!), (input.value = o.textContent!)));
+    });
+    expect(await fillOne(input, { id: 'c', type: 'text', value: 'Linkedin' })).toMatchObject({ status: 'filled' });
+    expect(chosen).toBe('LinkedIn');
+  });
+});

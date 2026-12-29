@@ -60,7 +60,7 @@ for (const fx of FIXTURES) {
     await expect.poll(async () => (await read())?.status, { timeout: 60_000 }).toMatch(/^(review|done|paused)$/);
     const run = await read();
     expect(await job.evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
-    if (process.env.DUMP) writeFileSync(`test-results/${fx.name}-rows.json`, JSON.stringify(run.rows.map((r) => [r.label, r.status, r.value ?? null]), null, 1));
+    if (process.env.DUMP) writeFileSync(`test-results/${fx.name}-rows.json`, JSON.stringify(run.rows.map((r) => [r.label, r.status, r.value ?? null, (r as { reason?: string }).reason ?? null]), null, 1));
     const expected = JSON.parse(readFileSync(`tests/e2e/expected/${fx.name}.json`, 'utf8')) as Record<string, string>;
     let right = 0, left = 0;
     const wrong: string[] = [];

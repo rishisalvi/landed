@@ -206,8 +206,8 @@ const PAUSE_TEXT: Record<PauseReason, string> = {
   missing_required: 'A required question needs your answer.',
   ask_rule: 'A rule says to ask you about a field.',
   validation: 'The page did not accept this step. Fix the errors shown, then Resume.',
-  sign_in: 'Sign in on the page, then Resume.',
-  account: 'Create the account or set the password yourself, then Resume.',
+  sign_in: 'Sign in on the page. I carry on by myself once you are in (or click Resume).',
+  account: 'Create the account or set the password yourself. I carry on by myself once you are past it (or click Resume).',
   captcha: 'Complete the CAPTCHA yourself, then Resume.',
   signature: 'Sign this step yourself, then Resume.',
   attestation: 'Read and accept the attestation yourself, then Resume.',
@@ -302,7 +302,10 @@ async function drive(tabId: number) {
       await patchRun(tabId, (x) => (x.steps[step - 1] = { title: after.title, fingerprint: after.fingerprint }));
 
       const gate = s.blockers.find((b) => b === 'sign_in' || b === 'account');
-      if (gate) return pause(tabId, gate as PauseReason);
+      if (gate) {
+        await pause(tabId, gate as PauseReason);
+        return void watchGate(tabId, gate as PauseReason);
+      }
       if (after.step.isReview || after.action === 'final') {
         await patchRun(tabId, (x) => (x.status = 'review'));
         return;
@@ -327,6 +330,21 @@ async function drive(tabId: number) {
     }
   } catch (e) {
     await patchRun(tabId, (x) => ((x.status = 'error'), (x.error = (e as Error).message)));
+  }
+}
+
+// Paused for sign-in or account creation: I do that part myself (hard rule 5). Once the page no longer
+// asks for a password, carry on as if I had clicked Resume. Any other pause, Stop or a new run ends the watch.
+const GATE_POLL = 1500;
+const GATE_MAX = 15 * 60_000;
+async function watchGate(tabId: number, reason: PauseReason) {
+  for (const end = Date.now() + GATE_MAX; Date.now() < end; ) {
+    await sleep(GATE_POLL);
+    const s = await loadRun(tabId);
+    if (s?.status !== 'paused' || s.pause?.reason !== reason) return;
+    const ids = await waitForFrames(tabId, 1000);
+    const scans = (await Promise.all(ids.map((id) => send(tabId, id, { type: 'page/scan' }).then((r) => ScanReply.parse(r)).catch(() => null)))).filter((r) => !!r);
+    if (scans.length && !scans.some((r) => r.blockers.includes('sign_in') || r.blockers.includes('account'))) return resumeRun(tabId);
   }
 }
 

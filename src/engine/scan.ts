@@ -208,6 +208,9 @@ function selectedList(el: Element): string[] | null {
 
 const DATE_FORMAT = /\b(MM|DD)[/.-](DD|MM)[/.-](YYYY|YY)\b|\bYYYY[/.-]MM[/.-]DD\b/i;
 
+// "Select…", "Choose an option"; not "Pick date…" (a date box takes typed text).
+const PICKER = /^\s*(select|choose|pick|start typing)\b(?!.*\b(date|day|time|month|year)s?\b)/i;
+
 function controlType(el: Element): ControlType | null {
   const role = el.getAttribute('role');
   if (el instanceof HTMLButtonElement) return el.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : null;
@@ -218,6 +221,8 @@ function controlType(el: Element): ControlType | null {
     const prev = el.previousElementSibling;
     if (prev?.getAttribute('aria-haspopup') === 'listbox' && (el.value === '' || el.value === prev.getAttribute('value'))) return null;
     if (role !== 'spinbutton' && el.type !== 'tel' && selectedList(el)) return 'typeahead';
+    // Inputs that open a list of choices: pick from it, don't type free text.
+    if (/^(text|search|)$/.test(el.getAttribute('type') ?? '') && (el.list || /^(listbox|true|grid|tree)$/.test(el.getAttribute('aria-haspopup') ?? '') || PICKER.test(el.placeholder))) return 'typeahead';
     return ({ radio: 'radio', checkbox: 'checkbox', file: 'file', number: 'number', date: 'date', month: 'date', tel: 'phone' } as Record<string, ControlType>)[el.type] ?? 'text';
   }
   if (el instanceof HTMLSelectElement) return el.multiple ? 'multiselect' : 'select';
@@ -380,6 +385,8 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
     const options =
       el instanceof HTMLSelectElement
         ? [...el.options].map(optionText).filter((t) => t && !PLACEHOLDER.test(t))
+        : el instanceof HTMLInputElement && el.list
+          ? [...el.list.options].map((o) => o.value).filter(Boolean)
         : type === 'combobox'
           ? [...(byId(el, el.getAttribute('aria-controls') ?? '')?.querySelectorAll('[role=option]') ?? [])].map((o) => clean(o.textContent))
           : undefined;

@@ -90,6 +90,15 @@ test('a sign-in page pauses and leaves the password to me', async () => {
   expect((await run(tabId)).pause?.reason).toBe('sign_in');
   await expect(job.locator('input[name=pw]')).toHaveValue('');
   noSubmits();
+
+  // I sign in (Workday swaps the page in place); the run carries on without me clicking Resume.
+  await job.evaluate(() => {
+    document.body.innerHTML = '<h1>My Information</h1><form onsubmit="window.__submitCount++;return false"><label>First name <input id="first" name="first"></label><button type="submit">Submit application</button></form>';
+  });
+  await expect(job.locator('#first')).toHaveValue('Jordan', { timeout: 15_000 });
+  await expect(job.locator('input[type=password]')).toHaveCount(0);
+  expect(await job.evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
+  noSubmits();
 });
 
 test('Stop mid-fill halts at once and stays stopped', async () => {

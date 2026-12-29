@@ -204,6 +204,7 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
     case 'text':
     case 'textarea':
     case 'number': {
+      if (item.type === 'text') remember(el); // to notice a list that appears as I type (fillOne)
       typeText(el as HTMLInputElement, one(value));
       blurOff(el);
       return null;
@@ -280,6 +281,27 @@ async function apply(el: Element, item: FillItem): Promise<FillOutcome | string 
     case 'typeahead': {
       const input = el as HTMLInputElement;
       const v = one(value);
+      // A datalist suggests values: only one of its exact values goes in, never my own wording.
+      if (input.list) {
+        const pick = pickTypeahead(v, [...input.list.options].map((o) => o.value).filter(Boolean));
+        if (!pick) return { id: item.id, status: 'needs_user', reason: 'No matching option in the list' };
+        typeText(input, pick);
+        blurOff(input);
+        return pick;
+      }
+      // First open the list and pick from what it shows; type to search only if the answer isn't there.
+      remember(input);
+      focusOn(input);
+      safeClick(input, true);
+      const shown = await waitFor(doc, () => optionsOf(input).length && optionsOf(input), 500);
+      if (shown) {
+        const texts = shown.map((o) => (o.textContent ?? '').trim());
+        const pick = pickTypeahead(v, texts);
+        if (pick) {
+          safeClick(shown[texts.indexOf(pick)]!, true);
+          return pick;
+        }
+      }
       for (const [i, q] of searches(v).entries()) {
         remember(input);
         focusOn(input);
@@ -406,6 +428,23 @@ export async function fillOne(el: Element, item: FillItem): Promise<FillOutcome>
     // Uploaders (Greenhouse) swap in a fresh input once they take the file and show its name.
     if (item.type === 'file' && fileShown(el.ownerDocument, item)) return { id: item.id, status: 'filled' };
     return { id: item.id, status: 'failed', reason: 'The field was replaced while filling' };
+  }
+  // A plain text box that opened a list as I typed is really a dropdown: pick the option, never leave raw text.
+  if (item.type === 'text') {
+    const opts = optionsOf(el);
+    if (opts.length) {
+      const texts = opts.map((o) => (o.textContent ?? '').trim());
+      const pick = pickTypeahead(one(item.value), texts);
+      if (!pick) {
+        typeText(el as HTMLInputElement, '');
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        blurOff(el);
+        return { id: item.id, status: 'needs_user', reason: 'This box shows a list, and none of its options matches your answer' };
+      }
+      safeClick(opts[texts.indexOf(pick)]!, true);
+      await settle(near(el));
+      r = pick;
+    }
   }
   const err = errorShown(el);
   if (err) return { id: item.id, status: 'failed', reason: err };

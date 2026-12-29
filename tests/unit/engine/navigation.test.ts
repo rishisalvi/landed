@@ -139,8 +139,10 @@ describe('the start-application button', () => {
     expect(find('<div role="tablist"><a role="tab" href="#">Overview</a><a role="tab" href="#">Application</a></div>')).not.toBeNull();
     expect(find('<button type="button">Start your application</button>')).not.toBeNull();
   });
-  it('prefers Apply Manually over the autofill choices (Workday)', () => {
-    expect(find('<button>Autofill with Resume</button><button>Apply Manually</button><button>Use My Last Application</button>')?.evidence).toMatch(/Apply Manually/);
+  it('Workday: my last application (prefilled with my own answers) first, then Apply Manually, never Autofill with Resume', () => {
+    expect(find('<button>Autofill with Resume</button><button>Apply Manually</button><button>Use My Last Application</button>')?.evidence).toMatch(/Use My Last Application/);
+    expect(find('<button>Autofill with Resume</button><button>Apply Manually</button>')?.evidence).toMatch(/Apply Manually/);
+    expect(find('<button>Autofill with Resume</button>')).toBeNull();
   });
   it('never a submit button, a button inside a form, or a review page', () => {
     expect(find('<form><button type="button">Apply</button></form>')).toBeNull();
