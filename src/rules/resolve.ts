@@ -112,6 +112,12 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'current_title': return current?.title ?? null;
     case 'earliest_start': return p.availability.earliest_start;
     case 'relocate': return p.availability.willing_to_relocate;
+    case 'local_to': return localTo(f.label, [p.contact.address.city, p.contact.address.state].filter(Boolean).join(', '));
+    case 'work_in_office': {
+      // In the office at all (hybrid or on site): yes if I take either; only remote: no; nothing saved: ask me.
+      const modes = p.availability.work_modes;
+      return modes.length ? modes.includes('onsite') || modes.includes('hybrid') : null;
+    }
     case 'travel_percent': return p.availability.travel_percent;
     case 'salary': return p.compensation.text_answer || p.compensation.target;
     // "What is your current work authorization?" with statuses, not Yes/No: my saved status, never inferred.
@@ -130,7 +136,8 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'over_21': return p.age.over_21;
     case 'date_of_birth': return p.age.date_of_birth;
     case 'how_did_you_hear': return p.common_answers.how_did_you_hear.trim() || p.common_answers.how_did_you_hear_order[0] || null;
-    case 'worked_here_before': return p.common_answers.worked_here_before;
+    // Unset: No, when the company is named and isn't on my resume (resolve asks me when it is).
+    case 'worked_here_before': return p.common_answers.worked_here_before ?? (ctx.company ? false : null);
     case 'meets_qualifications': return p.common_answers.meets_qualifications;
     case 'internship_experience': return p.common_answers.internship_experience;
     case 'years_experience': return p.common_answers.years_experience;
@@ -259,6 +266,26 @@ function present(v: Exclude<Value, null>, f: Field, sensitive: boolean): string 
   if (v === 'decline') return null; // a decline needs a decline option to choose
   if (typeof v === 'boolean') return f.type === 'checkbox' ? (v ? 'checked' : 'unchecked') : v ? 'Yes' : 'No';
   return Array.isArray(v) ? v.join(', ') : String(v);
+}
+
+// Big job areas by the places in them. shortcut: a handful of US metros; others answer only when my city or the
+// area is named outright, add a metro here when a form asks about one.
+const METROS: [RegExp, RegExp][] = [
+  [/\b(bay area|san francisco|silicon valley|sf)\b/, /\b(san francisco|oakland|berkeley|san jose|palo alto|mountain view|sunnyvale|santa clara|menlo park|redwood city|fremont|hayward|san mateo|cupertino|milpitas|south san francisco|emeryville|alameda|daly city|walnut creek|san leandro|foster city|burlingame|los altos|campbell|union city|newark|richmond|san bruno|belmont|san carlos|pleasanton|dublin|livermore)\b/],
+  [/\b(new york|nyc)\b/, /\b(new york|nyc|brooklyn|queens|bronx|manhattan|staten island|jersey city|hoboken|newark)\b/],
+  [/\b(los angeles|la area|southern california)\b/, /\b(los angeles|santa monica|pasadena|burbank|glendale|long beach|culver city|irvine|torrance|el segundo)\b/],
+  [/\bseattle\b/, /\b(seattle|bellevue|redmond|kirkland|bothell|tacoma)\b/],
+  [/\bboston\b/, /\b(boston|cambridge|somerville|waltham|brookline|newton|quincy)\b/],
+];
+
+// "Are you local to X?" from my saved city: yes or no only when it is clear, otherwise ask me.
+function localTo(question: string, location: string): boolean | null {
+  const q = normalize(question);
+  const loc = normalize(location);
+  if (!loc) return null;
+  for (const [area, places] of METROS) if (area.test(q)) return places.test(loc);
+  const city = normalize(location.split(',')[0] ?? '');
+  return city && q.includes(city) ? true : null;
 }
 
 const fill = (value: string | string[], m: FieldMatch, review = false, alternatives?: string[]): Decision => ({ kind: 'fill', value, review, evidence: m.evidence, ...(alternatives?.length ? { alternatives } : {}) });

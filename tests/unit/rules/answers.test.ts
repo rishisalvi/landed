@@ -242,3 +242,38 @@ describe('work authorization asked as a status', () => {
     expect(resolve(f, match(f), c(''))).toMatchObject({ kind: 'fill', value: 'Yes' });
   });
 });
+
+describe('yes/no questions answered from what I already have', () => {
+  const at = (mod: (c: ResolveCtx) => void) => { const c = ctx(); mod(c); return (f: FieldDescriptor) => resolve(f, match(f), c); };
+  const yn = (label: string) => radio(label, ['Yes', 'No']);
+
+  it('worked here before: No when the company is not on my resume', () => {
+    const r = at((c) => (c.company = 'Revolution Medicines'));
+    expect(r(yn('Have you ever worked for Revolution Medicines as a full time employee?'))).toMatchObject({ kind: 'fill', value: 'No' });
+    const none = at(() => {}); // company unknown: can't tell
+    expect(none(yn('Have you ever worked for Revolution Medicines as a full time employee?')).kind).toBe('needs_user');
+  });
+
+  it.each([
+    ['San Jose, CA', 'Are you local to the San Francisco Bay Area?', 'Yes'],
+    ['Berkeley, CA', 'Do you currently live within commuting distance of Redwood City?', null],
+    ['Austin, TX', 'Are you local to the San Francisco Bay Area?', 'No'],
+    ['Brooklyn, NY', 'Are you currently located in the New York City area?', 'Yes'],
+    ['Austin, TX', 'Are you based in Austin?', 'Yes'],
+  ])('lives in %s: "%s" → %s', (loc, label, want) => {
+    const d = at((c) => { const [city, state] = loc.split(', '); Object.assign(c.profile.contact.address, { city, state }); })(yn(label));
+    if (want) expect(d).toMatchObject({ kind: 'fill', value: want });
+    else expect(d.kind).toBe('needs_user');
+  });
+
+  it.each([
+    [['hybrid'], 'Are you willing to work at least three days in office at our headquarters located in Redwood City?', 'Yes'],
+    [['onsite'], 'Are you able to work onsite 5 days a week?', 'Yes'],
+    [['remote'], 'Are you comfortable working in the office 3 days per week?', 'No'],
+    [[], 'Are you willing to work in person?', null],
+  ] as const)('work modes %j: "%s" → %s', (modes, label, want) => {
+    const d = at((c) => (c.profile.availability.work_modes = [...modes]))(yn(label));
+    if (want) expect(d).toMatchObject({ kind: 'fill', value: want });
+    else expect(d.kind).toBe('needs_user');
+  });
+});

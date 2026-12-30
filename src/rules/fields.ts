@@ -74,6 +74,8 @@ export const FIELDS: FieldDef[] = [
   // Availability
   f('earliest_start', 'Earliest start date', [/\b(earliest|desired|available|availability|preferred) (start|starting) date\b/, /\bwhen (can|could) you start\b/, /\bavailable to start\b/, /^start date$/, /\bnotice period\b/]),
   f('relocate', 'Willing to relocate', [/\brelocat(e|ion|ing)\b/]),
+  f('local_to', 'Local to the job', [/\b(are you|do you) (currently )?(local to|located in|based in|(currently )?(live|living|reside|residing) (in|near)|(live )?within commuting distance)\b/]),
+  f('work_in_office', 'Willing to work in the office', [/\b(willing|able|open|comfortable|ok|okay)\b.*\b(in (the )?office|on ?site|in person|hybrid)\b/]),
   f('travel_percent', 'Travel %', [/\b(percent|percentage) (of )?travel\b/, /\btravel (percent|percentage)\b/, /\bhow much travel\b/]),
 
   // Compensation. current_salary is matched only to refuse it.

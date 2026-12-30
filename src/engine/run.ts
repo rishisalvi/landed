@@ -139,8 +139,10 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
     if (await control(tabId)) return false;
     const fields: Field[] = [];
     const blockers = new Set<string>();
-    for (const frameId of await frames(tabId)) {
-      const reply = await send(tabId, frameId, { type: 'page/scan' }).catch(() => null);
+    const ids = await frames(tabId);
+    const replies = await Promise.all(ids.map((id) => send(tabId, id, { type: 'page/scan' }).catch(() => null))); // every frame at once
+    for (const [i, reply] of replies.entries()) {
+      const frameId = ids[i]!;
       if (!reply) continue;
       const scanned = ScanReply.parse(reply);
       const vp = scanned.viewport;
