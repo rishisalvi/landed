@@ -50,7 +50,7 @@ Optional: to use Claude drafting, add a key in **Options → Claude** and click 
 - Your profile: name, contact, links, education, work history (role descriptions as bullets; past-job locations and degree dates only when required), work authorization and sponsorship as saved, demographics as saved.
 - Yes/no questions from your saved data: age, relocation, in-office or hybrid, local to an area, currently enrolled, graduation and start dates asked as yes/no, travel, full time, driver's license, background check, clearance, non-compete, previous employment.
 - Skills: "Experience with React?" and "Select skills that align with your background" from the skills on your resume. Missing skills and years of experience are left to you.
-- "How did you hear about us?": your saved answer, else corporate or company website, else LinkedIn.
+- "How did you hear about us?": your saved answer, else LinkedIn, else the company's careers site.
 - Verification codes from your Gmail (see above), today's date, and answers it learned from what you typed before (shown in **Options → Saved answers**).
 
 Anything it isn't sure of is left to you. It never guesses facts.

@@ -240,6 +240,8 @@ export function toggleButtons(el: Element): HTMLButtonElement[] {
 }
 
 // Upload boxes are often labelled only "Attach" or "Drop files here": the question is the text around them.
+const RESUME_WORD = /\b(resume|résumé|cv)\b/i;
+const NOT_DEVICE = /dropbox|google drive|onedrive|one drive|linkedin|indeed|autofill|auto-fill|parse|cover letter|transcript|photo/i;
 const GENERIC_UPLOAD = /^(attach|upload|browse|add file|choose files?|select files?|upload (a )?file|(drag and )?drop files? here.*|drag (and|&) drop.*)$/i;
 function uploadLabel(el: Element): string | null {
   for (let n = el.parentElement, i = 0; n && i < 5; n = n.parentElement, i++) {
@@ -397,7 +399,9 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
       continue;
     }
     if (type === 'file') {
-      if (!isVisible(el) && !isVisible(el.closest('label') ?? el.parentElement ?? el)) continue;
+      // Uploaders hide their file box, sometimes inside a hidden wrapper away from the visible button.
+      const shownNear = () => { for (let n = el.parentElement, i = 0; n && i < 5; n = n.parentElement, i++) if (isVisible(n)) return true; return false; };
+      if (!isVisible(el) && !isVisible(el.closest('label') ?? el.parentElement ?? el) && !shownNear()) continue;
       const own = labelOf(el, undefined);
       const near = !own || GENERIC_UPLOAD.test(own) ? uploadLabel(el) : null;
       if (near) {
@@ -414,6 +418,22 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
           ? [...(byId(el, el.getAttribute('aria-controls') ?? '')?.querySelectorAll('[role=option]') ?? [])].map((o) => clean(o.textContent))
           : undefined;
     push(el, type, undefined, options && options.length ? { options } : {});
+  }
+
+  // No file box for the resume, only a button that makes one when clicked ("Upload Resume", or "Upload" under a
+  // Resume heading): the button stands in for it, and the worker catches the picker it opens (like Simplify).
+  if (!fields.some((f) => f.type === 'file' && RESUME_WORD.test(f.label))) {
+    for (const b of all) {
+      if (!b.matches('button, [role=button], a[href^="#"], a[href^="javascript:"]') || !isVisible(b)) continue;
+      const text = clean(b.textContent);
+      if (text.length > 60 || !/\b(upload|attach|add|select|choose|browse)\b/i.test(text) || NOT_DEVICE.test(text)) continue;
+      if (b instanceof HTMLButtonElement && b.type === 'submit') continue;
+      if (b.parentElement?.parentElement?.querySelector('input[type=file]')) continue; // its own box was handled above
+      const label = RESUME_WORD.test(text) ? text : uploadLabel(b);
+      if (!label || !RESUME_WORD.test(label)) continue;
+      push(b, 'file', undefined, { label: RESUME_WORD.test(text) ? text : `Resume ${text}`.trim(), viaButton: true });
+      break;
+    }
   }
 
   // A form that marks some fields required means unmarked ones are optional; otherwise we can't tell.

@@ -111,6 +111,7 @@ export const Eligibility = z.strictObject({
 const ProfileShape = {
   contact: obj({
     first_name: str,
+    middle_name: str,
     last_name: str,
     preferred_name: str,
     pronouns: str,
@@ -150,7 +151,7 @@ const ProfileShape = {
   }),
   common_answers: obj({
     how_did_you_hear: str, // blank: the order below
-    how_did_you_hear_order: z.array(z.string()).default(['Corporate website', 'Company website', 'LinkedIn']), // tried in order against the site's list
+    how_did_you_hear_order: z.array(z.string()).default(['LinkedIn', 'Corporate website', 'Company website']), // tried in order against the site's list
     worked_here_before: tri, relatives_at_company: tri,
     meets_qualifications: z.boolean().nullable().default(true),
     internship_experience: z.boolean().nullable().default(true),

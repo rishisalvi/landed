@@ -30,7 +30,9 @@ const serve = {
   [`${BASE}/multi/job-newtab`]: 'fixtures/multi-step/job-newtab.html',
   [`${BASE}/uploads`]: 'fixtures/uploads/index.html',
   [`${BASE}/uploads-async`]: 'fixtures/uploads/async.html',
-  [`${BASE}/uploads-hidden`]: 'fixtures/uploads/hidden.html',
+  [`${BASE}/hidden-upload`]: 'fixtures/uploads/hidden.html',
+  [`${BASE}/btn-upload`]: 'fixtures/uploads/button.html',
+  [`${BASE}/menu-upload`]: 'fixtures/uploads/button-menu.html',
   [`${WD}/my-experience`]: 'fixtures/workday/04b-my-experience-empty.html',
   [`${WD}/review`]: 'fixtures/workday/09-review.html',
 };
@@ -305,11 +307,23 @@ test('an uploader that clears its box and later says "uploaded" (no file name) c
 });
 
 test('a resume box hidden away from its Upload button (careers-site uploaders) still gets the resume', async () => {
-  await openAndRun('/uploads-hidden');
+  await openAndRun('/hidden-upload');
   await expect.poll(() => job.evaluate(() => (window as unknown as { __uploads: Record<string, string> }).__uploads.resume), { timeout: 20_000 }).toBe('jordan-rivera.pdf');
   noSubmits();
-  await panel.getByRole('button', { name: 'Stop' }).click(); // done with this application: its watch ends
+  const stop = panel.getByRole('button', { name: 'Stop' });
+  if ((await stop.count()) && (await stop.isEnabled())) await stop.click(); // done with this application: its watch ends
 });
+
+for (const [path, how] of [['/btn-upload', 'an Upload Resume button that opens a picker it makes on the spot'], ['/menu-upload', 'an Upload button with a From-my-device menu']] as const) {
+  test(`no file box on the page, only ${how}: the resume goes in, no file window opens`, async () => {
+    await openAndRun(path);
+    await expect.poll(() => job.evaluate(() => (window as unknown as { __uploads: Record<string, string> }).__uploads.resume), { timeout: 20_000 }).toBe('jordan-rivera.pdf');
+    await expect(panel.locator('li', { hasText: /resume/i }).first()).toContainText(/filled|jordan-rivera/i);
+    noSubmits();
+    const stop = panel.getByRole('button', { name: 'Stop' });
+    if ((await stop.count()) && (await stop.isEnabled())) await stop.click(); // done with this application: its watch ends
+  });
+}
 
 test('uploads the resume and the transcript where each is asked for, and skips optional free text', async () => {
   await panel.evaluate(async (f) => chrome.storage.local.set({ 'resumeFile:__transcript': { ...f, name: 'transcript.pdf' } }), fakeFile);

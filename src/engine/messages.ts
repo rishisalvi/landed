@@ -88,6 +88,7 @@ export const Descriptor = z.object({
   maxLength: z.number().optional(),
   dateFormat: z.string().max(20).optional(),
   datePart: z.enum(['year', 'month', 'day']).optional(),
+  viaButton: z.boolean().optional(),
 });
 export const JobInfo = z.object({ company: z.string().max(300).optional(), role: z.string().max(300).optional(), description: z.string().max(20_000).optional(), location: z.string().max(300).optional() });
 export const PageInfo = z.object({ url: z.string(), ats: z.string(), job: JobInfo, viewport: z.object({ w: z.number(), h: z.number() }).optional(), aiBanned: z.boolean().default(false), confirmed: z.boolean().default(false) });

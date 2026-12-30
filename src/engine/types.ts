@@ -22,6 +22,7 @@ export interface FieldDescriptor {
   maxLength?: number;
   dateFormat?: string; // e.g. MM/DD/YYYY, from the placeholder or the adapter
   datePart?: 'year' | 'month' | 'day'; // a lone box for one part of a date
+  viaButton?: boolean; // a resume upload with no file box: a button that opens the site's own picker
 }
 
 export type MatchSource = 'adapter' | 'autocomplete' | 'synonym' | 'saved' | 'fuzzy' | 'ai';

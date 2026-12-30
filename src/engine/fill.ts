@@ -1,6 +1,6 @@
 import { normalize } from '@/rules/normalize';
 import { matchOption, pickTypeahead } from '@/rules/options';
-import { checkboxGroup, digitBoxes, readValue, toggleButtons } from './scan';
+import { checkboxGroup, digitBoxes, readValue, toggleButtons, visible } from './scan';
 import type { ControlType } from './types';
 
 // Sets controls the way a page's framework will accept, then verifies. A value on screen is not proof:
@@ -379,8 +379,24 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
       return null;
     }
     case 'file': {
-      const input = el as HTMLInputElement;
       if (!item.file) return { id: item.id, status: 'needs_user', reason: 'No stored file to upload' };
+      if (!(el instanceof HTMLInputElement)) {
+        // An upload button: the worker has set the page to hand my file to the picker it opens. Press it, and
+        // in a menu of sources take this device (never Dropbox, Drive or LinkedIn).
+        namesBefore.set(item.id, nameCount(doc, item.file.name));
+        press(el);
+        await settle(near(el), 150, 2000);
+        if (!fileShown(doc, item)) {
+          const device = [...doc.querySelectorAll<HTMLElement>('button, [role=menuitem], [role=option], [role=button], a, li')]
+            .find((e) => e !== el && visible(e) && DEVICE.test((e.textContent ?? '').trim()));
+          if (device) {
+            press(device);
+            await settle(near(device), 150, 2000);
+          }
+        }
+        return null;
+      }
+      const input = el as HTMLInputElement;
       const bytes = Uint8Array.from(atob(item.file.dataB64), (c) => c.charCodeAt(0));
       const dt = new DataTransfer();
       dt.items.add(new File([bytes], item.file.name, { type: item.file.mime }));
@@ -409,6 +425,13 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
 
 // How often the file's name shows on the page. Sites shorten long names ("Jordan Rivera - Resu….pdf"), so the
 // start of the name counts; and it is compared with before the upload, since "Transcript" may be the label.
+const DEVICE = /^(upload |select |choose |attach )?(a )?(file )?(from )?(my |your |this |the )?(device|computer|local (file|files|drive|disk)|desktop|files?|browse( files)?)$/i;
+// Upload buttons are sometimes links to "#": those can't navigate, so a plain click is safe; anything else goes through safeClick.
+function press(e: Element) {
+  if (e instanceof HTMLAnchorElement && /^(#|javascript:)/.test(e.getAttribute('href') ?? '')) e.click();
+  else safeClick(e, true);
+}
+
 function nameCount(doc: Document, name: string): number {
   const stem = normalize(name.replace(/\.[a-z0-9]+$/i, ''));
   const key = stem.slice(0, 10);

@@ -69,7 +69,13 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
   switch (id) {
     case 'first_name': return c.first_name;
     case 'last_name': return c.last_name;
-    case 'full_name': return c.first_name && c.last_name ? `${c.first_name} ${c.last_name}` : '';
+    case 'middle_name': return c.middle_name;
+    case 'full_name': {
+      // A legal name is the whole name; a plain "Name" is first and last.
+      if (!c.first_name || !c.last_name) return '';
+      const middle = c.middle_name && /\blegal\b/i.test(f.label) ? ` ${c.middle_name}` : '';
+      return `${c.first_name}${middle} ${c.last_name}`;
+    }
     case 'preferred_name': return c.preferred_name;
     case 'email': return c.email;
     case 'phone': return c.phone;
@@ -393,7 +399,8 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
   return optionalText && !keep ? { kind: 'skip', reason: 'Optional: skipped' } : d;
 }
 
-const ONLY_REQUIRED = new Set(['exp_location', 'edu_start', 'edu_end']);
+const ONLY_REQUIRED = new Set(['exp_location', 'edu_start', 'edu_end', 'highest_completed']); // highest level: my high-school diploma reads oddly when optional
+const ALWAYS = new Set(['exp_description', 'full_time_ok']); // filled even when optional
 
 // A job's bullets as a list, cut at a whole bullet to fit the box.
 function bulletsFit(bullets: string[], max?: number): string {
@@ -439,7 +446,7 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   const picked = pickRule(ruleKey(m.field), ctx);
   // My standing choices, unless a rule of mine names the field: past jobs' locations and degree dates only when
   // required; a job's role description always.
-  const builtIn: Policy | undefined = ONLY_REQUIRED.has(m.field) ? 'required_only' : m.field === 'exp_description' ? 'always' : undefined;
+  const builtIn: Policy | undefined = ONLY_REQUIRED.has(m.field) ? 'required_only' : ALWAYS.has(m.field) ? 'always' : undefined;
   const policy: Policy = picked?.rule.policy ?? builtIn ?? ctx.profile.rules.default;
   if (policy === 'never') return { kind: 'skip', reason: 'Rule: never fill', flag: true };
   if (policy === 'required_only' && !required) return { kind: 'skip', reason: 'Optional, and the rule is required only' };
@@ -465,24 +472,19 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   // Major from a list: my first major in the list's own wording, else my fallbacks (Computer Science), in order.
   // Language level likewise: mine (Native), else Fluent.
   let alternatives: string[] | undefined;
-  // How did you hear: my saved answer, else corporate website, company website, LinkedIn.
+  // How did you hear: my saved answer, else LinkedIn, else the company's careers site.
   const ORDERED: Record<string, (v: string) => string[]> = {
     major: (x) => [x.split('; ')[0]!, ...ctx.profile.education_extras.major_fallbacks],
     language_level: (x) => [x, 'Fluent'],
-    // My order, with every careers-site wording sites use before anything that isn't one (LinkedIn).
-    how_did_you_hear: (x) => {
-      const order = ctx.profile.common_answers.how_did_you_hear_order;
-      return [x, ...order.filter(isCareerSite), ...CAREER_SITE, ...order.filter((t) => !isCareerSite(t))];
-    },
+    // My answer, then my order (LinkedIn first), then the careers-site wordings sites use.
+    how_did_you_hear: (x) => [x, ...ctx.profile.common_answers.how_did_you_hear_order, ...CAREER_SITE],
   };
   if (ORDERED[m.field] && typeof v === 'string' && LISTS.has(f.type)) {
     const tries = [...new Set(ORDERED[m.field]!(v).filter((x) => x.trim()))];
-    // A careers-site option in the site's own words ("Genentech Careers Site") comes before my non-career picks.
+    // Else a careers-site option in the site's own words ("Genentech Careers Site").
     const careers = m.field === 'how_did_you_hear' ? f.options?.filter(isCareerSite) : undefined;
-    const cut = m.field === 'how_did_you_hear' ? tries.findIndex((t, i) => i > 0 && !isCareerSite(t)) : -1;
-    const [head, tail] = cut < 0 ? [tries, []] : [tries.slice(0, cut), tries.slice(cut)];
-    const find = (ts: string[]) => f.options?.length ? ts.find((t) => matchOption(t, f.options!)) : undefined;
-    v = find(head) || (careers?.length === 1 ? careers[0] : undefined) || find(tail) || tries[0]!;
+    const found = f.options?.length ? tries.find((t) => matchOption(t, f.options!)) : undefined;
+    v = found || (careers?.length === 1 ? careers[0] : undefined) || tries[0]!;
     if (!f.options?.length) alternatives = tries.slice(1); // a list seen only while filling (Workday): tried there
   }
   if ((m.field === 'skills_select' || m.field === 'skill_experience') && Array.isArray(v) && policy !== 'ask') return fill(v, m); // already the site's exact options

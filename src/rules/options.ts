@@ -29,7 +29,7 @@ const ALIASES: string[][] = [
   ['high school diploma', 'high school', 'high school diploma ged', 'high school diploma or ged', 'high school or ged', 'high school ged', 'high school or equivalent', 'high school diploma or equivalent', 'high school graduate', 'ged', 'secondary school'],
   ['native or bilingual', 'native', 'native bilingual', 'native speaker', 'native or bilingual proficiency', 'bilingual', 'mother tongue', 'first language'],
   ['company website', 'corporate website', 'company careers site', 'company career site', 'corporate careers site', 'careers site', 'career site', 'careers website', 'careers page', 'company careers page', 'company site', 'corporate site', 'employer website', 'company webpage'],
-  ['mobile', 'mobile phone', 'cell', 'cell phone', 'cellular', 'home cellular', 'personal cell', 'mobile cell', 'personal mobile', 'mobile personal', 'personal mobile phone', 'personal cell phone', 'smartphone', 'smart phone', 'mobile cellular'],
+  ['mobile', 'mobile phone', 'cell', 'cell phone', 'cellular', 'home cellular', 'personal cell', 'mobile cell', 'personal mobile', 'mobile personal', 'personal mobile phone', 'personal cell phone', 'smartphone', 'smart phone', 'mobile cellular', 'cellular phone', 'cell phone number', 'mobile number', 'mobile phone number', 'cellphone'],
   ['remote', 'fully remote', 'work from home'],
   ['onsite', 'on site', 'in office', 'in person'],
 ];
@@ -100,7 +100,7 @@ export function matchOption(value: string | boolean | number, options: string[],
   const viaAlias = real.filter((o) => alias.includes(normalize(o)));
   if (viaAlias.length) return one(viaAlias);
   // Combined options ("US Citizen / Permanent Resident", "F-1 OPT / STEM OPT"): my value is one of the parts.
-  const viaPart = real.filter((o) => o.split(/\s*\/\s*|\s+or\s+/i).some((p) => alias.includes(normalize(p))));
+  const viaPart = real.filter((o) => o.split(/\s*\/\s*|\s+or\s+|\s*[()]\s*/i).some((p) => alias.includes(normalize(p))));
   if (viaPart.length) return one(viaPart);
 
   // Country with a phone code. A bare "+1" is shared by many countries, so only a single hit counts.

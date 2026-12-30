@@ -28,6 +28,7 @@ export const FIELDS: FieldDef[] = [
   f('first_name', 'First name', [/^(legal )?first name( legal)?$/, /^given name$/, /^first$/, /^first name as it appears/], { autocomplete: ['given-name'] }),
   f('last_name', 'Last name', [/^(legal )?(last|family) name( legal)?$/, /^surname$/, /^last$/], { autocomplete: ['family-name'] }),
   f('full_name', 'Full name', [/^(your )?(full )?(legal )?(full )?name$/, /^full legal name$/, /^name first and last$/], { autocomplete: ['name'] }),
+  f('middle_name', 'Middle name', [/^(legal )?middle name( legal)?$/, /^middle$/], { autocomplete: ['additional-name'] }),
   f('preferred_name', 'Preferred name', [/\bpreferred (first )?name\b/, /\bnickname\b/, /\bname you (prefer|go by)\b/], { autocomplete: ['nickname'] }),
   f('email', 'Email', [/^(confirm |re ?enter )?(your )?e ?mail( address)?$/, /^(personal |preferred )e ?mail/], { autocomplete: ['email'] }),
   f('phone', 'Phone', [/^(your )?(mobile |cell |primary |home )?(phone|telephone|mobile|cell)( number| no)?$/, /^phone number primary$/], { autocomplete: ['tel', 'tel-national'] }),
@@ -37,7 +38,7 @@ export const FIELDS: FieldDef[] = [
   f('city', 'City', [/^(current )?city( of residence)?$/, /^town( city)?$/], { autocomplete: ['address-level2'] }),
   f('state', 'State', [/^(state|province|state province|state or province|region)( of residence)?$/], { autocomplete: ['address-level1'] }),
   f('postal_code', 'Postal code', [/^(zip|postal|post)( ?code)?$/, /^zip postal code$/, /^postcode$/], { autocomplete: ['postal-code'] }),
-  f('country', 'Country', [/^country( of residence)?$/, /^current country$/], { autocomplete: ['country', 'country-name'] }),
+  f('country', 'Country', [/^(what is |whats )?(your )?(current )?country( region| or region)?( of (current |primary |legal )?residence)?$/, /^(current )?country (where )?you (currently )?(live|reside)( in)?$/], { autocomplete: ['country', 'country-name'] }),
   f('location', 'Location (city, state)', [/^(current )?location( city| city state)?$/, /^where are you (currently )?(located|based)$/, /^city and state$/, /^current city and state$/]),
 
   // Links

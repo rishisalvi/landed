@@ -3,6 +3,7 @@ import type { FieldDescriptor } from '@/engine/types';
 import { emptyProfile } from '@/profile/schema';
 import { match } from '@/rules/match';
 import { resolve, type ResolveCtx } from '@/rules/resolve';
+import { matchOption } from '@/rules/options';
 
 const field = (label: string, extra: Partial<FieldDescriptor> = {}): FieldDescriptor => ({ id: label, frameId: 0, label, type: 'text', required: 'yes', currentValue: null, ...extra });
 const ctx = (): ResolveCtx => {
@@ -98,21 +99,21 @@ describe('OPT, AI screening and languages', () => {
   });
 });
 
-describe('how did you hear about us: corporate website, else company website, else LinkedIn', () => {
+describe('how did you hear about us: LinkedIn, else the company website', () => {
   const label = 'How did you hear about us?';
   it.each([
-    [['LinkedIn', 'Indeed', 'Corporate Website', 'Company Website', 'Referral'], 'Corporate Website'],
-    [['Glassdoor', 'LinkedIn', 'Company Website', 'Other'], 'Company Website'],
-    [['Job board', 'Company careers site', 'LinkedIn'], 'Company careers site'],
+    [['LinkedIn', 'Indeed', 'Corporate Website', 'Company Website', 'Referral'], 'LinkedIn'],
+    [['Glassdoor', 'Company Website', 'Other'], 'Company Website'],
+    [['Job board', 'Company careers site', 'Indeed'], 'Company careers site'],
     [['Handshake', 'LinkedIn', 'Indeed', 'Other'], 'LinkedIn'],
   ])('%j → %s', (options, want) => {
     expect(run(select(label, options))).toMatchObject({ kind: 'fill', value: want });
   });
   it('a list seen only while filling (Workday): tries each in order', () => {
-    expect(run(field('How Did You Hear About Us?', { type: 'typeahead' }))).toMatchObject({ kind: 'fill', value: 'Corporate website', alternatives: ['Company website', 'Corporate Websites', 'Careers Site', 'Career Site', 'Company Careers Page', 'Careers Website', 'Company Careers Site', 'Careers Page', 'LinkedIn'] });
+    expect(run(field('How Did You Hear About Us?', { type: 'typeahead' }))).toMatchObject({ kind: 'fill', value: 'LinkedIn', alternatives: ['Corporate website', 'Company website', 'Corporate Websites', 'Careers Site', 'Career Site', 'Company Careers Page', 'Careers Website', 'Company Careers Site', 'Careers Page'] });
   });
-  it('a text box: corporate website', () => {
-    expect(run(field(label))).toMatchObject({ kind: 'fill', value: 'Corporate website' });
+  it('a text box: LinkedIn', () => {
+    expect(run(field(label))).toMatchObject({ kind: 'fill', value: 'LinkedIn' });
   });
   it('none of them in the list: left to me', () => {
     expect(run(select(label, ['Handshake', 'Indeed', 'Other']))).toMatchObject({ kind: 'needs_user' });
@@ -421,9 +422,9 @@ describe('phone device type: Mobile in the site’s words', () => {
 describe('how did you hear, and its Source follow-up', () => {
   it.each([
     ['How did you hear about us?', ['Corporate Websites', 'Job Boards', 'Social Media'], 'Corporate Websites'],
-    ['Source', ['Company Website', 'LinkedIn', 'Indeed'], 'Company Website'],
+    ['Source', ['Company Website', 'LinkedIn', 'Indeed'], 'LinkedIn'],
     ['Source', ['Genentech Careers Site', 'Indeed', 'Glassdoor'], 'Genentech Careers Site'],
-    ['Source*', ['corporatewebsites', 'LinkedIn'], 'corporatewebsites'],
+    ['Source*', ['corporatewebsites', 'Indeed'], 'corporatewebsites'],
     ['Referral source', ['Careers Page', 'Employee Referral', 'Other'], 'Careers Page'],
   ])('"%s" %j → %s', (label, options, want) => {
     expect(run(select(label, options))).toMatchObject({ kind: 'fill', value: want });
@@ -446,5 +447,51 @@ describe('pick-your-skills lists', () => {
   });
   it('none on my resume: asked', () => {
     expect(at('Select the tools you have used', ['Excel', 'Tableau']).kind).toBe('needs_user');
+  });
+});
+
+describe('my standing choices about optional questions', () => {
+  it('full time: Yes even when optional', () => {
+    const c = ctx(); c.profile.common_answers.full_time_ok = true;
+    const f = radio('Are you able to commit to full-time working hours (40hrs/week) for the respective duration of this role?', ['Yes', 'No']);
+    f.required = 'no';
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+  it('highest education level: only when required', () => {
+    const f = select('What is the highest education level you have obtained?', ['High School Diploma / GED', "Bachelor's Degree"]);
+    expect(run({ ...f, required: 'no' }).kind).toBe('skip');
+    expect(run({ ...f, required: 'unknown' }).kind).toBe('skip');
+    expect(run({ ...f, required: 'yes' })).toMatchObject({ kind: 'fill', value: 'High School Diploma / GED' });
+  });
+});
+
+describe('country of residence and phone type wordings', () => {
+  it.each(['Country of Residence', 'Current country of residence', 'What is your country of residence?', 'Country/Region of Residence'])('%s is the country', (l) => {
+    expect(match(select(l, ['A']))?.field).toBe('country');
+  });
+  it('"legally authorized to work in your country of residence" is not the country', () => {
+    expect(match(radio('Are you legally authorized to work in your country of residence?', ['Yes', 'No']))?.field).not.toBe('country');
+  });
+  it.each([[['United States (US)', 'Canada (CA)'], 'United States (US)'], [['U.S.', 'Other'], 'U.S.'], [['USA', 'Mexico'], 'USA']])('picks %j', (opts, want) => {
+    expect(matchOption('United States of America', opts)).toBe(want);
+  });
+  it.each([[['Cellular Phone', 'Home Phone'], 'Cellular Phone'], [['Mobile Number', 'Landline'], 'Mobile Number']])('phone type %j', (opts, want) => {
+    expect(matchOption('Mobile', opts)).toBe(want);
+  });
+});
+
+describe('middle name', () => {
+  const withMiddle = () => { const c = ctx(); c.profile.contact.first_name = 'Jordan'; c.profile.contact.middle_name = 'Lee'; c.profile.contact.last_name = 'Rivera'; return c; };
+  it.each(['Full Legal Name', 'Legal Name', 'Your full legal name'])('%s includes it', (l) => {
+    const f = field(l);
+    expect(resolve(f, match(f), withMiddle())).toMatchObject({ kind: 'fill', value: 'Jordan Lee Rivera' });
+  });
+  it('a plain Full name is first and last', () => {
+    const f = field('Full name');
+    expect(resolve(f, match(f), withMiddle())).toMatchObject({ kind: 'fill', value: 'Jordan Rivera' });
+  });
+  it('a Middle Name box gets it', () => {
+    const f = field('Middle Name');
+    expect(resolve(f, match(f), withMiddle())).toMatchObject({ kind: 'fill', value: 'Lee' });
   });
 });

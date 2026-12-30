@@ -191,6 +191,9 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
           const fd = d as Extract<Decision, { kind: 'fill' }>;
           return { id: f.id, type: f.type, value: fd.value, ...(fd.alternatives ? { alternatives: fd.alternatives } : {}), ...(file ? { file } : {}) };
         });
+      // An upload button with no file box: hand my file to the picker it opens (one use, a few seconds).
+      const viaButton = items.find((it) => it.type === 'file' && it.file && fresh.find((f) => f.id === it.id && f.frameId === frameId)?.viaButton);
+      if (viaButton?.file) await catchPicker(tabId, frameId, viaButton.file);
       const outcomes = await fillFrame(tabId, frameId, items);
       await patchRun(tabId, (s) => {
         for (const o of outcomes) {
@@ -318,6 +321,39 @@ async function waitForChange(tabId: number, before: string): Promise<boolean> {
 
 // Apply buttons that open the application with window.open: Chrome blocks that popup (the click isn't mine),
 // and the run lives in this tab anyway. For a few seconds, window.open loads the address here instead.
+// In the page itself (not our isolated script): the next file picker it opens, by input.click(), showPicker() or
+// showOpenFilePicker(), gets my file instead of a window. Restored after one use or 8 s.
+async function catchPicker(tabId: number, frameId: number, file: { name: string; mime: string; dataB64: string }) {
+  await browser.scripting.executeScript({
+    target: { tabId, frameIds: [frameId] },
+    world: 'MAIN',
+    args: [file.dataB64, file.name, file.mime],
+    func: (b64: string, name: string, mime: string) => {
+      const make = () => new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name, { type: mime });
+      const proto = HTMLInputElement.prototype;
+      const click = proto.click;
+      const showPicker = proto.showPicker;
+      const w = window as unknown as { showOpenFilePicker?: unknown };
+      const openPicker = w.showOpenFilePicker;
+      let used = false;
+      const restore = () => { proto.click = click; if (showPicker) proto.showPicker = showPicker; if (openPicker) w.showOpenFilePicker = openPicker; };
+      const give = (input: HTMLInputElement) => {
+        used = true;
+        restore();
+        const dt = new DataTransfer();
+        dt.items.add(make());
+        input.files = dt.files;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      proto.click = function (this: HTMLInputElement) { if (this.type === 'file' && !used) return give(this); return click.call(this); };
+      if (showPicker) proto.showPicker = function (this: HTMLInputElement) { if (this.type === 'file' && !used) return give(this); return showPicker.call(this); };
+      if (openPicker) w.showOpenFilePicker = async () => { used = true; restore(); return [{ kind: 'file', name, getFile: async () => make() }]; };
+      setTimeout(restore, 8000);
+    },
+  }).catch(() => {});
+}
+
 async function sameTabOpens(tabId: number, frameIds: number[]) {
   // Only frames that have our script (a frame that never finishes loading would hold this up), and never long.
   const done = browser.scripting

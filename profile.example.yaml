@@ -6,6 +6,7 @@
 
 contact:
   first_name: ""
+  middle_name: ""
   last_name: ""
   preferred_name: ""
   pronouns: ""
@@ -75,7 +76,7 @@ demographics:          # used only when the form requires an answer
   disability_status: "decline"
 
 common_answers:
-  how_did_you_hear: "Company website"
+  how_did_you_hear: "LinkedIn"
   worked_here_before: null     # true / false; null asks you
   relatives_at_company: null
 

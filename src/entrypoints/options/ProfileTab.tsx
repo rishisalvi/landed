@@ -16,6 +16,7 @@ export function ProfileTab({ profile: p, onChange }: Props) {
     <>
       <Section title="Contact">
         {text('First name', 'contact.first_name')}
+        {text('Middle name', 'contact.middle_name')}
         {text('Last name', 'contact.last_name')}
         {text('Preferred name', 'contact.preferred_name')}
         {text('Pronouns', 'contact.pronouns')}
