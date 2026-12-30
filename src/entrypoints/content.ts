@@ -22,7 +22,14 @@ export default defineContentScript({
     let els = new Map<string, Element>();
     const navEls = new Map<string, HTMLElement>();
     let stopped = false;
-    let cleared = false; // "Clear outlines" sticks: a late update from a fill already under way doesn't bring them back
+    // Fields I have typed in or am in now (real key presses and edits, not ours).
+    const touched = new WeakSet<Element>();
+    for (const ev of ['keydown', 'input', 'paste']) document.addEventListener(ev, (e) => { if (e.isTrusted && e.composedPath()[0] instanceof Element) touched.add(e.composedPath()[0] as Element); }, true);
+    const mine = (el: Element) => {
+      const active = document.hasFocus() ? document.activeElement : null;
+      const inside = (x: Element | null) => !!x && (x === el || el.contains(x));
+      return (inside(active) && active !== document.body) || [el, ...el.querySelectorAll('input, textarea, select, [contenteditable]')].some((x) => touched.has(x));
+    };
     const adapter = () => adapterFor(new URL(location.href), document);
 
     const info = (): PageInfo => {
@@ -68,7 +75,6 @@ export default defineContentScript({
           return { ...info(), fields, blockers: s.blockers };
         }
         case 'page/fill': {
-          cleared = false;
           const out: FillOutcome[] = [];
           const strategies = adapter().fillStrategies ?? {};
           for (const item of msg.items) {
@@ -78,8 +84,20 @@ export default defineContentScript({
               out.push({ id: item.id, status: 'failed', reason: 'Field is gone' });
               continue;
             }
+            // A field I'm typing in, or have typed in, is mine: leave it.
+            if (mine(el)) {
+              out.push({ id: item.id, status: 'needs_user', reason: 'You were typing here: left as you have it' });
+              continue;
+            }
+            // Filling moves focus; put my cursor back where it was so I can keep typing.
+            const me = document.hasFocus() && document.activeElement !== document.body ? (document.activeElement as HTMLElement | null) : null;
+            const caret = me instanceof HTMLInputElement || me instanceof HTMLTextAreaElement ? { start: me.selectionStart, end: me.selectionEnd } : null;
             const custom = strategies[item.type];
             out.push((custom && (await custom(el, item))) || (await fillOne(el, item)));
+            if (me?.isConnected && document.activeElement !== me) {
+              me.focus({ preventScroll: true });
+              if (caret?.start != null) try { (me as HTMLInputElement).setSelectionRange(caret.start, caret.end ?? caret.start); } catch { /* not a text type */ }
+            }
           }
           return out;
         }
@@ -120,7 +138,6 @@ export default defineContentScript({
           return [...new Set(found)].slice(0, 50).map((t) => t.slice(0, 300));
         }
         case 'page/marks':
-          if (cleared) return true;
           for (const m of msg.marks) {
             const el = els.get(m.id);
             if (el) mark(m.id, el, m.kind);
@@ -137,7 +154,6 @@ export default defineContentScript({
           stopped = true;
           return true;
         case 'page/clear':
-          cleared = true;
           clearMarks();
           return true;
         case 'page/announce': // the worker lost track of frames (single-page apps navigate without reloading)

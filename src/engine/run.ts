@@ -108,7 +108,9 @@ async function fileFor(state: RunState, field = 'resume_file') {
 }
 const UPLOADS = new Set(['resume_file', 'transcript_file']);
 
+export const OUTLINES = 'showOutlines'; // storage.local; off: no coloured boxes on the page
 async function pushMarks(state: RunState, step: number) {
+  if ((await browser.storage.local.get(OUTLINES))[OUTLINES] === false) return;
   const rows = state.rows.filter((r) => r.step === step);
   for (const frameId of new Set(rows.map((r) => r.frameId))) {
     const marks = rows.filter((r) => r.frameId === frameId && markOf(r)).map((r) => ({ id: r.fieldId, kind: markOf(r)! }));
@@ -517,6 +519,13 @@ export async function toggleRun(tabId: number) {
   if (s?.status === 'review') return; // already at the end: nothing to turn on
   const resume = (await loadProfile()).resumes[0];
   if (resume) await startRun(tabId, resume.id);
+}
+
+// Outlines turned back on: draw them for the step on screen.
+export async function showMarks(tabId: number) {
+  const s = await loadRun(tabId);
+  const step = s?.rows.at(-1)?.step;
+  if (s && step !== undefined) await pushMarks(s, step);
 }
 
 export async function stopRun(tabId: number) {

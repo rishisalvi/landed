@@ -90,8 +90,10 @@ test('typing a value in the panel fills that field; outlines can be cleared', as
 
   await panel.locator('li', { hasText: 'Email' }).getByRole('button', { name: 'Email' }).click(); // click-to-scroll
   expect(await job.locator('autoapply-overlay').count()).toBe(1);
-  await panel.getByRole('button', { name: 'Clear outlines' }).click();
+  await panel.getByRole('button', { name: 'Hide outlines' }).click();
   await expect(job.locator('autoapply-overlay')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Show outlines' }).click(); // remembered; on again draws them back
+  await expect(job.locator('autoapply-overlay')).toHaveCount(1);
   expect(await win('__submitCount')).toBe(0);
 });
 
@@ -128,5 +130,24 @@ test('auto-start (my setting): an application fills by itself when I open it, wi
   await expect(page.locator('#first')).toHaveValue('Jordan', { timeout: 20_000 });
   expect(await page.evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
   await panel.evaluate(async (p) => chrome.storage.local.set({ profile: p }), profile);
+  await page.close();
+});
+
+test('a field I am typing in is left alone, and my cursor stays where it was', async () => {
+  const page = await context.newPage();
+  await page.goto(JOB_URL);
+  await page.locator('#first').click();
+  await page.keyboard.type('Sa');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace'); // empty again, but mine
+  const id = await panel.evaluate(async () => (await chrome.tabs.query({})).filter((t) => t.url?.includes('kitchen-sink')).map((t) => t.id!).at(-1)!);
+  const side = await context.newPage();
+  await side.goto(`chrome-extension://${extId}/sidepanel.html?tab=${id}`);
+  await side.getByRole('button', { name: 'Fill this page' }).click();
+  await expect(side.getByText('Ready for your review')).toBeVisible({ timeout: 30_000 });
+  expect(await page.locator('#first').inputValue()).toBe('');
+  await expect(page.locator('#last')).toHaveValue('Rivera');
+  await expect(side.getByText('You were typing here')).toBeVisible();
+  await side.close();
   await page.close();
 });

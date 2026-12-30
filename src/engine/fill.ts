@@ -85,7 +85,7 @@ export function safeClick(el: Element, mousedown = false): void {
 // While I click in the side panel, the page itself isn't focused, so focus() and blur() fire no
 // events, and pages that open menus or save values on focus/blur never notice. Send them ourselves.
 function focusOn(el: Element) {
-  (el as HTMLElement).focus();
+  (el as HTMLElement).focus({ preventScroll: true }); // don't jump the page while I'm reading or typing
   if (el.ownerDocument.hasFocus()) return;
   el.dispatchEvent(new FocusEvent('focus'));
   el.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));

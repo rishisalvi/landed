@@ -111,7 +111,7 @@ function Status({ run }: { run: RunState }) {
   if (run.appliedId) return <div className="banner good"><Icon name="checkCircle" size={18} /><div><strong>Recorded as applied.</strong> See Settings → Tracker.</div></div>;
   switch (run.status) {
     case 'running':
-      return <div className="banner info"><span className="spin" aria-hidden="true" /><div><strong>Filling step {step}…</strong> Don’t type on the page until it finishes.</div></div>;
+      return <div className="banner info"><span className="spin" aria-hidden="true" /><div><strong>Filling step {step}…</strong> You can keep typing: fields you’re in are left to you.</div></div>;
     case 'review':
       return (
         <div className="banner good">
@@ -138,6 +138,8 @@ function App() {
   const [page, setPage] = useState<PageInfo | null>(null);
   const [resumes, setResumes] = useState<ResumeEntry[]>([]);
   const [hasProfile, setHasProfile] = useState(true);
+  const [outlines, setOutlines] = useState(true);
+  useEffect(() => void browser.storage.local.get('showOutlines').then((r) => setOutlines(r.showOutlines !== false)), []);
   const [resumeId, setResumeId] = useState('');
   const [run, setRun] = useState<RunState | null>(null);
   const [hello, setHello] = useState<string[]>([]);
@@ -190,7 +192,15 @@ function App() {
   const stop = () => tabId !== undefined && void ask({ type: 'run/stop', tabId });
   const pauseRun = () => tabId !== undefined && void ask({ type: 'run/pause', tabId });
   const resume = () => tabId !== undefined && void ask({ type: 'run/resume', tabId });
-  const clear = () => tabId !== undefined && void browser.tabs.sendMessage(tabId, { type: 'page/clear' }).catch(() => {});
+  // Coloured outlines on the page, on or off for every tab (remembered).
+  const toggleOutlines = async () => {
+    const on = !outlines;
+    setOutlines(on);
+    await browser.storage.local.set({ showOutlines: on });
+    if (tabId === undefined) return;
+    if (on) void ask({ type: 'run/marks', tabId });
+    else void browser.tabs.sendMessage(tabId, { type: 'page/clear' }).catch(() => {});
+  };
   const sayHello = () => void greet(tabId).then(setHello);
   const settings = () => void browser.runtime.openOptionsPage();
 
@@ -259,7 +269,7 @@ function App() {
             <button type="button" onClick={pauseRun} disabled={!running}>Pause</button>
           )}
           <button type="button" onClick={stop} disabled={!running && !paused}>Stop</button>
-          <button type="button" onClick={clear} title="Remove the coloured outlines from the page">Clear outlines</button>
+          <button type="button" onClick={() => void toggleOutlines()} aria-pressed={!outlines} title="The coloured boxes AutoApply draws around fields">{outlines ? 'Hide outlines' : 'Show outlines'}</button>
         </div>
         <p className="muted hint"><kbd>Ctrl</kbd>+<kbd>Q</kbd> turns AutoApply off and on in this tab, to change things by hand.</p>
         {!ready && !running && page && <p className="muted hint">{resumes.length ? 'Pick a resume to start.' : 'Add a resume in Settings to start.'}</p>}
