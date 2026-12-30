@@ -29,7 +29,7 @@ const ALIASES: string[][] = [
   ['high school diploma', 'high school', 'high school diploma ged', 'high school diploma or ged', 'high school or ged', 'high school ged', 'high school or equivalent', 'high school diploma or equivalent', 'high school graduate', 'ged', 'secondary school'],
   ['native or bilingual', 'native', 'native bilingual', 'native speaker', 'native or bilingual proficiency', 'bilingual', 'mother tongue', 'first language'],
   ['company website', 'corporate website', 'company careers site', 'company career site', 'corporate careers site', 'careers site', 'career site', 'careers website', 'careers page', 'company careers page', 'company site', 'corporate site', 'employer website', 'company webpage'],
-  ['mobile', 'mobile phone', 'cell', 'cell phone', 'cellular', 'home cellular', 'personal cell', 'mobile cell'],
+  ['mobile', 'mobile phone', 'cell', 'cell phone', 'cellular', 'home cellular', 'personal cell', 'mobile cell', 'personal mobile', 'mobile personal', 'personal mobile phone', 'personal cell phone', 'smartphone', 'smart phone', 'mobile cellular'],
   ['remote', 'fully remote', 'work from home'],
   ['onsite', 'on site', 'in office', 'in person'],
 ];

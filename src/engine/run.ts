@@ -1,5 +1,5 @@
 import { learnable, rememberAnswers } from '@/rules/saved';
-import { findCode, hintsFor } from './otp';
+import { findCode, hintsFor, parseAtom } from './otp';
 import { looksLikeApplication } from './autostart';
 import type { z } from 'zod';
 import type { CustomField } from '@/profile/schema';
@@ -347,15 +347,26 @@ async function learnMine(tabId: number) {
 // Up to 90 s for the email to arrive. No Gmail tab, Stop, or Pause: no code (the field is then left to me).
 async function codeFromMail(tabId: number, state: RunState): Promise<string | null> {
   const hints = hintsFor({ host: state.startHost, company: state.page?.job.company, ats: state.page?.ats });
-  for (const end = Date.now() + 90_000; Date.now() < end; await sleep(3000)) {
+  for (const end = Date.now() + 90_000; Date.now() < end; await sleep(2500)) {
     if (await control(tabId)) return null;
+    // 1. Gmail's unread feed for my first three signed-in accounts: no tab needed, nothing shown.
+    let reachable = false;
+    for (const n of [0, 1, 2]) {
+      const xml = await fetch(`https://mail.google.com/mail/u/${n}/feed/atom`, { credentials: 'include', cache: 'no-store' })
+        .then((r) => (r.ok ? r.text() : '')).catch(() => '');
+      if (!/<feed\b/.test(xml)) continue; // signed out, or no such account
+      reachable = true;
+      const code = findCode(parseAtom(xml), hints);
+      if (code) return code;
+    }
+    // 2. An open Gmail tab's inbox list (also sees mail I've already opened), read in place.
     const tabs = await browser.tabs.query({ url: 'https://mail.google.com/*' }).catch(() => []);
-    if (!tabs.length) return null;
     for (const t of tabs) {
       const mails = await browser.tabs.sendMessage(t.id!, { type: 'mail/read' }, { frameId: 0 }).then((r) => MailReply.parse(r)).catch(() => []);
       const code = findCode(mails, hints);
       if (code) return code;
     }
+    if (!reachable && !tabs.length) return null; // not signed in to Gmail and no Gmail tab: nothing to wait for
   }
   return null;
 }

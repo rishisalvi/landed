@@ -128,7 +128,7 @@ Every http and https site is granted at install, so no site asks for access firs
 
 ## 7a. Verification codes
 
-When a step asks for a one-time code, read the newest code (last 10 minutes) from my open Gmail tab's inbox list, in place, without switching to it. Only an email that names this company, site or job platform counts. Fill it (one digit per box where the site uses boxes) and click Verify only when the code is all the page sends. No Gmail tab or no matching code: leave it to me. Codes are never saved or learned.
+When a step asks for a one-time code, read the newest code (last 10 minutes) from Gmail's unread-inbox feed (mail.google.com/mail/u/0–2/feed/atom, fetched by the worker with my own sign-in; no tab), then from an open Gmail tab's inbox list, in place, without switching to it. Only an email that names this company, site or job platform counts. Fill it (one digit per box where the site uses boxes) and click Verify only when the code is all the page sends. Not signed in to Gmail and no Gmail tab, or no matching code within 90 s: leave it to me. Codes are never saved or learned.
 
 ## 8. Tracker
 

@@ -73,3 +73,21 @@ describe('code fields', () => {
     expect([...document.querySelectorAll('input')].map((i) => i.value).join('')).toBe('613067');
   });
 });
+
+describe('Gmail’s unread-mail feed', () => {
+  it('sender, subject, preview and time of each entry', async () => {
+    const { parseAtom } = await import('@/engine/otp');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><feed version="0.3" xmlns="http://purl.org/atom/ns#"><title>Gmail - Inbox</title>
+      <entry><title>Verify your email &amp; continue</title><summary>Your verification code is 613067. It expires in 10 minutes.</summary>
+      <issued>2026-12-29T18:42:00Z</issued><author><name>Genentech</name><email>noreply@myworkday.com</email></author></entry>
+      <entry><title>Hello</title><summary>Nothing here</summary><issued>2026-12-29T18:00:00Z</issued><author><name>A Friend</name><email>f@example.com</email></author></entry></feed>`;
+    const mails = parseAtom(xml);
+    expect(mails).toHaveLength(2);
+    expect(mails[0]).toMatchObject({ from: 'Genentech noreply@myworkday.com', subject: 'Verify your email & continue', snippet: 'Your verification code is 613067. It expires in 10 minutes.' });
+    expect(mails[0]!.time).toBe(Date.UTC(2026, 11, 29, 18, 42));
+  });
+  it('not a feed (signed out, a login page): nothing', async () => {
+    const { parseAtom } = await import('@/engine/otp');
+    expect(parseAtom('<html><body>Sign in</body></html>')).toEqual([]);
+  });
+});

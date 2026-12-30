@@ -168,6 +168,17 @@ test('a verification code: read from my open Gmail tab (this site only, the tab 
   noSubmits();
 });
 
+test('a verification code from Gmail’s unread feed, with no Gmail tab open at all', async () => {
+  const at = new Date(Date.now() - 30_000).toISOString();
+  await context.serviceWorkers()[0]!.evaluate((feed) => ((globalThis as unknown as { __mockFeed?: string }).__mockFeed = feed),
+    `<?xml version="1.0"?><feed version="0.3" xmlns="http://purl.org/atom/ns#"><entry><title>Your sign-in code</title><summary>Your code is 999999</summary><issued>${at}</issued><author><name>Example Bank</name><email>alerts@example-bank.test</email></author></entry><entry><title>Verify your email</title><summary>Your verification code is 613067.</summary><issued>${at}</issued><author><name>Greenhouse</name><email>no-reply@greenhouse.io</email></author></entry></feed>`);
+  const tabId = await openAndRun('/trap/verify-code');
+  await expect(job).toHaveURL(/\/multi\/review/, { timeout: 30_000 });
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
+  await context.serviceWorkers()[0]!.evaluate(() => delete (globalThis as unknown as { __mockFeed?: string }).__mockFeed);
+  noSubmits();
+});
+
 test('no Gmail tab: the code is left to me', async () => {
   const tabId = await openAndRun('/trap/verify-code');
   await expect.poll(async () => (await run(tabId)).status, { timeout: 20_000 }).toBe('paused');

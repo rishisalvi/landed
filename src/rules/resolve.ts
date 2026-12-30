@@ -307,12 +307,32 @@ function localTo(question: string, location: string): boolean | null {
 // list) is mine to answer: a skill missing from my resume isn't proof I lack it.
 function hasSkills(question: string, skills: Record<string, string[]>): true | null {
   const q = normalize(question);
+  const mine = new Set(Object.values(skills).flat().flatMap((k) => {
+    const c = skillKey(k);
+    // "YOLOv11" also answers "YOLO"; "RNA-seq data analysis" also answers "RNA-seq".
+    return [c, c.replace(/ ?v?\d+(\.\d+)?$/, ''), c.replace(/ (data analysis|analysis|programming|development)$/, '')];
+  }));
   if (/\b\d+\+? (years?|yrs)\b/.test(q)) return null;
+  const known = (x: string) => mine.has(skillKey(x));
+  // Examples given ("tools (e.g., Python, R, MATLAB)", "such as", "any of the following"): one of them is enough.
+  const eg = /\((?:e\.?g\.?|for example|such as|like|including)[,:]?\s*([^)]+)\)/i.exec(question)?.[1]
+    ?? /\b(?:such as|e\.g\.|including|for example|any of the following:?)\s*([^?;]+)/i.exec(question)?.[1];
+  if (eg) return eg.split(/,|\bor\b|\band\b|\//i).map((x) => x.replace(/\betc\.?/i, '').trim()).filter(Boolean).some(known) ? true : null;
   const named = /\b(?:with|using|in)\s+(.+)$/.exec(q)?.[1]?.replace(/\b(the|a|an|any|of them|such as|like|frameworks?|languages?|tools?)\b/g, ' ');
   if (!named) return null;
-  const mine = new Set(Object.values(skills).flat().map(normalize));
   const parts = named.split(/\s*(?:,|\band\b|\bor\b|\/)\s*/).map((x) => x.trim()).filter(Boolean);
-  return parts.length && parts.every((x) => mine.has(x)) ? true : null;
+  return parts.length && parts.every(known) ? true : null;
+}
+const SKILL_ALIAS: Record<string, string> = {
+  ml: 'machine learning', ai: 'artificial intelligence', 'generative adversarial network': 'gan', 'generative adversarial networks': 'gan',
+  nlp: 'natural language processing', cv: 'computer vision', dl: 'deep learning',
+};
+// One spelling per skill: "ReactJS" and "React", "GANs" and "GAN", "ML" and "Machine Learning".
+function skillKey(raw: string): string {
+  let k = normalize(raw);
+  k = SKILL_ALIAS[k] ?? k;
+  k = k.replace(/ ?js$/, '');
+  return k.split(' ').map((w) => (w.length > 3 && /[^siu]s$/.test(w) ? w.slice(0, -1) : w)).join(' ');
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -413,7 +433,7 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     if (before) v = renderAnswer(before.answer, { company: ctx.company, role: ctx.role });
   }
   if (blank(v)) {
-    const why = m.field === 'otp_code' ? 'No code for this site in an open Gmail tab (last 10 minutes): type it yourself' : m.field === 'resume_file' ? 'No PDF is attached to this resume (Settings → Resumes)' : m.field === 'transcript_file' ? 'No transcript saved (Settings → Resumes)' : 'No saved value';
+    const why = m.field === 'otp_code' ? 'No code for this site in your Gmail (last 10 minutes): type it yourself' : m.field === 'resume_file' ? 'No PDF is attached to this resume (Settings → Resumes)' : m.field === 'transcript_file' ? 'No transcript saved (Settings → Resumes)' : 'No saved value';
     return required ? { kind: 'needs_user', reason: why, pause: 'missing_required' } : { kind: 'skip', reason: why };
   }
   // "Available to start in May 2027?" / "Graduating in 2028?": my saved date against the one asked.

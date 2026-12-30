@@ -371,3 +371,49 @@ describe('experience with a skill', () => {
     expect(at(label).kind).toBe('needs_user');
   });
 });
+
+describe('skill names written differently', () => {
+  const at = (label: string) => { const c = ctx(); (c.resume as { skills: Record<string, string[]> }).skills = { ML: ['Machine Learning', 'Artificial Intelligence', 'YOLOv11', 'GANs', 'RNA-seq data analysis', 'React', 'PyTorch'] }; const f = radio(label, ['Yes', 'No']); return resolve(f, match(f), c); };
+  it.each([
+    'Do you have experience with ML?',
+    'Do you have experience with AI?',
+    'Do you have experience with YOLO?',
+    'Do you have experience with GAN?',
+    'Do you have experience with generative adversarial networks?',
+    'Do you have experience with RNA-seq?',
+    'Do you have experience with ReactJS?',
+    'Do you have experience with machine learning and PyTorch?',
+  ])('"%s" → Yes', (label) => expect(at(label)).toMatchObject({ kind: 'fill', value: 'Yes' }));
+  it.each(['Do you have experience with Rust?', 'Do you have experience with YOLOv5?'])('"%s" → asked', (label) => expect(at(label).kind).toBe('needs_user'));
+});
+
+describe('questions the user asked to be Yes', () => {
+  const withSkills = (label: string) => { const c = ctx(); (c.resume as { skills: Record<string, string[]> }).skills = { L: ['Python', 'R', 'SQL'] }; const f = radio(label, ['Yes', 'No']); return resolve(f, match(f), c); };
+  it.each([
+    'Have you used programming or computational tools (e.g., Python, R, MATLAB) for basic data analysis and visualization?',
+    'Have you used tools such as Python or MATLAB?',
+    'Do you have experience with any of the following: Python, Julia, Scala?',
+  ])('"%s" → Yes when one of the examples is on my resume', (label) => expect(withSkills(label)).toMatchObject({ kind: 'fill', value: 'Yes' }));
+  it('no example on my resume: asked', () => expect(withSkills('Have you used tools such as MATLAB or Julia?').kind).toBe('needs_user'));
+  it.each([
+    'Are you able to commit to full-time working hours (40hrs/week) for the respective duration of this role?',
+    'Can you work 40 hrs per week?',
+  ])('"%s" → my full-time answer', (label) => {
+    const c = ctx(); c.profile.common_answers.full_time_ok = true;
+    const f = radio(label, ['Yes', 'No']);
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+});
+
+describe('phone device type: Mobile in the site’s words', () => {
+  it.each([
+    [['Personal Mobile', 'Business Landline', 'Home Landline'], 'Personal Mobile'],
+    [['Mobile - Personal', 'Landline - Home', 'Work'], 'Mobile - Personal'],
+    [['Mobile (Personal)', 'Home Phone', 'Office'], 'Mobile (Personal)'],
+    [['Home', 'Work Mobile', 'Personal Mobile'], 'Personal Mobile'],
+    [['Smartphone', 'Landline'], 'Smartphone'],
+    [['Home Cellular', 'Landline', 'Work'], 'Home Cellular'],
+  ])('%j → %s', (options, want) => {
+    expect(run(select('Phone Device Type', options))).toMatchObject({ kind: 'fill', value: want });
+  });
+});

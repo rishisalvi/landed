@@ -42,3 +42,19 @@ export function findCode(mails: Mail[], hints: string[], now = Date.now()): stri
   }
   return null;
 }
+
+// Gmail's unread-inbox feed (mail.google.com/mail/u/N/feed/atom), read by the worker with my own Gmail sign-in:
+// no tab at all. Parsed by hand because a service worker has no DOMParser. Anything that isn't a feed: nothing.
+const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const decode = (s: string) => s.replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos);/gi, (_, e: string) =>
+  e[0] === '#' ? String.fromCodePoint(e[1]?.toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENTITY[e.toLowerCase()]!);
+export function parseAtom(xml: string): Mail[] {
+  if (!/<feed\b/.test(xml)) return [];
+  const tag = (block: string, name: string) => decode(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(block)?.[1]?.trim() ?? '');
+  return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].slice(0, 20).map(([, e]) => ({
+    from: `${tag(e!, 'name')} ${tag(e!, 'email')}`.trim(),
+    subject: tag(e!, 'title'),
+    snippet: tag(e!, 'summary'),
+    time: Date.parse(tag(e!, 'issued') || tag(e!, 'modified')),
+  }));
+}

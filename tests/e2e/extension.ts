@@ -34,6 +34,11 @@ export async function spyOnFetch(worker: import('@playwright/test').Worker) {
       g.__fetches!.push(url);
       // Tests never reach the real API (hard rule 9): a canned reply stands in for api.anthropic.com.
       const mock = (globalThis as unknown as { __mockApi?: object }).__mockApi;
+      // Gmail's feed is never really fetched in tests: a canned feed if the test set one, else signed out.
+      if (url.startsWith('https://mail.google.com/')) {
+        const feed = (globalThis as unknown as { __mockFeed?: string }).__mockFeed;
+        return Promise.resolve(new Response(feed && url.includes('/u/0/') ? feed : '<html>Sign in</html>', { status: 200 }));
+      }
       if (url.startsWith('https://api.anthropic.com/')) {
         return Promise.resolve(mock ? new Response(JSON.stringify(mock), { status: 200, headers: { 'content-type': 'application/json' } }) : new Response('{"type":"error","error":{"type":"api_error","message":"no mock"}}', { status: 500 }));
       }
