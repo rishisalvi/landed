@@ -79,7 +79,7 @@ export function RulesTab({ profile, onSave }: Props) {
         </p>
         <p className="note">
           Off pauses the run so you can change things by hand; on again carries on (or starts filling, if nothing is running).
-          Chrome keeps extension shortcuts on its own page: click Change, find AutoApply, and type the new key.
+          Chrome keeps extension shortcuts on its own page: click Change, find Landed, and type the new key.
         </p>
         <button type="button" onClick={openShortcuts}>Change on Chrome’s shortcuts page</button>
       </fieldset>
@@ -91,7 +91,7 @@ export function RulesTab({ profile, onSave }: Props) {
         <label className="toggle">
           <input type="checkbox" checked={rules.show_card} onChange={(e) => setRules({ ...rules, show_card: e.target.checked })} />
           <span>
-            <b>Show the AutoApply card on application pages</b>
+            <b>Show the Landed card on application pages</b>
             <small className="block">On by default. A small card in the bottom-right corner with Autofill, what it&apos;s doing, and Pause. The × hides it on that page.</small>
           </span>
         </label>

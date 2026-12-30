@@ -42,7 +42,7 @@ export function BackgroundTab() {
       <fieldset>
         <legend>Your papers, posters and abstracts</legend>
         <p className="note">
-          When you click <b>Draft with Claude</b>, AutoApply picks the 3 passages here that best match the question, on this computer, and sends only those, as facts
+          When you click <b>Draft with Claude</b>, Landed picks the 3 passages here that best match the question, on this computer, and sends only those, as facts
           the draft must cite. The draft box shows which documents it will use before you click. Matching is by shared words, so a question has to use some of the
           same terms as the document.
         </p>

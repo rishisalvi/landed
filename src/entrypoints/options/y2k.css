@@ -1,32 +1,35 @@
-/* Y2K / 8-bit skin, loaded after style.css and panel.css. Square corners, 2px ink outlines, hard
-   offset shadows, a neon palette on midnight purple, and monospace type for anything that's a label. */
+/* Landed's 8-bit skin, loaded after style.css and panel.css. Square corners, 2px outlines, hard offset
+   shadows, muted retro colours on charcoal, and a pixel font (Silkscreen, OFL) for names, headings and buttons. */
 :root {
   color-scheme: dark;
-  --ink: #05010f;
-  --bg: #14072e;
-  --fg: #f6efff;
-  --muted: #b9a7e3;
-  --line: #4a2a85;
-  --card: #1e0d42;
-  --accent: #ff4fd8;
-  --on-accent: #14072e;
-  --accent-soft: #3f1757;
-  --cyan: #3ef2ff;
-  --lime: #b6ff3b;
-  --sun: #fff23a;
-  --warn-bg: #3a2f06;
-  --warn-fg: #fff23a;
-  --add: #12331f;
-  --remove: #40112a;
-  --error: #ff6b93;
-  --good: #b6ff3b;
-  --info-bg: #10284a;
-  --ai: #3ef2ff;
-  --ai-bg: #0e2e3b;
-  --shadow: 4px 4px 0 var(--ink);
+  --ink: #0e0c13;
+  --bg: #1d1a24;
+  --fg: #e9e4ef;
+  --muted: #a39bb0;
+  --line: #3d3749;
+  --card: #26222f;
+  --accent: #d78fb4;
+  --on-accent: #1d1a24;
+  --accent-soft: #3a2a35;
+  --cyan: #8cc7c1;
+  --lime: #a9c48a;
+  --sun: #e3cf8f;
+  --warn-bg: #332d1f;
+  --warn-fg: #e3cf8f;
+  --add: #1f2b22;
+  --remove: #33202a;
+  --error: #e0848f;
+  --good: #a9c48a;
+  --info-bg: #1f2a33;
+  --ai: #8cc7c1;
+  --ai-bg: #1d2b2c;
+  --shadow: 3px 3px 0 var(--ink);
   --radius: 0;
-  --pixel: ui-monospace, 'SF Mono', 'Menlo', 'Consolas', monospace;
+  --pixel: 'Silkscreen', ui-monospace, monospace;
+  --body: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
 }
+@font-face { font-family: 'Silkscreen'; src: url('/fonts/Silkscreen-Regular.ttf') format('truetype'); font-weight: 400; }
+@font-face { font-family: 'Silkscreen'; src: url('/fonts/Silkscreen-Bold.ttf') format('truetype'); font-weight: 700; }
 
 *, *::before, *::after { border-radius: 0 !important; }
 
@@ -34,22 +37,25 @@ body {
   background-color: var(--bg);
   /* faint checkerboard, like an old sprite editor */
   background-image:
-    linear-gradient(45deg, #1a0a3b 25%, transparent 25%, transparent 75%, #1a0a3b 75%),
-    linear-gradient(45deg, #1a0a3b 25%, transparent 25%, transparent 75%, #1a0a3b 75%);
+    linear-gradient(45deg, #201d28 25%, transparent 25%, transparent 75%, #201d28 75%),
+    linear-gradient(45deg, #201d28 25%, transparent 25%, transparent 75%, #201d28 75%);
   background-size: 16px 16px;
   background-position: 0 0, 8px 8px;
 }
 
-h1, h3, legend, .brand, nav button, .group > summary, .eyebrow, .chip, .count, .kind, .tag, .badge, kbd, .big, button, .button {
+body { font-family: var(--body); }
+h1, h3, legend, .brand, .eyebrow, .big, .primary, .side nav button, nav button {
   font-family: var(--pixel);
+  font-weight: 400;
 }
+kbd { font-family: ui-monospace, monospace; }
 h1, .page-head h1, .panel h1, .brand {
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  text-shadow: 2px 2px 0 var(--cyan), 4px 4px 0 var(--ink);
+  letter-spacing: 0.04em;
+  text-shadow: 2px 2px 0 var(--ink);
 }
-.panel h1 { font-size: 18px; }
-legend, h3 { text-transform: uppercase; letter-spacing: 0.05em; color: var(--cyan); }
+.panel h1 { font-size: 17px; }
+.page-head h1 { font-size: 24px; }
+legend, h3 { letter-spacing: 0.03em; color: var(--cyan); }
 legend { border-bottom: 2px dashed var(--line); }
 .logo { image-rendering: pixelated; filter: drop-shadow(2px 2px 0 var(--ink)); }
 
@@ -70,20 +76,19 @@ fieldset, .panel .card, .group, .banner, .toggle, .doc, .change, .danger-zone, .
 /* Buttons: raised pixel blocks that press in */
 button, .button {
   border: 2px solid var(--ink);
-  background: #2b1560;
+  background: #2e2a38;
   color: var(--fg);
   box-shadow: 3px 3px 0 var(--ink);
   transition: transform 0.05s, box-shadow 0.05s, background 0.1s;
 }
-button:hover:not(:disabled), .button:hover { background: #3a1d7d; border-color: var(--ink); }
+button:hover:not(:disabled), .button:hover { background: #38334a; border-color: var(--ink); }
 button:active:not(:disabled), .button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 .primary, .big.primary, label.button.primary {
   background: var(--accent);
   color: var(--on-accent);
   border-color: var(--ink);
-  box-shadow: 3px 3px 0 var(--ink), inset -3px -3px 0 rgba(0, 0, 0, 0.25), inset 3px 3px 0 rgba(255, 255, 255, 0.35);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  box-shadow: 3px 3px 0 var(--ink), inset -2px -2px 0 rgba(0, 0, 0, 0.18), inset 2px 2px 0 rgba(255, 255, 255, 0.22);
+  letter-spacing: 0.04em;
 }
 .primary:hover:not(:disabled) { background: var(--cyan); filter: none; }
 button.danger { background: var(--error); color: var(--ink); }

@@ -48,7 +48,7 @@ export function ClaudeTab() {
               Open the Claude Console at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com → API keys</a> and
               sign in (this is separate from a claude.ai chat subscription, and needs API credits under Billing).
             </li>
-            <li>Click <b>Create key</b>, name it “AutoApply”, and copy it. It starts with <code>sk-ant-</code> (for example <code>sk-ant-api…</code> or <code>sk-ant-usr…</code>).</li>
+            <li>Click <b>Create key</b>, name it “Landed”, and copy it. It starts with <code>sk-ant-</code> (for example <code>sk-ant-api…</code> or <code>sk-ant-usr…</code>).</li>
             <li>Paste it below and click <b>Save and test</b>.</li>
           </ol>
         )}

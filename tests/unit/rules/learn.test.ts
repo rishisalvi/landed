@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { learnable, mergeLearned } from '@/rules/saved';
 
 describe('learning my own answers', () => {
-  it('short answers to questions AutoApply had no answer for are learned', () => {
+  it('short answers to questions Landed had no answer for are learned', () => {
     expect(learnable({ label: 'Are you willing to relocate?', type: 'radio', field: undefined }, 'Yes')).toBe(true);
     expect(learnable({ label: 'Preferred start month', type: 'select', field: undefined }, 'June')).toBe(true);
     expect(learnable({ label: 'Do you have reliable transportation?', type: 'radio', field: 'saved:x' }, 'Yes')).toBe(true); // a fuzzy saved suggestion I confirmed

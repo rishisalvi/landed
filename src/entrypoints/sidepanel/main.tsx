@@ -23,14 +23,14 @@ async function greet(tabId: number | undefined): Promise<string[]> {
   return [worker, tabId === undefined ? 'No active tab' : describe(await ask({ type: 'hello/tab', tabId }))];
 }
 
-// Every site is granted at install (SPEC §7). A tab opened before AutoApply was installed or reloaded has no
+// Every site is granted at install (SPEC §7). A tab opened before Landed was installed or reloaded has no
 // script yet: add it. Pages no extension may touch (chrome://, the Web Store, PDFs) fail here.
 async function loadScript(tabId: number): Promise<string> {
   try {
     await browser.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['/content-scripts/content.js'] });
     return '';
   } catch {
-    return 'AutoApply can’t run on this page (browser pages, the Web Store and PDFs are off limits). Open the application itself.';
+    return 'Landed can’t run on this page (browser pages, the Web Store and PDFs are off limits). Open the application itself.';
   }
 }
 
@@ -120,7 +120,7 @@ function Status({ run }: { run: RunState }) {
           <Icon name="checkCircle" size={18} />
           <div>
             <h2 className="ready">Ready for your review</h2>
-            <p>Check every value below and on the page, then submit it yourself. AutoApply never submits.</p>
+            <p>Check every value below and on the page, then submit it yourself. Landed never submits.</p>
           </div>
         </div>
       );
@@ -144,6 +144,16 @@ function App() {
   const shortcut = useShortcut();
   useEffect(() => void browser.storage.local.get('showOutlines').then((r) => setOutlines(r.showOutlines !== false)), []);
   const [resumeId, setResumeId] = useState('');
+  // Whether the picked resume has its file stored: without it, uploads can only be left to me.
+  const [hasFile, setHasFile] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!resumeId) return;
+    const k = `resumeFile:${resumeId}`;
+    const check = () => void browser.storage.local.get(k).then((r) => setHasFile(!!r[k]));
+    check();
+    browser.storage.local.onChanged.addListener(check);
+    return () => browser.storage.local.onChanged.removeListener(check);
+  }, [resumeId]);
   const [run, setRun] = useState<RunState | null>(null);
   const [hello, setHello] = useState<string[]>([]);
   const [error, setError] = useState('');
@@ -215,7 +225,7 @@ function App() {
   return (
     <main className="panel">
       <header className="top">
-        <h1><Logo /> AutoApply</h1>
+        <h1><Logo /> Landed</h1>
         <button type="button" className="ghost icon-btn" onClick={settings} title="Profile, resumes, rules, Claude, tracker"><Icon name="gear" /> Settings</button>
       </header>
 
@@ -227,7 +237,7 @@ function App() {
         </section>
       ) : (
         <section className="card empty">
-          <strong>AutoApply can’t read this page</strong>
+          <strong>Landed can’t read this page</strong>
           <p className="muted">Browser pages, the Web Store and PDFs are off limits. Open the job application, or reload this page and try again.</p>
           {tabId !== undefined && (
             <button type="button" className="primary" onClick={() => void pageInfo(tabId).then(setPage)}>
@@ -256,6 +266,12 @@ function App() {
           </select>
         </label>
       )}
+      {resumeId && hasFile === false && (
+        <p className="banner warn" role="alert">
+          <Icon name="alert" />
+          <span><b>This resume has no PDF attached, so it can’t be uploaded.</b> In Settings → Resumes, attach the file to “{resumes.find((r) => r.id === resumeId)?.label}”.</span>
+        </p>
+      )}
 
       <div className="actions">
         {paused ? (
@@ -272,10 +288,10 @@ function App() {
             <button type="button" onClick={pauseRun} disabled={!running}>Pause</button>
           )}
           <button type="button" onClick={stop} disabled={!running && !paused}>Stop</button>
-          <button type="button" onClick={() => void toggleOutlines()} aria-pressed={!outlines} title="The coloured boxes AutoApply draws around fields">{outlines ? 'Hide outlines' : 'Show outlines'}</button>
+          <button type="button" onClick={() => void toggleOutlines()} aria-pressed={!outlines} title="The coloured boxes Landed draws around fields">{outlines ? 'Hide outlines' : 'Show outlines'}</button>
         </div>
         <p className="muted hint">
-          {shortcut ? <><ShortcutKeys value={shortcut} /> turns AutoApply off and on in this tab.</> : <>No on/off key is set.</>}{' '}
+          {shortcut ? <><ShortcutKeys value={shortcut} /> turns Landed off and on in this tab.</> : <>No on/off key is set.</>}{' '}
           <button type="button" className="link" onClick={openShortcuts}>Change key</button>
         </p>
         {!ready && !running && page && <p className="muted hint">{resumes.length ? 'Pick a resume to start.' : 'Add a resume in Settings to start.'}</p>}

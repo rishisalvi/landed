@@ -546,16 +546,23 @@ function demographic(f: Field, m: FieldMatch, ctx: ResolveCtx): Decision {
 // linksGiven persists across rescans of one page.
 export function resolveForm(items: { field: Field; match: FieldMatch | null }[], ctx: ResolveCtx, linksGiven = new Set<string>()): Decision[] {
   const pubUrls = ctx.resume.publications.map((p) => p.url).filter(Boolean);
-  return items.map(({ field, match: m }) => {
+  const out = items.map(({ field, match: m }): Decision => {
     const d = resolve(field, m, ctx);
     if (d.kind !== 'fill' || !m) return d;
     const text = Array.isArray(d.value) ? d.value.join(' ') : d.value;
     if (m.field !== 'publications' && pubUrls.some((u) => text.includes(u)))
       return { kind: 'needs_user', reason: 'Would put a publication link in a non-publication field' };
-    if (FIELD_BY_ID.get(m.field)?.group === 'website') {
-      if (linksGiven.has(text)) return { kind: 'skip', reason: 'Link already given in another field' };
-      linksGiven.add(text);
-    }
     return d;
   });
+  // One link, one box: the Website box claims my website first, then Portfolio, then "other link", whatever the page order.
+  const RANK: Record<string, number> = { website: 0, portfolio: 1, other_link: 2 };
+  const links = items.map((it, i) => i).filter((i) => out[i]!.kind === 'fill' && FIELD_BY_ID.get(items[i]!.match?.field ?? '')?.group === 'website');
+  links.sort((a, b) => (RANK[items[a]!.match!.field] ?? 3) - (RANK[items[b]!.match!.field] ?? 3) || a - b);
+  for (const i of links) {
+    const d = out[i] as Extract<Decision, { kind: 'fill' }>;
+    const text = Array.isArray(d.value) ? d.value.join(' ') : d.value;
+    if (linksGiven.has(text)) out[i] = { kind: 'skip', reason: 'Link already given in another field' };
+    else linksGiven.add(text);
+  }
+  return out;
 }

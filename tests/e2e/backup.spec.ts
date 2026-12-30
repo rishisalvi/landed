@@ -36,7 +36,7 @@ test('full backup excludes the key; wipe deletes everything; restore brings it b
   expect(text).not.toContain('sk-ant-e2e-fake');
   expect(JSON.parse(text)).toMatchObject({ format: 'autoapply-backup', resumeFiles: { main: { name: 'jordan-rivera.pdf' } }, applications: [{ id: 'a1' }], background: [{ title: 'A paper' }] });
 
-  const wipe = page.getByRole('button', { name: 'Delete all AutoApply data' });
+  const wipe = page.getByRole('button', { name: 'Delete all Landed data' });
   await expect(wipe).toBeDisabled();
   await page.getByLabel('Type DELETE to confirm').fill('DELETE');
   await wipe.click();

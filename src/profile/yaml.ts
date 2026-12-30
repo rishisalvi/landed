@@ -25,4 +25,4 @@ export function profileFromYaml(text: string): ImportResult {
 }
 
 export const profileToYaml = (p: Profile) =>
-  '# AutoApply profile export. Resume files are not included; re-add them on the Resumes tab.\n' + stringify(p);
+  '# Landed profile export. Resume files are not included; re-add them on the Resumes tab.\n' + stringify(p);

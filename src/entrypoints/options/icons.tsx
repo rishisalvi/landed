@@ -36,7 +36,7 @@ export function Icon({ name, size = 16, className }: { name: IconName; size?: nu
   );
 }
 
-// The AutoApply mark: a rounded square with a forward arrow over a form line.
+// The Landed mark: a rounded square with a forward arrow over a form line.
 export function Logo({ size = 32 }: { size?: number }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true" focusable="false">

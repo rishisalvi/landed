@@ -54,6 +54,14 @@ describe('resolve: acceptance checks', () => {
     expect(run(field('Pronouns', { required: 'yes', type: 'select', options: ['she/her', 'Prefer not to say'] }))).toMatchObject({ kind: 'skip', flag: true });
   });
 
+  it('Portfolio before Website on the page: my website still goes in the Website box only', () => {
+    const { ctx } = setup((p) => (p.rules.default = 'always'));
+    const fields = [field('Portfolio'), field('Website')];
+    const out = resolveForm(fields.map((f) => ({ field: f, match: match(f) })), ctx);
+    expect(out[0]).toMatchObject({ kind: 'skip' });
+    expect(out[1]).toMatchObject({ kind: 'fill', value: 'https://jordanrivera.example.com' });
+  });
+
   it('website fields get my site; one link per form; never a publication URL', () => {
     const { ctx } = setup((p) => (p.rules.default = 'always'));
     const fields = [field('Website'), field('Portfolio URL'), field('Other link'), field('GitHub')];

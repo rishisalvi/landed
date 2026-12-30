@@ -19,7 +19,7 @@ import './y2k.css';
 const TABS = ['Profile', 'Resumes', 'Background', 'Rules', 'Saved answers', 'Tracker', 'Claude', 'Import / export'] as const;
 type Tab = (typeof TABS)[number];
 const ABOUT: Record<Tab, { icon: IconName; text: string }> = {
-  Profile: { icon: 'user', text: 'Contact details, links, eligibility and the answers AutoApply fills.' },
+  Profile: { icon: 'user', text: 'Contact details, links, eligibility and the answers Landed fills.' },
   Resumes: { icon: 'file', text: 'Resume files and their work history, plus your transcript.' },
   Background: { icon: 'book', text: 'Papers, posters and abstracts Claude can draw on when drafting.' },
   Rules: { icon: 'sliders', text: 'Per-field rules: always, never, ask me, or only when required.' },
@@ -88,7 +88,7 @@ function App() {
   return (
     <div className="shell">
       <aside className="side">
-        <div className="brand"><Logo /> AutoApply</div>
+        <div className="brand"><Logo /> Landed</div>
         <nav role="tablist" aria-orientation="vertical">
           {TABS.map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} type="button" onClick={() => (setTab(t), history.replaceState(null, '', `#${t.toLowerCase().replace(/\W+/g, '')}`))}>
@@ -250,7 +250,7 @@ function BackupAndWipe() {
             <input value={confirmWipe} onChange={(e) => setConfirmWipe(e.target.value)} />
           </label>
           <button type="button" className="danger" disabled={confirmWipe !== 'DELETE'} onClick={() => void wipeEverything().then(() => (setStatus('Everything was deleted. Reloading…'), location.reload()))}>
-            Delete all AutoApply data
+            Delete all Landed data
           </button>
         </div>
       </div>

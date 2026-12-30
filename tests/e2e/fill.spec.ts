@@ -152,7 +152,7 @@ test('a field I am typing in is left alone, and my cursor stays where it was', a
   await page.close();
 });
 
-test('the AutoApply card pops up on an application page; Autofill fills it; × hides it', async () => {
+test('the Landed card pops up on an application page; Autofill fills it; × hides it', async () => {
   const page = await context.newPage();
   await page.goto(JOB_URL);
   await expect(page.locator('autoapply-card')).toHaveCount(1, { timeout: 10_000 });
@@ -170,4 +170,12 @@ test('no card on a page that is not an application', async () => {
   await page.waitForTimeout(4000);
   await expect(page.locator('autoapply-card')).toHaveCount(0);
   await page.close();
+});
+
+test('a resume with no PDF attached says so, and the warning goes once the file is added', async () => {
+  const f = await panel.evaluate(async () => (await chrome.storage.local.get('resumeFile:main'))['resumeFile:main']);
+  await panel.evaluate(async () => chrome.storage.local.remove('resumeFile:main'));
+  await expect(panel.getByRole('alert').filter({ hasText: 'no PDF attached' })).toBeVisible();
+  await panel.evaluate(async (x) => chrome.storage.local.set({ 'resumeFile:main': x }), f);
+  await expect(panel.getByText('no PDF attached')).toHaveCount(0);
 });

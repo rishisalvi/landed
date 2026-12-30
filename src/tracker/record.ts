@@ -45,5 +45,5 @@ export async function onPageLoad(tabId: number) {
   if (info.confirmed && run && !run.appliedId && (run.status === 'review' || run.status === 'done')) await recordApplication(tabId, true);
   const dup = !run?.appliedId && findDuplicate(await loadApplications(), { url: info.url, company: info.job.company, role: info.job.role });
   await browser.action.setBadgeText({ tabId, text: dup ? '!' : '' });
-  await browser.action.setTitle({ tabId, title: dup ? `AutoApply: you applied to this job on ${dup.date}` : 'AutoApply' });
+  await browser.action.setTitle({ tabId, title: dup ? `Landed: you applied to this job on ${dup.date}` : 'Landed' });
 }

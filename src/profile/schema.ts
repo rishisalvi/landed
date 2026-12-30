@@ -29,7 +29,7 @@ const RuleMap = z.record(z.string(), Rule).default({});
 export const Rules = obj({
   default: Policy.default('required_only'),
   auto_start: z.boolean().default(false),
-  show_card: z.boolean().default(true), // the AutoApply card in the corner of application pages // start filling by itself on a page that is clearly an application
+  show_card: z.boolean().default(true), // the Landed card in the corner of application pages // start filling by itself on a page that is clearly an application
   fields: RuleMap,
   companies: z.record(z.string(), RuleMap).default({}),
   ats: z.record(z.string(), RuleMap).default({}),
