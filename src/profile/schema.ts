@@ -155,6 +155,8 @@ const ProfileShape = {
     internship_experience: z.boolean().nullable().default(true),
     years_experience: z.string().default('1-3'),
     terminated_before: z.boolean().nullable().default(false), // "ever been terminated or resigned in lieu of termination?"
+    drivers_license: tri, background_check: tri, security_clearance: tri, non_compete: tri, full_time_ok: tri, government_employee: tri,
+    marketing_opt_in: z.boolean().nullable().default(false), // job alerts, talent community, newsletters
     ai_screening_consent: z.boolean().nullable().default(true), // "may we use AI to match your application?" → opt in // a range: lists get the option that overlaps it most, numbers the middle
   }),
   // Workday's Languages section: one block each.

@@ -135,6 +135,13 @@ export function ProfileTab({ profile: p, onChange }: Props) {
         {yesNo('Internship experience', 'common_answers.internship_experience')}
         {yesNo('Ever terminated, or resigned in lieu of termination', 'common_answers.terminated_before')}
         {yesNo('Allow AI screening (“may we use AI to match your application?”)', 'common_answers.ai_screening_consent')}
+        {yesNo('Valid driver’s license', 'common_answers.drivers_license')}
+        {yesNo('Willing to pass a background check and drug test', 'common_answers.background_check')}
+        {yesNo('Hold an active security clearance', 'common_answers.security_clearance')}
+        {yesNo('Bound by a non-compete or similar agreement', 'common_answers.non_compete')}
+        {yesNo('Can work full time (40 hours a week)', 'common_answers.full_time_ok')}
+        {yesNo('Current or former government employee', 'common_answers.government_employee')}
+        {yesNo('Sign up for job alerts and talent communities', 'common_answers.marketing_opt_in')}
         {text('Years of experience', 'common_answers.years_experience', 'A range like 1-3: lists get the option that overlaps it most, number boxes the middle')}
       </Section>
 

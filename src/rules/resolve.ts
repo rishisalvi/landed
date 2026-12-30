@@ -152,6 +152,9 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'worked_here_before': return p.common_answers.worked_here_before ?? (ctx.company ? false : null);
     case 'meets_qualifications': return p.common_answers.meets_qualifications;
     case 'internship_experience': return p.common_answers.internship_experience;
+    case 'drivers_license': case 'background_check': case 'security_clearance': case 'non_compete': case 'full_time_ok': case 'government_employee': case 'marketing_opt_in':
+      return p.common_answers[m.field as 'drivers_license'];
+    case 'skill_experience': return hasSkills(f.label, r.skills);
     case 'years_experience': return p.common_answers.years_experience;
     case 'ai_screening_consent': return p.common_answers.ai_screening_consent;
     case 'terminated_before': return p.common_answers.terminated_before;
@@ -298,6 +301,18 @@ function localTo(question: string, location: string): boolean | null {
   for (const [area, places] of METROS) if (area.test(q)) return places.test(loc);
   const city = normalize(location.split(',')[0] ?? '');
   return city && q.includes(city) ? true : null;
+}
+
+// "Experience with React?" Yes when every skill named is on my resume; anything else (years, a skill I don't
+// list) is mine to answer: a skill missing from my resume isn't proof I lack it.
+function hasSkills(question: string, skills: Record<string, string[]>): true | null {
+  const q = normalize(question);
+  if (/\b\d+\+? (years?|yrs)\b/.test(q)) return null;
+  const named = /\b(?:with|using|in)\s+(.+)$/.exec(q)?.[1]?.replace(/\b(the|a|an|any|of them|such as|like|frameworks?|languages?|tools?)\b/g, ' ');
+  if (!named) return null;
+  const mine = new Set(Object.values(skills).flat().map(normalize));
+  const parts = named.split(/\s*(?:,|\band\b|\bor\b|\/)\s*/).map((x) => x.trim()).filter(Boolean);
+  return parts.length && parts.every((x) => mine.has(x)) ? true : null;
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];

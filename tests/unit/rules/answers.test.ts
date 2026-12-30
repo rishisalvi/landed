@@ -338,3 +338,36 @@ describe('dates asked as yes/no', () => {
     expect(at(() => {}, label)).toMatchObject({ kind: 'fill', value: want });
   });
 });
+
+describe('answers I save once', () => {
+  const at = (mod: (c: ResolveCtx) => void, label: string) => { const c = ctx(); mod(c); const f = radio(label, ['Yes', 'No']); return resolve(f, match(f), c); };
+  const ca = (k: string, v: boolean) => (c: ResolveCtx) => ((c.profile.common_answers as Record<string, unknown>)[k] = v);
+  it.each([
+    ['drivers_license', 'Do you have a valid driver’s license?'],
+    ['background_check', 'Are you able to pass a background check?'],
+    ['background_check', 'Are you willing to undergo a background check and drug screening?'],
+    ['security_clearance', 'Do you hold an active security clearance?'],
+    ['non_compete', 'Are you subject to a non-compete agreement?'],
+    ['non_compete', 'Are you bound by any agreement that would restrict your work here?'],
+    ['full_time_ok', 'Are you able to work full-time (40 hours per week)?'],
+    ['government_employee', 'Are you a current or former government employee?'],
+  ])('%s: "%s" uses my saved answer, and is asked when unset', (key, label) => {
+    expect(at(ca(key, true), label)).toMatchObject({ kind: 'fill', value: 'Yes' });
+    expect(at(ca(key, false), label)).toMatchObject({ kind: 'fill', value: 'No' });
+    expect(at(() => {}, label).kind).toBe('needs_user');
+  });
+  it('job alerts and marketing: No unless I opt in', () => {
+    expect(at(() => {}, 'Would you like to receive updates about future opportunities?')).toMatchObject({ kind: 'fill', value: 'No' });
+    expect(at(() => {}, 'Do you want to join our talent community?')).toMatchObject({ kind: 'fill', value: 'No' });
+  });
+});
+
+describe('experience with a skill', () => {
+  const at = (label: string) => { const c = ctx(); (c.resume as { skills: Record<string, string[]> }).skills = { Languages: ['Python', 'TypeScript', 'C++'], Frameworks: ['React', 'Node.js'] }; const f = radio(label, ['Yes', 'No']); return resolve(f, match(f), c); };
+  it.each(['Do you have experience with React?', 'Do you have experience using Python?', 'Are you proficient in C++?', 'Have you worked with Node.js?'])('"%s" → Yes from my resume skills', (label) => {
+    expect(at(label)).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+  it.each(['Do you have experience with Kubernetes?', 'Do you have at least 3 years of experience with Python?', 'Do you have experience with React and Kubernetes?'])('"%s" → asked (not on my resume, or years)', (label) => {
+    expect(at(label).kind).toBe('needs_user');
+  });
+});
