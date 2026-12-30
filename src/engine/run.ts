@@ -1,5 +1,6 @@
 import { learnable, rememberAnswers } from '@/rules/saved';
 import { findCode, hintsFor } from './otp';
+import { looksLikeApplication } from './autostart';
 import type { z } from 'zod';
 import type { CustomField } from '@/profile/schema';
 import { loadProfile, saveProfile, StoredFile, TRANSCRIPT_ID } from '@/profile/store';
@@ -541,6 +542,32 @@ export async function resumeRun(tabId: number) {
 
 // A page finished loading in a tab with a run waiting on me: watch for the next step (the worker may have
 // restarted since the pause, losing its watchers).
+// My auto-start setting: a frame just loaded; if it is an application and nothing is running here, start.
+const checking = new Set<number>();
+export async function maybeAutoStart(tabId: number, frameId: number) {
+  if (checking.has(tabId)) return;
+  const profile = await loadProfile();
+  const resume = profile.resumes[0];
+  if (!profile.rules.auto_start || !resume) return;
+  checking.add(tabId);
+  try {
+    // Forms often render after load: look a few times.
+    for (const wait of [300, 1200, 2500, 4000]) {
+      await sleep(wait);
+      const s = await loadRun(tabId);
+      const ended = !s || ['review', 'stopped', 'error'].includes(s.status);
+      if (!ended) return; // running, or paused (Ctrl+Q off included): leave it
+      const scan = await send(tabId, frameId, { type: 'page/scan' }).then((r) => ScanReply.parse(r)).catch(() => null);
+      if (!scan) return;
+      const place = (u: string) => { try { const x = new URL(u); return x.origin + x.pathname; } catch { return u; } };
+      if (s && s.startUrl && place(s.startUrl) === place(scan.url)) return; // the application I already did here
+      if (looksLikeApplication(scan.fields, scan.ats)) return void (await startRun(tabId, resume.id));
+    }
+  } finally {
+    checking.delete(tabId);
+  }
+}
+
 export async function onTopFrameReady(tabId: number) {
   const s = await loadRun(tabId);
   if (s && (s.status === 'done' || (s.status === 'paused' && s.pause?.reason !== 'user'))) void followSteps(tabId);

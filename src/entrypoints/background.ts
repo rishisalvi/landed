@@ -2,7 +2,7 @@ import { handleAi } from '@/ai/worker';
 import { enableSite, pruneSites } from '@/engine/sites';
 import { onPageLoad, recordApplication } from '@/tracker/record';
 import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
-import { fillOne, noteAnswer, toggleRun, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
+import { fillOne, noteAnswer, toggleRun, maybeAutoStart, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
 import { controlKey, framesKey, runKey } from '@/engine/state';
 
 export default defineBackground(() => {
@@ -66,6 +66,7 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
       return { ok: true };
     case 'content/ready':
       await registerFrame(sender.tab!.id!, sender.frameId ?? 0);
+      void maybeAutoStart(sender.tab!.id!, sender.frameId ?? 0).catch(() => {});
       if (!sender.frameId) void onPageLoad(sender.tab!.id!).catch(() => {}).then(() => onTopFrameReady(sender.tab!.id!));
       return { ok: true };
     case 'tracker/mark':

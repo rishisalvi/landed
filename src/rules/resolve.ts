@@ -119,6 +119,18 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
       return modes.length ? modes.includes('onsite') || modes.includes('hybrid') : null;
     }
     case 'travel_percent': return p.availability.travel_percent;
+    case 'willing_to_travel': {
+      // "up to 25%" against the most I'll travel; no amount asked: any travel at all.
+      const most = p.availability.travel_percent;
+      if (most === null) return null;
+      const asked = Number(/(\d{1,3})\s*%/.exec(f.label)?.[1] ?? 1);
+      return most >= asked;
+    }
+    case 'currently_enrolled': {
+      if (!r.education.length) return null;
+      const now = new Date().toISOString().slice(0, 7);
+      return r.education.some((e) => e.expected || (!!e.end && e.end >= now));
+    }
     case 'salary': return p.compensation.text_answer || p.compensation.target;
     // "What is your current work authorization?" with statuses, not Yes/No: my saved status, never inferred.
     case 'authorized_to_work': return f.options?.length && !hasYesNo(f.options) ? elig()?.visa_status || null : elig()?.authorized_to_work ?? null;

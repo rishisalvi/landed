@@ -277,3 +277,32 @@ describe('yes/no questions answered from what I already have', () => {
     else expect(d.kind).toBe('needs_user');
   });
 });
+
+describe('more yes/no questions', () => {
+  const yn = (label: string) => radio(label, ['Yes', 'No']);
+  const with_ = (mod: (c: ResolveCtx) => void, label: string) => { const c = ctx(); mod(c); const f = yn(label); return resolve(f, match(f), c); };
+  it.each([
+    'Are you currently enrolled in a degree program?',
+    'Are you a current student?',
+    'Are you currently pursuing a bachelor’s degree?',
+    'Are you currently enrolled as a full-time student?',
+  ])('"%s" → Yes while my degree is in progress', (label) => {
+    expect(with_(() => {}, label)).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+  it('No once every degree is finished; asked with no schools', () => {
+    const done = (c: ResolveCtx) => ((c.resume as { education: { end: string; expected: boolean }[] }).education = [{ ...(c.resume as never as { education: object[] }).education[0], end: '2020-05', expected: false } as never]);
+    expect(with_(done, 'Are you currently enrolled in a degree program?')).toMatchObject({ kind: 'fill', value: 'No' });
+    expect(with_((c) => ((c.resume as { education: unknown[] }).education = []), 'Are you a current student?').kind).toBe('needs_user');
+  });
+  it.each([
+    [25, 'Are you willing to travel up to 25% of the time?', 'Yes'],
+    [10, 'Are you able to travel up to 50%?', 'No'],
+    [10, 'Are you willing to travel for work?', 'Yes'],
+    [0, 'Are you willing to travel for work?', 'No'],
+    [null, 'Are you willing to travel?', null],
+  ] as const)('travel %s%%: "%s" → %s', (pct, label, want) => {
+    const d = with_((c) => (c.profile.availability.travel_percent = pct), label);
+    if (want) expect(d).toMatchObject({ kind: 'fill', value: want });
+    else expect(d.kind).toBe('needs_user');
+  });
+});

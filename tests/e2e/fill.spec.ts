@@ -120,3 +120,13 @@ test('a company careers page that adds the application frame late and changes it
   await expect(frame.locator('#first')).toHaveValue('Jordan');
   expect(await frame.locator('body').evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
 });
+
+test('auto-start (my setting): an application fills by itself when I open it, with no click', async () => {
+  await panel.evaluate(async (p) => chrome.storage.local.set({ profile: { ...p, rules: { ...p.rules, auto_start: true } } }), profile);
+  const page = await context.newPage();
+  await page.goto(JOB_URL);
+  await expect(page.locator('#first')).toHaveValue('Jordan', { timeout: 20_000 });
+  expect(await page.evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
+  await panel.evaluate(async (p) => chrome.storage.local.set({ profile: p }), profile);
+  await page.close();
+});

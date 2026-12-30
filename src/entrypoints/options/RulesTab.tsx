@@ -75,6 +75,13 @@ export function RulesTab({ profile, onSave }: Props) {
         <p className="note">
           Precedence, highest first: this run, company, ATS, field, global default. “Inherit” uses the next level down.
         </p>
+        <label className="toggle">
+          <input type="checkbox" checked={rules.auto_start} onChange={(e) => setRules({ ...rules, auto_start: e.target.checked })} />
+          <span>
+            <b>Start filling by itself when I open an application</b>
+            <small className="block">Off by default. Only on pages with a resume upload and your name or email, or a known job site&apos;s form; never on sign-in pages. It still never submits; Ctrl+Q turns it off in a tab.</small>
+          </span>
+        </label>
         <div className="row">
           <label>
             Global default{' '}

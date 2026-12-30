@@ -76,6 +76,8 @@ export const FIELDS: FieldDef[] = [
   f('relocate', 'Willing to relocate', [/\brelocat(e|ion|ing)\b/]),
   f('local_to', 'Local to the job', [/\b(are you|do you) (currently )?(local to|located in|based in|(currently )?(live|living|reside|residing) (in|near)|(live )?within commuting distance)\b/]),
   f('work_in_office', 'Willing to work in the office', [/\b(willing|able|open|comfortable|ok|okay)\b.*\b(in (the )?office|on ?site|in person|hybrid)\b/]),
+  f('willing_to_travel', 'Willing to travel', [/\b(willing|able|open|comfortable)\b.*\btravel\b/]),
+  f('currently_enrolled', 'Currently a student', [/\b(currently )?(enrolled|pursuing)\b.*\b(degree|program|student|university|college|school|bachelor|master|phd)/, /\b(are you )?(a )?current(ly)? (a )?(full time |part time )?(student|enrolled)\b/]),
   f('travel_percent', 'Travel %', [/\b(percent|percentage) (of )?travel\b/, /\btravel (percent|percentage)\b/, /\bhow much travel\b/]),
 
   // Compensation. current_salary is matched only to refuse it.
