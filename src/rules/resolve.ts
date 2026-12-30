@@ -154,7 +154,15 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'internship_experience': return p.common_answers.internship_experience;
     case 'drivers_license': case 'background_check': case 'security_clearance': case 'non_compete': case 'full_time_ok': case 'government_employee': case 'marketing_opt_in':
       return p.common_answers[m.field as 'drivers_license'];
-    case 'skill_experience': return hasSkills(f.label, r.skills);
+    case 'skill_experience':
+    case 'skills_select': {
+      // A yes/no about named skills; or a list of skills ("Which of these are you proficient in?").
+      if (m.field === 'skill_experience' && !(f.options?.length && !hasYesNo(f.options))) return hasSkills(f.label, r.skills);
+      // Only the options that are on my resume; none: mine to answer.
+      const mine = mySkills(r.skills);
+      const hits = (f.options ?? []).filter((o) => mine.has(skillKey(o)));
+      return hits.length ? hits : null;
+    }
     case 'years_experience': return p.common_answers.years_experience;
     case 'ai_screening_consent': return p.common_answers.ai_screening_consent;
     case 'terminated_before': return p.common_answers.terminated_before;
@@ -305,20 +313,25 @@ function localTo(question: string, location: string): boolean | null {
 
 // "Experience with React?" Yes when every skill named is on my resume; anything else (years, a skill I don't
 // list) is mine to answer: a skill missing from my resume isn't proof I lack it.
-function hasSkills(question: string, skills: Record<string, string[]>): true | null {
-  const q = normalize(question);
-  const mine = new Set(Object.values(skills).flat().flatMap((k) => {
+// My resume skills in one spelling each, plus the short forms they answer for.
+function mySkills(skills: Record<string, string[]>): Set<string> {
+  return new Set(Object.values(skills).flat().flatMap((k) => {
     const c = skillKey(k);
     // "YOLOv11" also answers "YOLO"; "RNA-seq data analysis" also answers "RNA-seq".
     return [c, c.replace(/ ?v?\d+(\.\d+)?$/, ''), c.replace(/ (data analysis|analysis|programming|development)$/, '')];
   }));
+}
+
+function hasSkills(question: string, skills: Record<string, string[]>): true | null {
+  const q = normalize(question);
+  const mine = mySkills(skills);
   if (/\b\d+\+? (years?|yrs)\b/.test(q)) return null;
   const known = (x: string) => mine.has(skillKey(x));
   // Examples given ("tools (e.g., Python, R, MATLAB)", "such as", "any of the following"): one of them is enough.
   const eg = /\((?:e\.?g\.?|for example|such as|like|including)[,:]?\s*([^)]+)\)/i.exec(question)?.[1]
     ?? /\b(?:such as|e\.g\.|including|for example|any of the following:?)\s*([^?;]+)/i.exec(question)?.[1];
   if (eg) return eg.split(/,|\bor\b|\band\b|\//i).map((x) => x.replace(/\betc\.?/i, '').trim()).filter(Boolean).some(known) ? true : null;
-  const named = /\b(?:with|using|in)\s+(.+)$/.exec(q)?.[1]?.replace(/\b(the|a|an|any|of them|such as|like|frameworks?|languages?|tools?)\b/g, ' ');
+  const named = /\b(?:with|using|in)\s+(.+?)\s*\??$/i.exec(question)?.[1]?.replace(/\b(the|a|an|any|of them|such as|like|frameworks?|languages?|tools?)\b/g, ' ');
   if (!named) return null;
   const parts = named.split(/\s*(?:,|\band\b|\bor\b|\/)\s*/).map((x) => x.trim()).filter(Boolean);
   return parts.length && parts.every(known) ? true : null;
@@ -329,7 +342,8 @@ const SKILL_ALIAS: Record<string, string> = {
 };
 // One spelling per skill: "ReactJS" and "React", "GANs" and "GAN", "ML" and "Machine Learning".
 function skillKey(raw: string): string {
-  let k = normalize(raw);
+  // C++ and C# aren't C once punctuation goes.
+  let k = normalize(raw.replace(/c\+\+/gi, 'cplusplus').replace(/([cf])#/gi, '$1sharp').replace(/\.net\b/gi, 'dotnet'));
   k = SKILL_ALIAS[k] ?? k;
   k = k.replace(/ ?js$/, '');
   return k.split(' ').map((w) => (w.length > 3 && /[^siu]s$/.test(w) ? w.slice(0, -1) : w)).join(' ');
@@ -471,6 +485,7 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     v = find(head) || (careers?.length === 1 ? careers[0] : undefined) || find(tail) || tries[0]!;
     if (!f.options?.length) alternatives = tries.slice(1); // a list seen only while filling (Workday): tried there
   }
+  if ((m.field === 'skills_select' || m.field === 'skill_experience') && Array.isArray(v) && policy !== 'ask') return fill(v, m); // already the site's exact options
   const shown = present(v!, f, sens !== 'none');
   const suggested = Array.isArray(shown) ? shown.join(', ') : (shown ?? String(v));
 

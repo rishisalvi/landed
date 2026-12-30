@@ -30,6 +30,7 @@ const serve = {
   [`${BASE}/multi/job-newtab`]: 'fixtures/multi-step/job-newtab.html',
   [`${BASE}/uploads`]: 'fixtures/uploads/index.html',
   [`${BASE}/uploads-async`]: 'fixtures/uploads/async.html',
+  [`${BASE}/uploads-hidden`]: 'fixtures/uploads/hidden.html',
   [`${WD}/my-experience`]: 'fixtures/workday/04b-my-experience-empty.html',
   [`${WD}/review`]: 'fixtures/workday/09-review.html',
 };
@@ -301,6 +302,13 @@ test('an uploader that clears its box and later says "uploaded" (no file name) c
   const rows = (await panel.evaluate(async (id) => (await chrome.storage.session.get(`run:${id}`))[`run:${id}`], tabId)) as { rows: { field?: string; status: string; reason: string }[] };
   expect(await job.evaluate(() => (window as unknown as { __uploads: Record<string, string> }).__uploads)).toEqual({ resume: 'jordan-rivera.pdf' });
   expect(rows.rows.find((r) => r.field === 'resume_file')).toMatchObject({ status: 'filled' });
+});
+
+test('a resume box hidden away from its Upload button (careers-site uploaders) still gets the resume', async () => {
+  await openAndRun('/uploads-hidden');
+  await expect.poll(() => job.evaluate(() => (window as unknown as { __uploads: Record<string, string> }).__uploads.resume), { timeout: 20_000 }).toBe('jordan-rivera.pdf');
+  noSubmits();
+  await panel.getByRole('button', { name: 'Stop' }).click(); // done with this application: its watch ends
 });
 
 test('uploads the resume and the transcript where each is asked for, and skips optional free text', async () => {

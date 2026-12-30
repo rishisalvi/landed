@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Upload (hidden input fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto} .field{border:1px solid #ccc;padding:12px;margin:12px 0}</style></head><body>
+<!-- SIMULATED: careers-site uploaders (Phenom/iCIMS style) whose file input sits in a display:none box, away
+     from the visible button that opens it. Made-up page. -->
+<h1>Work and education</h1>
+<form action="/submitted" method="post">
+<div class="field">
+  <h3>Resume <span aria-hidden="true">*</span></h3>
+  <p>Upload your resume (PDF or DOCX, up to 5 MB)</p>
+  <button type="button" id="pick">Upload Resume</button>
+  <span id="shown"></span>
+  <div class="sr" style="display:none"><div class="inner"><span><input type="file" id="resume-file" name="resume" accept=".pdf,.docx" required></span></div></div>
+</div>
+<div class="field"><label for="school">School</label><input id="school" name="school"></div>
+<button type="button" id="next">Next</button>
+</form>
+<script>
+window.__submitCount = 0; window.__uploads = {};
+document.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); window.__submitCount++; });
+document.getElementById('pick').addEventListener('click', () => document.getElementById('resume-file').click());
+document.getElementById('resume-file').addEventListener('change', (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  window.__uploads.resume = f.name;
+  document.getElementById('shown').textContent = f.name;
+});
+</script></body></html>

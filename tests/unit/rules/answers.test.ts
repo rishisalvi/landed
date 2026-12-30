@@ -434,3 +434,17 @@ describe('how did you hear, and its Source follow-up', () => {
     expect((d as { alternatives?: string[] }).alternatives).toEqual(expect.arrayContaining(['Corporate Websites', 'Careers Site']));
   });
 });
+
+describe('pick-your-skills lists', () => {
+  const at = (label: string, options: string[], type: FieldDescriptor['type'] = 'checkbox') => {
+    const c = ctx(); (c.resume as { skills: Record<string, string[]> }).skills = { L: ['Python', 'C++', 'Java', 'PyTorch', 'Machine Learning', 'React'] };
+    const f = field(label, { type, options }); return resolve(f, match(f), c);
+  };
+  it('ticks exactly the ones on my resume', () => {
+    expect(at('Select skills that align with your background:', ['C', 'C++', 'Python', 'Go', 'ML', 'ReactJS', 'Rust'])).toMatchObject({ kind: 'fill', value: ['C++', 'Python', 'ML', 'ReactJS'] });
+    expect(at('Which of the following programming languages are you proficient in?', ['Java', 'Kotlin', 'Swift'], 'multiselect')).toMatchObject({ kind: 'fill', value: ['Java'] });
+  });
+  it('none on my resume: asked', () => {
+    expect(at('Select the tools you have used', ['Excel', 'Tableau']).kind).toBe('needs_user');
+  });
+});
