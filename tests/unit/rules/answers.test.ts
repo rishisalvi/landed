@@ -495,3 +495,32 @@ describe('middle name', () => {
     expect(resolve(f, match(f), withMiddle())).toMatchObject({ kind: 'fill', value: 'Lee' });
   });
 });
+
+describe('employment dates in more wordings', () => {
+  const withJob = () => { const c = ctx(); (c.resume as { experience: unknown[] }).experience = [{ company: 'Northwind', title: 'Intern', location: '', start: '2025-06', end: '2025-08', current: false, bullets: [] }]; return c; };
+  const inExp = (label: string, extra: Partial<FieldDescriptor> = {}) => field(label, { section: 'Work Experience', repeatIndex: 0, ...extra });
+  it.each(['Start date (MM/YYYY)', 'Employment start date', 'Date started', 'Start', 'From date', 'From (MM/YYYY)', 'Month started', 'Start date of employment', 'Employment dates from'])('%s is the start', (l) => {
+    expect(match(inExp(l))?.field).toBe('exp_start');
+  });
+  it.each(['End date (MM/YYYY)', 'Date left', 'Date ended', 'End', 'To date', 'Year ended', 'End date (or expected)'])('%s is the end', (l) => {
+    expect(match(inExp(l))?.field).toBe('exp_end');
+  });
+  it.each(['I am currently working in this role', 'Currently employed here', 'Still working here?', 'This is my current job'])('%s is current', (l) => {
+    expect(match(inExp(l, { type: 'checkbox' }))?.field).toBe('exp_current');
+  });
+  it('outside work experience a bare Start date is not a job date', () => {
+    expect(match(field('Start date'))?.field).not.toBe('exp_start');
+  });
+  it.each([['MM/YYYY', '06/2025'], ['MM/DD/YYYY', '06/01/2025'], ['YYYY-MM', '2025-06']])('a %s box gets %s', (fmt, want) => {
+    const f = inExp('Start Date', { dateFormat: fmt });
+    expect(resolve(f, match(f), withJob())).toMatchObject({ kind: 'fill', value: want });
+  });
+});
+
+describe('a job month on a native date box', () => {
+  it('gets the 1st', () => {
+    const c = ctx(); (c.resume as { experience: unknown[] }).experience = [{ company: 'Northwind', title: 'Intern', location: '', start: '2025-06', end: '2025-08', current: false, bullets: [] }];
+    const f = field('Start Date', { type: 'date', section: 'Work Experience', repeatIndex: 0 });
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: '2025-06-01' });
+  });
+});

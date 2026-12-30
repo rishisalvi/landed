@@ -10,6 +10,7 @@ import { Icon, Logo, type IconName } from '../options/icons';
 import { openShortcuts, ShortcutKeys, useShortcut } from '../options/ui';
 import '../options/style.css';
 import './panel.css';
+import '../options/y2k.css';
 import { DRAFT_ALL, DraftBox, draftable, optionalSkip } from './DraftBox';
 import { findDuplicate, loadApplications, type Application } from '@/tracker/log';
 

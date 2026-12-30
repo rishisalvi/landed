@@ -1,0 +1,122 @@
+/* Y2K / 8-bit skin, loaded after style.css and panel.css. Square corners, 2px ink outlines, hard
+   offset shadows, a neon palette on midnight purple, and monospace type for anything that's a label. */
+:root {
+  color-scheme: dark;
+  --ink: #05010f;
+  --bg: #14072e;
+  --fg: #f6efff;
+  --muted: #b9a7e3;
+  --line: #4a2a85;
+  --card: #1e0d42;
+  --accent: #ff4fd8;
+  --on-accent: #14072e;
+  --accent-soft: #3f1757;
+  --cyan: #3ef2ff;
+  --lime: #b6ff3b;
+  --sun: #fff23a;
+  --warn-bg: #3a2f06;
+  --warn-fg: #fff23a;
+  --add: #12331f;
+  --remove: #40112a;
+  --error: #ff6b93;
+  --good: #b6ff3b;
+  --info-bg: #10284a;
+  --ai: #3ef2ff;
+  --ai-bg: #0e2e3b;
+  --shadow: 4px 4px 0 var(--ink);
+  --radius: 0;
+  --pixel: ui-monospace, 'SF Mono', 'Menlo', 'Consolas', monospace;
+}
+
+*, *::before, *::after { border-radius: 0 !important; }
+
+body {
+  background-color: var(--bg);
+  /* faint checkerboard, like an old sprite editor */
+  background-image:
+    linear-gradient(45deg, #1a0a3b 25%, transparent 25%, transparent 75%, #1a0a3b 75%),
+    linear-gradient(45deg, #1a0a3b 25%, transparent 25%, transparent 75%, #1a0a3b 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+}
+
+h1, h3, legend, .brand, nav button, .group > summary, .eyebrow, .chip, .count, .kind, .tag, .badge, kbd, .big, button, .button {
+  font-family: var(--pixel);
+}
+h1, .page-head h1, .panel h1, .brand {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-shadow: 2px 2px 0 var(--cyan), 4px 4px 0 var(--ink);
+}
+.panel h1 { font-size: 18px; }
+legend, h3 { text-transform: uppercase; letter-spacing: 0.05em; color: var(--cyan); }
+legend { border-bottom: 2px dashed var(--line); }
+.logo { image-rendering: pixelated; filter: drop-shadow(2px 2px 0 var(--ink)); }
+
+/* Panels and boxes: chunky outline, hard shadow */
+fieldset, .panel .card, .group, .banner, .toggle, .doc, .change, .danger-zone, .empty-state, .card {
+  border: 2px solid var(--line);
+  box-shadow: var(--shadow);
+}
+.panel .card, fieldset { background: var(--card); }
+.job .site { background: var(--ink); color: var(--lime); border: 1px solid var(--lime); font-family: var(--pixel); }
+.job .eyebrow { color: var(--cyan); }
+.banner.info { border-color: var(--cyan); }
+.banner.good { border-color: var(--lime); }
+.banner.warn { border-color: var(--sun); }
+.banner.bad { border-color: var(--error); }
+.panel .row { background: var(--bg); border: 2px solid var(--line); border-left-width: 6px; }
+
+/* Buttons: raised pixel blocks that press in */
+button, .button {
+  border: 2px solid var(--ink);
+  background: #2b1560;
+  color: var(--fg);
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 0.05s, box-shadow 0.05s, background 0.1s;
+}
+button:hover:not(:disabled), .button:hover { background: #3a1d7d; border-color: var(--ink); }
+button:active:not(:disabled), .button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.primary, .big.primary, label.button.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink), inset -3px -3px 0 rgba(0, 0, 0, 0.25), inset 3px 3px 0 rgba(255, 255, 255, 0.35);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.primary:hover:not(:disabled) { background: var(--cyan); filter: none; }
+button.danger { background: var(--error); color: var(--ink); }
+.ghost, .panel .link, nav button, .side nav button, .group > summary, .x { box-shadow: none; }
+.ghost { color: var(--cyan); }
+nav button, .side nav button { border-color: transparent; }
+.side { background: var(--card); border-right: 2px solid var(--line); }
+.side nav button[aria-selected='true'] { background: var(--accent); color: var(--on-accent); box-shadow: 3px 3px 0 var(--ink); }
+.side nav button[aria-selected='true'] .ico { color: var(--on-accent); }
+nav button[aria-selected='true'] { border-bottom-color: var(--accent); }
+
+/* Inputs: sunken screen look */
+input:not([type='checkbox']):not([type='radio']), select, textarea {
+  border: 2px solid var(--line);
+  background: var(--ink);
+  color: var(--fg);
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.5);
+}
+input:focus, select:focus, textarea:focus { border-color: var(--cyan); box-shadow: 3px 3px 0 var(--cyan); }
+input[type='checkbox'], input[type='radio'] { accent-color: var(--lime); }
+
+.chip, .count, .kind, .tag, .badge { border: 1px solid currentColor; }
+kbd { background: var(--ink); color: var(--sun); border: 2px solid var(--sun); }
+
+/* A blinking block instead of a round spinner */
+.spin { border: 0; background: var(--cyan); width: 10px; height: 10px; animation: blink 0.6s steps(2, start) infinite; }
+.big.primary .spin { background: var(--on-accent); }
+@keyframes blink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+::selection { background: var(--accent); color: var(--on-accent); }
+
+/* The sprite idles with a two-frame bob, like a game character waiting for input */
+.logo { animation: bob 1.2s steps(1) infinite; }
+@keyframes bob { 0% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .logo { animation: none; } }

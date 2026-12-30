@@ -1,3 +1,4 @@
+import { SPRITE_RECTS } from '@/assets/sprite';
 // Simple line icons (24×24, drawn with the current text colour), shared by Settings and the side panel.
 // Inline SVG: no icon font, nothing fetched, nothing to install.
 const PATHS = {
@@ -36,11 +37,10 @@ export function Icon({ name, size = 16, className }: { name: IconName; size?: nu
 }
 
 // The AutoApply mark: a rounded square with a forward arrow over a form line.
-export function Logo({ size = 26 }: { size?: number }) {
+export function Logo({ size = 32 }: { size?: number }) {
   return (
-    <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <rect width="32" height="32" rx="9" fill="var(--accent)" />
-      <path d="M9 21h8M9 16h5M17.5 11.5L22 16l-4.5 4.5M13 16h9" fill="none" stroke="var(--on-accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <svg className="logo" width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
+      {SPRITE_RECTS.map((r, i) => <rect key={i} x={r.x} y={r.y} width={r.w} height={1} fill={r.fill} />)}
     </svg>
   );
 }

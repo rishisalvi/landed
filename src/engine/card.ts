@@ -1,3 +1,4 @@
+import { spriteSvg } from '@/assets/sprite';
 // A small AutoApply card in the corner of an application page (like Simplify's): Autofill, live status,
 // pause/carry on, open the panel. Lives in a closed shadow root, so the page, our scan and the navigation
 // classifier never see its buttons; only real clicks count.
@@ -21,21 +22,23 @@ export function showCard(onAction: (a: CardAction) => void) {
   root.innerHTML = `<style>
     :host { all: initial; }
     .card { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; width: 264px; box-sizing: border-box;
-      background: #fff; color: #1f2328; border: 1px solid #d0d7de; border-radius: 12px; padding: 12px 12px 10px;
-      box-shadow: 0 8px 24px rgba(31,35,40,.16); font: 13px/1.4 system-ui, -apple-system, sans-serif; }
-    .head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-    .logo { width: 20px; height: 20px; border-radius: 6px; background: #4f46e5; color: #fff; display: grid; place-items: center; font-size: 12px; }
-    .x { margin-left: auto; border: 0; background: none; color: #656d76; font-size: 16px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
-    .x:hover, .link:hover { color: #1f2328; }
-    .status { margin: 6px 0 10px; color: #424a53; }
+      background: #14072e; color: #f6efff; border: 2px solid #05010f; outline: 2px solid #4a2a85; outline-offset: -4px; padding: 12px 12px 10px;
+      box-shadow: 5px 5px 0 #05010f; font: 13px/1.4 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+    .head { display: flex; align-items: center; gap: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; text-shadow: 2px 2px 0 #3ef2ff; }
+    .logo { display: block; width: 24px; height: 24px; filter: drop-shadow(2px 2px 0 #05010f); }
+    .x { margin-left: auto; border: 0; background: none; color: #b9a7e3; font: inherit; font-size: 16px; cursor: pointer; padding: 0 4px; text-shadow: none; }
+    .x:hover, .link:hover { color: #3ef2ff; }
+    .status { margin: 6px 0 10px; color: #b9a7e3; }
     .row { display: flex; gap: 8px; align-items: center; }
-    .main { flex: 1; border: 0; border-radius: 8px; padding: 7px 10px; background: #4f46e5; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
-    .main:hover { background: #4338ca; }
-    .link { border: 0; background: none; color: #656d76; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-    button:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+    .main { flex: 1; border: 2px solid #05010f; padding: 7px 10px; background: #ff4fd8; color: #14072e; font: inherit; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; cursor: pointer;
+      box-shadow: 3px 3px 0 #05010f, inset -3px -3px 0 rgba(0,0,0,.25), inset 3px 3px 0 rgba(255,255,255,.35); }
+    .main:hover { background: #3ef2ff; }
+    .main:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #05010f; }
+    .link { border: 0; background: none; color: #b9a7e3; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+    button:focus-visible { outline: 2px solid #3ef2ff; outline-offset: 2px; }
   </style>
   <div class="card" role="region" aria-label="AutoApply">
-    <div class="head"><span class="logo" aria-hidden="true">A</span>AutoApply<button class="x" title="Hide on this page" aria-label="Hide AutoApply on this page">×</button></div>
+    <div class="head"><span class="logo">${spriteSvg(24)}</span>AutoApply<button class="x" title="Hide on this page" aria-label="Hide AutoApply on this page">×</button></div>
     <div class="status" role="status" aria-live="polite"></div>
     <div class="row"><button class="main"></button><button class="link">Details</button></div>
   </div>`;

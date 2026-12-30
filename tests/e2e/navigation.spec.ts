@@ -311,7 +311,7 @@ test('a resume box hidden away from its Upload button (careers-site uploaders) s
   await expect.poll(() => job.evaluate(() => (window as unknown as { __uploads: Record<string, string> }).__uploads.resume), { timeout: 20_000 }).toBe('jordan-rivera.pdf');
   noSubmits();
   const stop = panel.getByRole('button', { name: 'Stop' });
-  if ((await stop.count()) && (await stop.isEnabled())) await stop.click(); // done with this application: its watch ends
+  await stop.click({ timeout: 2000 }).catch(() => {}); // done with this application: its watch ends (already greyed out if the run finished)
 });
 
 for (const [path, how] of [['/btn-upload', 'an Upload Resume button that opens a picker it makes on the spot'], ['/menu-upload', 'an Upload button with a From-my-device menu']] as const) {
@@ -321,7 +321,7 @@ for (const [path, how] of [['/btn-upload', 'an Upload Resume button that opens a
     await expect(panel.locator('li', { hasText: /resume/i }).first()).toContainText(/filled|jordan-rivera/i);
     noSubmits();
     const stop = panel.getByRole('button', { name: 'Stop' });
-    if ((await stop.count()) && (await stop.isEnabled())) await stop.click(); // done with this application: its watch ends
+    await stop.click({ timeout: 2000 }).catch(() => {}); // done with this application: its watch ends (already greyed out if the run finished)
   });
 }
 

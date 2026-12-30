@@ -14,6 +14,7 @@ import { BackgroundTab } from './BackgroundTab';
 import { makeBackup, restoreBackup, wipeEverything } from '@/profile/backup';
 import { Icon, Logo, type IconName } from './icons';
 import './style.css';
+import './y2k.css';
 
 const TABS = ['Profile', 'Resumes', 'Background', 'Rules', 'Saved answers', 'Tracker', 'Claude', 'Import / export'] as const;
 type Tab = (typeof TABS)[number];

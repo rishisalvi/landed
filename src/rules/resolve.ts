@@ -222,9 +222,8 @@ function formatDate(v: string, fmt: string): string {
   const m = v.match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/);
   if (!m) return v;
   const [, y, mo, d] = m;
-  if (!d && /DD/.test(fmt)) return v; // no day to give; leave it for the field to reject visibly
   const sep = fmt.match(/[/.-]/)?.[0] ?? '/';
-  const parts = fmt.split(/[/.-]/).map((p) => (p === 'YYYY' ? y! : p === 'YY' ? y!.slice(2) : p === 'MM' ? mo! : d!));
+  const parts = fmt.split(/[/.-]/).map((p) => (p === 'YYYY' ? y! : p === 'YY' ? y!.slice(2) : p === 'MM' ? mo! : (d ?? '01'))); // a month-only date (a job's start) on a full-date box: the 1st
   return parts.join(sep);
 }
 
@@ -285,6 +284,7 @@ function present(v: Exclude<Value, null>, f: Field, sensitive: boolean): string 
     return p ? String(Number(p)).padStart(f.datePart === 'year' ? 4 : 1, '0') : null;
   }
   if (f.dateFormat && typeof v === 'string') return formatDate(v, f.dateFormat);
+  if (f.type === 'date' && typeof v === 'string' && /^\d{4}-\d{2}$/.test(v)) return `${v}-01`; // a native date box needs a day
   if (f.options?.length) {
     if (Array.isArray(v)) {
       const picked = v.map((x) => matchOption(x, f.options!, { sensitive }));

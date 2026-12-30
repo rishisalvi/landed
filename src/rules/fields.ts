@@ -23,6 +23,13 @@ const f = (
   extra: Partial<Omit<FieldDef, 'id' | 'label' | 'patterns'>> = {},
 ): FieldDef => ({ id, label, patterns, sensitivity: 'none', scope: 'personal', ...extra });
 
+// Dates in a job: "Start Date (MM/YYYY)", "Date started", "Employment dates from", "Month started"…; only under work experience.
+const FMT = String.raw`(?: (?:mm|month)(?: dd)?(?: (?:yyyy|yy|year))?| yyyy)?`;
+const span = (words: string, verbs: string) => [
+  new RegExp(String.raw`^(?:employment |job |work |position )?(?:${words})(?: date| month| year)?(?: of employment)?(?: or expected| expected)?${FMT}$`),
+  new RegExp(String.raw`^(?:date|month|year) (?:${verbs})$`),
+  new RegExp(String.raw`^(?:employment |dates? of employment |employment dates? )(?:${words})$`),
+];
 export const FIELDS: FieldDef[] = [
   // Identity
   f('first_name', 'First name', [/^(legal )?first name( legal)?$/, /^given name$/, /^first$/, /^first name as it appears/], { autocomplete: ['given-name'] }),
@@ -65,9 +72,9 @@ export const FIELDS: FieldDef[] = [
   f('exp_company', 'Employer', [/^(company|employer|organization|organisation)( name)?$/], { scope: 'experience' }),
   f('exp_title', 'Job title', [/^(job |position )?title$/, /^(position|role)$/], { scope: 'experience' }),
   f('exp_location', 'Job location', [/^(location|city)$/], { scope: 'experience' }),
-  f('exp_start', 'Job start', [/^start (date|month|year)$/, /^from$/], { scope: 'experience' }),
-  f('exp_end', 'Job end', [/^end (date|month|year)$/, /^to$/], { scope: 'experience' }),
-  f('exp_current', 'I currently work here', [/^i currently work here$/, /^current(ly)? (job|role|position|employer)$/], { scope: 'experience' }),
+  f('exp_start', 'Job start', span('start|started|from|begin|beginning', 'started|from|joined|hired|of hire|began'), { scope: 'experience' }),
+  f('exp_end', 'Job end', span('end|ended|to|until|finish|finished', 'ended|left|to|of leaving|finished'), { scope: 'experience' }),
+  f('exp_current', 'I currently work here', [/^i currently work here$/, /^current(ly)? (job|role|position|employer)$/, /\bcurrently (work|working|employed)\b/, /\bstill (work|working|employed)\b/, /^(present|to present|current|till now)$/, /\b(this|it) is my current (job|role|position)\b/], { scope: 'experience' }),
   f('exp_description', 'Job description', [/^(role |job )?(description|responsibilities|summary)( of responsibilities)?$/], { scope: 'experience' }),
   f('current_company', 'Current employer', [/^(current|present|most recent) (company|employer|organization)( name)?$/]),
   f('current_title', 'Current title', [/^(current|present|most recent) (job )?(title|role|position)$/]),
