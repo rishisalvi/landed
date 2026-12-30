@@ -286,6 +286,7 @@ describe('more yes/no questions', () => {
     'Are you a current student?',
     'Are you currently pursuing a bachelor’s degree?',
     'Are you currently enrolled as a full-time student?',
+    'Are you returning to school after this internship?',
   ])('"%s" → Yes while my degree is in progress', (label) => {
     expect(with_(() => {}, label)).toMatchObject({ kind: 'fill', value: 'Yes' });
   });
@@ -304,5 +305,36 @@ describe('more yes/no questions', () => {
     const d = with_((c) => (c.profile.availability.travel_percent = pct), label);
     if (want) expect(d).toMatchObject({ kind: 'fill', value: want });
     else expect(d.kind).toBe('needs_user');
+  });
+});
+
+describe('questions asked the other way round', () => {
+  it.each([
+    'Can you work in the US without sponsorship?',
+    'Are you able to work in the United States without visa sponsorship?',
+    'Are you authorized to work in the US without requiring sponsorship now or in the future?',
+  ])('"%s" → Yes when I need no sponsorship', (label) => {
+    const c = ctx();
+    c.profile.eligibility = [{ country: 'US', authorized_to_work: true, needs_sponsorship_now: false, needs_sponsorship_future: false } as never];
+    const f = radio(label, ['Yes', 'No']);
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+});
+
+describe('dates asked as yes/no', () => {
+  const at = (mod: (c: ResolveCtx) => void, label: string) => { const c = ctx(); mod(c); const f = radio(label, ['Yes', 'No']); return resolve(f, match(f), c); };
+  it.each([
+    ['2027-05', 'Are you available to start in May 2027?', 'Yes'],
+    ['2027-06', 'Are you available to start in May 2027?', 'No'],
+    ['2027-01', 'Can you start by June 1, 2027?', 'Yes'],
+  ])('start %s: "%s" → %s', (start, label, want) => {
+    expect(at((c) => (c.profile.availability.earliest_start = start), label)).toMatchObject({ kind: 'fill', value: want });
+  });
+  it.each([
+    ['Are you graduating in 2028?', 'Yes'],
+    ['Will you graduate in 2027?', 'No'],
+    ['Is your expected graduation date between December 2027 and June 2028?', 'Yes'],
+  ])('graduating 2028-05: "%s" → %s', (label, want) => {
+    expect(at(() => {}, label)).toMatchObject({ kind: 'fill', value: want });
   });
 });

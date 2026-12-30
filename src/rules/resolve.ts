@@ -300,6 +300,26 @@ function localTo(question: string, location: string): boolean | null {
   return city && q.includes(city) ? true : null;
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// Month-years and years named in a question, as [first, last] YYYY-MM of each.
+function datesIn(text: string): [string, string][] {
+  const out: [string, string][] = [];
+  for (const m of text.toLowerCase().matchAll(/\b(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?)?(20\d\d)\b/g)) {
+    const mo = m[1] ? String(MONTHS.indexOf(m[1]) + 1).padStart(2, '0') : null;
+    out.push(mo ? [`${m[2]}-${mo}`, `${m[2]}-${mo}`] : [`${m[2]}-01`, `${m[2]}-12`]);
+  }
+  return out;
+}
+// Start: can I start by the date asked? Graduation: is mine in the month, year or range asked? null: can't tell.
+function dateFits(field: string, mine: string, question: string): boolean | null {
+  const ym = /^(\d{4})-(\d{2})/.exec(mine)?.[0];
+  const asked = datesIn(question);
+  if (!ym || !asked.length || asked.length > 2) return null;
+  if (field === 'earliest_start') return asked.length === 1 ? ym <= asked[0]![1] : null;
+  const [from, to] = [asked[0]![0], asked.at(-1)![1]];
+  return ym >= from && ym <= to;
+}
+
 const fill = (value: string | string[], m: FieldMatch, review = false, alternatives?: string[]): Decision => ({ kind: 'fill', value, review, evidence: m.evidence, ...(alternatives?.length ? { alternatives } : {}) });
 
 const LISTS = new Set(['select', 'combobox', 'typeahead', 'radio']);
@@ -380,6 +400,12 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   if (blank(v)) {
     const why = m.field === 'otp_code' ? 'No code for this site in an open Gmail tab (last 10 minutes): type it yourself' : m.field === 'resume_file' ? 'No PDF is attached to this resume (Settings → Resumes)' : m.field === 'transcript_file' ? 'No transcript saved (Settings → Resumes)' : 'No saved value';
     return required ? { kind: 'needs_user', reason: why, pause: 'missing_required' } : { kind: 'skip', reason: why };
+  }
+  // "Available to start in May 2027?" / "Graduating in 2028?": my saved date against the one asked.
+  if (typeof v === 'string' && (m.field === 'earliest_start' || m.field === 'graduation_date') && f.options && hasYesNo(f.options)) {
+    const yes = dateFits(m.field, v, f.label);
+    if (yes === null) return required ? { kind: 'needs_user', reason: 'Could not compare your date with the one asked', pause: 'missing_required' } : { kind: 'skip', reason: 'Could not compare dates' };
+    v = yes;
   }
   if (typeof v === 'boolean' && m.negated) v = !v; // "work WITHOUT sponsorship?" answers the opposite
   // Major from a list: my first major in the list's own wording, else my fallbacks (Computer Science), in order.

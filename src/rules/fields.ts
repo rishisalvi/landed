@@ -58,7 +58,7 @@ export const FIELDS: FieldDef[] = [
   f('gpa', 'GPA', [/\bgpa\b(?! scale)/, /\bgrade point average\b/, /^cumulative gpa/], { scope: 'any' }),
   f('gpa_scale', 'GPA scale', [/\bgpa scale\b/, /^gpa out of$/], { scope: 'any' }),
   f('coursework', 'Coursework', [/\b(relevant )?coursework\b/, /\bcourses (taken|completed)\b/], { scope: 'any' }),
-  f('graduation_date', 'Graduation date', [/\b(expected )?graduation (date|year|month)\b/, /\bwhen (do|did|will) you graduate\b/], { scope: 'any' }),
+  f('graduation_date', 'Graduation date', [/\b(expected )?graduation (date|year|month)\b/, /\bwhen (do|did|will) you graduate\b/, /\b(are|will) you (be )?graduat(e|ing)\b/], { scope: 'any' }),
 
   // Experience (repeat group)
   f('exp_company', 'Employer', [/^(company|employer|organization|organisation)( name)?$/], { scope: 'experience' }),
@@ -72,12 +72,12 @@ export const FIELDS: FieldDef[] = [
   f('current_title', 'Current title', [/^(current|present|most recent) (job )?(title|role|position)$/]),
 
   // Availability
-  f('earliest_start', 'Earliest start date', [/\b(earliest|desired|available|availability|preferred) (start|starting) date\b/, /\bwhen (can|could) you start\b/, /\bavailable to start\b/, /^start date$/, /\bnotice period\b/]),
+  f('earliest_start', 'Earliest start date', [/\b(earliest|desired|available|availability|preferred) (start|starting) date\b/, /\bwhen (can|could) you start\b/, /\b(can|could) you start (by|in|on|before)\b/, /\bavailable to start\b/, /^start date$/, /\bnotice period\b/]),
   f('relocate', 'Willing to relocate', [/\brelocat(e|ion|ing)\b/]),
   f('local_to', 'Local to the job', [/\b(are you|do you) (currently )?(local to|located in|based in|(currently )?(live|living|reside|residing) (in|near)|(live )?within commuting distance)\b/]),
   f('work_in_office', 'Willing to work in the office', [/\b(willing|able|open|comfortable|ok|okay)\b.*\b(in (the )?office|on ?site|in person|hybrid)\b/]),
   f('willing_to_travel', 'Willing to travel', [/\b(willing|able|open|comfortable)\b.*\btravel\b/]),
-  f('currently_enrolled', 'Currently a student', [/\b(currently )?(enrolled|pursuing)\b.*\b(degree|program|student|university|college|school|bachelor|master|phd)/, /\b(are you )?(a )?current(ly)? (a )?(full time |part time )?(student|enrolled)\b/]),
+  f('currently_enrolled', 'Currently a student', [/\breturning to (school|university|college|your studies)\b/, /\b(currently )?(enrolled|pursuing)\b.*\b(degree|program|student|university|college|school|bachelor|master|phd)/, /\b(are you )?(a )?current(ly)? (a )?(full time |part time )?(student|enrolled)\b/]),
   f('travel_percent', 'Travel %', [/\b(percent|percentage) (of )?travel\b/, /\btravel (percent|percentage)\b/, /\bhow much travel\b/]),
 
   // Compensation. current_salary is matched only to refuse it.
