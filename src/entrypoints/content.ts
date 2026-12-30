@@ -15,9 +15,10 @@ export default defineContentScript({
   allFrames: true, // embedded Greenhouse boards live in iframes
   main() {
     // Injected on click and also registered for granted sites: never run twice in one frame.
-    const g = globalThis as { __autoapplyLoaded?: boolean };
-    if (g.__autoapplyLoaded) return;
-    g.__autoapplyLoaded = true;
+    // A copy left over from before AutoApply was reloaded is cut off from it: take over from that one.
+    const g = globalThis as { __autoapplyAlive?: () => boolean };
+    if (g.__autoapplyAlive?.()) return;
+    g.__autoapplyAlive = () => { try { return !!browser.runtime.id; } catch { return false; } };
     let els = new Map<string, Element>();
     const navEls = new Map<string, HTMLElement>();
     let stopped = false;

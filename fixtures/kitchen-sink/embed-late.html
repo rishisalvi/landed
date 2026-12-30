@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Example Co careers list (fixture)</title></head>
+<body>
+<!-- SIMULATED: like Greenhouse's embed script, the list page swaps in the application iframe when a job is picked
+     and changes the address with history.pushState (?gh_jid=...), after the frame has loaded. -->
+<h1>Careers at Example Co</h1>
+<label>Search jobs <input type="search" id="q"></label>
+<div id="grnhse_app"></div>
+<script>
+setTimeout(() => {
+  const f = document.createElement('iframe');
+  f.id = 'grnhse_iframe'; f.width = '100%'; f.height = '2400'; f.setAttribute('scrolling', 'no'); f.title = 'Greenhouse Job Board';
+  f.src = 'https://job-boards.greenhouse.io/embed/job_app?for=example&token=1';
+  f.onload = () => setTimeout(() => history.pushState({}, '', '?gh_jid=1'), 300);
+  document.getElementById('grnhse_app').appendChild(f);
+}, 300);
+</script>
+</body></html>
