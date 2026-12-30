@@ -666,3 +666,19 @@ export async function quickRule(tabId: number, key: string, action: 'always' | '
   });
   if (d.kind === 'fill') await fillOne(tabId, key, [d.value].flat().join(', '));
 }
+
+// One line for the on-page card.
+export function cardStatus(s: RunState | undefined): { state: 'idle' | 'running' | 'paused' | 'off' | 'review' | 'stopped'; text: string } {
+  if (!s) return { state: 'idle', text: 'Fill this application from your profile.' };
+  const left = s.rows.filter((r) => r.status === 'needs_user' || r.status === 'failed').length;
+  switch (s.status) {
+    case 'running': return { state: 'running', text: `Filling step ${Math.max(s.steps.length, 1)}… you can keep typing.` };
+    case 'paused':
+      if (s.pause?.reason === 'user') return { state: 'off', text: 'Off in this tab. Change anything, then turn it back on.' };
+      return { state: 'paused', text: (s.pause?.detail ?? 'Paused.').slice(0, 200) + (left ? ` ${left} left for you.` : '') };
+    case 'review': return { state: 'review', text: `Ready for your review${left ? ` (${left} left for you)` : ''}. Check it, then submit yourself.` };
+    case 'done': return { state: 'paused', text: 'Filled. Go to the next step and it carries on.' };
+    case 'stopped': return { state: 'stopped', text: 'Stopped.' };
+    default: return { state: 'paused', text: 'Something went wrong here. It carries on at the next step.' };
+  }
+}

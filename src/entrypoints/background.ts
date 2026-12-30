@@ -2,8 +2,9 @@ import { handleAi } from '@/ai/worker';
 import { enableSite, pruneSites } from '@/engine/sites';
 import { onPageLoad, recordApplication } from '@/tracker/record';
 import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
-import { fillOne, noteAnswer, toggleRun, maybeAutoStart, showMarks, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
-import { controlKey, framesKey, runKey } from '@/engine/state';
+import { cardStatus, fillOne, noteAnswer, toggleRun, maybeAutoStart, showMarks, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
+import { controlKey, framesKey, loadRun, runKey, type RunState } from '@/engine/state';
+import { loadProfile } from '@/profile/store';
 
 export default defineBackground(() => {
   // Not persisted by Chrome, so set on every worker start, before anything else.
@@ -18,6 +19,14 @@ export default defineBackground(() => {
   // A navigated tab has new frames; forget the old ones.
   browser.tabs.onUpdated.addListener((tabId, info) => {
     if (info.status === 'loading') void browser.storage.session.remove(framesKey(tabId));
+  });
+  // The on-page card follows the run.
+  browser.storage.session.onChanged.addListener((changes) => {
+    for (const [k, c] of Object.entries(changes)) {
+      if (!k.startsWith('run:')) continue;
+      const run = c.newValue as RunState | undefined;
+      if (run) void browser.tabs.sendMessage(run.tabId, { type: 'page/status', status: cardStatus(run) }, { frameId: 0 }).catch(() => {});
+    }
   });
   browser.tabs.onRemoved.addListener((tabId) => void browser.storage.session.remove([framesKey(tabId), runKey(tabId), controlKey(tabId)]));
 
@@ -38,7 +47,7 @@ export default defineBackground(() => {
     }
     // Content scripts may only announce themselves and report my own answers; everything else must come from extension pages.
     const fromPage = !sender.url?.startsWith(browser.runtime.getURL('/')); // extension pages can be tabs too
-    if (fromPage !== (msg.data.type === 'content/ready' || msg.data.type === 'content/answered')) {
+    if (fromPage !== (msg.data.type === 'content/ready' || msg.data.type === 'content/answered' || msg.data.type === 'content/card')) {
       sendResponse({ ok: false, error: 'not allowed' } satisfies WorkerReply);
       return;
     }
@@ -61,6 +70,19 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
         }
       }
       return { ok: false, error: 'no content script in this tab' };
+    case 'content/card': {
+      const tabId = sender.tab!.id!;
+      // Opened first, while Chrome still counts my click on the card as the reason.
+      if (msg.action === 'panel') return void browser.sidePanel.open({ tabId }).catch(() => {}), { ok: true };
+      if (msg.action === 'toggle') return void (await toggleRun(tabId)), { ok: true };
+      const profile = await loadProfile();
+      if (msg.action === 'fill') {
+        if (!profile.resumes[0]) return void browser.sidePanel.open({ tabId }).catch(() => {}), { ok: false, error: 'Add a resume in Settings first' };
+        await startRun(tabId, profile.resumes[0].id);
+        return { ok: true };
+      }
+      return { ok: true, show: profile.rules.show_card, status: cardStatus((await loadRun(tabId)) ?? undefined) };
+    }
     case 'content/answered':
       await noteAnswer(sender.tab!.id!, msg.label, msg.fieldType, msg.value);
       return { ok: true };

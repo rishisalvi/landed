@@ -18,7 +18,7 @@ const win = <T,>(key: string) => job.evaluate((k) => (window as unknown as Recor
 const val = (sel: string) => job.locator(sel).inputValue();
 
 test.beforeAll(async () => {
-  ({ context, extId, requests } = await launch({ [JOB_URL]: 'fixtures/kitchen-sink/index.html', [EMBED_URL]: 'fixtures/kitchen-sink/embed.html', [LATE_URL]: 'fixtures/kitchen-sink/embed-late.html', 'https://job-boards.greenhouse.io/embed/job_app': 'fixtures/kitchen-sink/index.html' }));
+  ({ context, extId, requests } = await launch({ [JOB_URL]: 'fixtures/kitchen-sink/index.html', [EMBED_URL]: 'fixtures/kitchen-sink/embed.html', [LATE_URL]: 'fixtures/kitchen-sink/embed-late.html', 'https://careers.example-company.test/thanks': 'fixtures/multi-step/confirmation.html', 'https://job-boards.greenhouse.io/embed/job_app': 'fixtures/kitchen-sink/index.html' }));
   job = await context.newPage();
   await job.goto(JOB_URL);
   panel = await context.newPage();
@@ -149,5 +149,25 @@ test('a field I am typing in is left alone, and my cursor stays where it was', a
   await expect(page.locator('#last')).toHaveValue('Rivera');
   await expect(side.getByText('You were typing here')).toBeVisible();
   await side.close();
+  await page.close();
+});
+
+test('the AutoApply card pops up on an application page; Autofill fills it; × hides it', async () => {
+  const page = await context.newPage();
+  await page.goto(JOB_URL);
+  await expect(page.locator('autoapply-card')).toHaveCount(1, { timeout: 10_000 });
+  const vp = page.viewportSize()!;
+  await page.mouse.click(vp.width - 177, vp.height - 41); // the card's Autofill button (closed shadow root: by position)
+  await expect(page.locator('#first')).toHaveValue('Jordan', { timeout: 20_000 });
+  expect(await page.evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
+  await page.mouse.click(vp.width - 16 - 12 - 10, vp.height - 16 - 10 - 30 - 6 - 40); // ×, top-right of the card
+  await page.close();
+});
+
+test('no card on a page that is not an application', async () => {
+  const page = await context.newPage();
+  await page.goto('https://careers.example-company.test/thanks');
+  await page.waitForTimeout(4000);
+  await expect(page.locator('autoapply-card')).toHaveCount(0);
   await page.close();
 });

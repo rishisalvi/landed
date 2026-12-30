@@ -89,6 +89,13 @@ export function RulesTab({ profile, onSave }: Props) {
           Precedence, highest first: this run, company, ATS, field, global default. “Inherit” uses the next level down.
         </p>
         <label className="toggle">
+          <input type="checkbox" checked={rules.show_card} onChange={(e) => setRules({ ...rules, show_card: e.target.checked })} />
+          <span>
+            <b>Show the AutoApply card on application pages</b>
+            <small className="block">On by default. A small card in the bottom-right corner with Autofill, what it&apos;s doing, and Pause. The × hides it on that page.</small>
+          </span>
+        </label>
+        <label className="toggle">
           <input type="checkbox" checked={rules.auto_start} onChange={(e) => setRules({ ...rules, auto_start: e.target.checked })} />
           <span>
             <b>Start filling by itself when I open an application</b>

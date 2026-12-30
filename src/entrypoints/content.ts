@@ -4,6 +4,8 @@ import { fillOne, type FillOutcome } from '@/engine/fill';
 import { ToContent, type ContentHello, type NavReply, type PageInfo } from '@/engine/messages';
 import { clickNext, clickStart, expandSections, findNav, findStart, stepInfo } from '@/engine/navigation';
 import { clearMarks, mark, pulse } from '@/engine/outline';
+import { setCardStatus, showCard, type CardAction, type CardStatus } from '@/engine/card';
+import { looksLikeApplication } from '@/engine/autostart';
 import { idOf, labelOf, scan, visible } from '@/engine/scan';
 import { isConfirmation } from '@/tracker/log';
 
@@ -156,6 +158,9 @@ export default defineContentScript({
         case 'page/clear':
           clearMarks();
           return true;
+        case 'page/status':
+          setCardStatus(msg.status);
+          return true;
         case 'page/announce': // the worker lost track of frames (single-page apps navigate without reloading)
           if (!hostsBoard()) await browser.runtime.sendMessage({ type: 'content/ready' }).catch(() => {});
           return true;
@@ -167,11 +172,26 @@ export default defineContentScript({
       if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/'))) return;
       const msg = ToContent.safeParse(raw);
       if (!msg.success) return;
-      if (msg.data.type !== 'hello' && msg.data.type !== 'page/announce' && hostsBoard()) return; // the board's frame answers
+      if (msg.data.type !== 'hello' && msg.data.type !== 'page/announce' && msg.data.type !== 'page/status' && hostsBoard()) return; // the board's frame answers
       handle(msg.data).then(sendResponse, (e: Error) => sendResponse({ error: e.message }));
       return true;
     });
     if (!hostsBoard()) void browser.runtime.sendMessage({ type: 'content/ready' }).catch(() => {});
+    // The corner card on an application page (top of the tab only; an embedded board's page shows it for its frame).
+    if (window === window.top) {
+      const act = (action: CardAction) => void browser.runtime.sendMessage({ type: 'content/card', action }).catch(() => {});
+      const check = async () => {
+        if (!hostsBoard() && !looksLikeApplication(scan(document).fields, adapter().id)) return false;
+        const r = (await browser.runtime.sendMessage({ type: 'content/card', action: 'hello' }).catch(() => null)) as { show?: boolean; status?: CardStatus } | null;
+        if (!r?.show) return true;
+        showCard(act);
+        if (r.status) setCardStatus(r.status);
+        return true;
+      };
+      // Forms often render after load, and single-page sites change pages without reloading: look again for a while.
+      let tries = 0;
+      const timer = setInterval(() => void check().then((found) => (found || ++tries > 20) && clearInterval(timer)), 1500);
+    }
     // My own answers (real changes, not ours) on a page a run has read: the worker keeps the ones to questions it
     // left to me, to fill them next time. Never sent from pages no run has scanned.
     document.addEventListener('change', (e) => {

@@ -85,6 +85,8 @@ Confidence of 0.9 or more fills. 0.6 to 0.9 fills but is highlighted for review,
 
 Auto-start (Settings → Rules, off by default): a run starts without a click on a page that is clearly an application (a resume upload with my name or email, or three of my details on a known job site; never a page with a password field), unless a run is already going or paused in that tab.
 
+On-page card (Settings → Rules, on by default): on a page that is clearly an application, a small card in the bottom-right corner offers Autofill, shows what the run is doing, and pauses or carries on. It sits in a closed shadow root (never scanned, never a navigation candidate) and acts only on real clicks.
+
 ## 5. Navigation and stopping
 
 Classify every candidate button as `next`, `submit`, `other` or `unknown`.
