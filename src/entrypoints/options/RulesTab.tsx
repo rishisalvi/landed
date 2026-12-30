@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Policy, type Profile, type Rule, type Rules } from '@/profile/schema';
 import { FIELDS, NEVER_ANSWER, type Sensitivity } from '@/rules/fields';
 import { Icon } from './icons';
+import { openShortcuts, ShortcutKeys, useShortcut } from './ui';
 
 type Props = { profile: Profile; onSave: (p: Profile) => Promise<void> };
 
@@ -64,12 +65,24 @@ export function RulesTab({ profile, onSave }: Props) {
     setRules(setMap(rules, scope, next));
   };
 
+  const shortcut = useShortcut();
   const q = query.trim().toLowerCase();
   const rows = rowsFor(profile).filter((r) => !q || `${r.key} ${r.label} ${SENS_LABEL[r.sensitivity]}`.toLowerCase().includes(q));
   const scopeValue = scope.kind === 'fields' ? 'fields' : `${scope.kind}:${scope.name}`;
 
   return (
     <>
+      <fieldset>
+        <legend>Keyboard shortcut</legend>
+        <p>
+          On/off in the current tab: <ShortcutKeys value={shortcut ?? ''} />
+        </p>
+        <p className="note">
+          Off pauses the run so you can change things by hand; on again carries on (or starts filling, if nothing is running).
+          Chrome keeps extension shortcuts on its own page: click Change, find AutoApply, and type the new key.
+        </p>
+        <button type="button" onClick={openShortcuts}>Change on Chrome’s shortcuts page</button>
+      </fieldset>
       <fieldset>
         <legend>Fill rules</legend>
         <p className="note">
@@ -79,7 +92,7 @@ export function RulesTab({ profile, onSave }: Props) {
           <input type="checkbox" checked={rules.auto_start} onChange={(e) => setRules({ ...rules, auto_start: e.target.checked })} />
           <span>
             <b>Start filling by itself when I open an application</b>
-            <small className="block">Off by default. Only on pages with a resume upload and your name or email, or a known job site&apos;s form; never on sign-in pages. It still never submits; Ctrl+Q turns it off in a tab.</small>
+            <small className="block">Off by default. Only on pages with a resume upload and your name or email, or a known job site&apos;s form; never on sign-in pages. It still never submits; the on/off key below turns it off in a tab.</small>
           </span>
         </label>
         <div className="row">

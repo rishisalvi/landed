@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
 
 // Small controlled inputs shared by the options tabs. Values stay in the form the schema uses.
@@ -127,3 +127,20 @@ export const Review = ({ note }: { note?: string | boolean }) => (
     <Icon name="alert" size={14} /> {typeof note === 'string' && note ? note : 'Check this entry'}
   </span>
 );
+
+// The on/off key as Chrome has it now ("Ctrl+Q", "⌃Q"), '' if none is set. Chrome owns shortcuts: they are
+// changed on its own page, which only an extension page may open.
+export function useShortcut(): string | undefined {
+  const [key, setKey] = useState<string>();
+  useEffect(() => {
+    const read = () => void browser.commands.getAll().then((all) => setKey(all.find((c) => c.name === 'toggle-autoapply')?.shortcut ?? ''));
+    read();
+    window.addEventListener('focus', read); // back from Chrome's page with a new key
+    return () => window.removeEventListener('focus', read);
+  }, []);
+  return key;
+}
+export const openShortcuts = () => void browser.tabs.create({ url: 'chrome://extensions/shortcuts' });
+export function ShortcutKeys({ value }: { value: string }) {
+  return value ? <>{value.split('+').map((k, i) => <span key={i}>{i > 0 && '+'}<kbd>{k}</kbd></span>)}</> : <em>not set</em>;
+}

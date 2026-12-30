@@ -7,6 +7,7 @@ import type { ResumeEntry } from '@/profile/schema';
 import { sensitivityOf } from '@/rules/fields';
 import { tokens } from '@/rules/normalize';
 import { Icon, Logo, type IconName } from '../options/icons';
+import { openShortcuts, ShortcutKeys, useShortcut } from '../options/ui';
 import '../options/style.css';
 import './panel.css';
 import { DRAFT_ALL, DraftBox, draftable, optionalSkip } from './DraftBox';
@@ -139,6 +140,7 @@ function App() {
   const [resumes, setResumes] = useState<ResumeEntry[]>([]);
   const [hasProfile, setHasProfile] = useState(true);
   const [outlines, setOutlines] = useState(true);
+  const shortcut = useShortcut();
   useEffect(() => void browser.storage.local.get('showOutlines').then((r) => setOutlines(r.showOutlines !== false)), []);
   const [resumeId, setResumeId] = useState('');
   const [run, setRun] = useState<RunState | null>(null);
@@ -271,7 +273,10 @@ function App() {
           <button type="button" onClick={stop} disabled={!running && !paused}>Stop</button>
           <button type="button" onClick={() => void toggleOutlines()} aria-pressed={!outlines} title="The coloured boxes AutoApply draws around fields">{outlines ? 'Hide outlines' : 'Show outlines'}</button>
         </div>
-        <p className="muted hint"><kbd>Ctrl</kbd>+<kbd>Q</kbd> turns AutoApply off and on in this tab, to change things by hand.</p>
+        <p className="muted hint">
+          {shortcut ? <><ShortcutKeys value={shortcut} /> turns AutoApply off and on in this tab.</> : <>No on/off key is set.</>}{' '}
+          <button type="button" className="link" onClick={openShortcuts}>Change key</button>
+        </p>
         {!ready && !running && page && <p className="muted hint">{resumes.length ? 'Pick a resume to start.' : 'Add a resume in Settings to start.'}</p>}
       </div>
 

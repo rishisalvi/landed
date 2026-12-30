@@ -292,7 +292,7 @@ async function waitForChange(tabId: number, before: string): Promise<boolean> {
   const start = Date.now();
   while (Date.now() - start < CHANGE_MS) {
     if (await control(tabId)) return true; // let the loop notice Stop/Pause
-    await sleep(400);
+    await sleep(150);
     const [top] = await frames(tabId);
     if (top === undefined) continue; // navigating
     const now = await nav(tabId, top).catch(() => null);
@@ -456,7 +456,7 @@ async function driveLoop(tabId: number) {
 
 // While paused for something I do on the page myself, watch it and carry on as if I had clicked Resume once
 // it's done. Any other pause, Stop or a new run ends the watch.
-const WATCH_POLL = 1500;
+const WATCH_POLL = 800; // how soon it carries on after I answer what it left me
 const WATCH_MAX = 15 * 60_000;
 async function watchPage(tabId: number, reason: PauseReason, done: (scans: z.infer<typeof ScanReply>[]) => boolean) {
   for (const end = Date.now() + WATCH_MAX; Date.now() < end; ) {
