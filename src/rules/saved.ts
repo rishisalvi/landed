@@ -41,10 +41,10 @@ const PER_JOB = new Set(['textarea', 'richtext', 'file']);
 export function learnable(row: { label: string; type: string; field?: string }, value: string): boolean {
   const v = value.trim();
   if (!v || v.length > 120 || PER_JOB.has(row.type) || !row.label.trim()) return false;
-  if (row.field && sensitivityOf(row.field) !== 'none') return false;
+  if (row.field && (sensitivityOf(row.field) !== 'none' || row.field === 'otp_code')) return false;
   if (SENSITIVE_WORDS.test(normalize(row.label))) return false;
   const m = match({ label: row.label });
-  return !(m && sensitivityOf(m.field) !== 'none');
+  return !(m && (sensitivityOf(m.field) !== 'none' || m.field === 'otp_code')); // a one-time code is never kept
 }
 
 export function mergeLearned(list: SavedAnswer[], learned: { question: string; answer: string }[]): SavedAnswer[] {

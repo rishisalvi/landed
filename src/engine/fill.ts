@@ -1,6 +1,6 @@
 import { normalize } from '@/rules/normalize';
 import { matchOption, pickTypeahead } from '@/rules/options';
-import { checkboxGroup, readValue, toggleButtons } from './scan';
+import { checkboxGroup, digitBoxes, readValue, toggleButtons } from './scan';
 import type { ControlType } from './types';
 
 // Sets controls the way a page's framework will accept, then verifies. A value on screen is not proof:
@@ -213,6 +213,13 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
     case 'text':
     case 'textarea':
     case 'number': {
+      const boxes = digitBoxes(el);
+      if (boxes.length && one(value).length === boxes.length) {
+        // A code typed a character per box, as a person would.
+        [...one(value)].forEach((ch, i) => typeText(boxes[i]!, ch));
+        blurOff(boxes.at(-1)!);
+        return null;
+      }
       if (item.type === 'text') remember(el); // to notice a list that appears as I type (fillOne)
       typeText(el as HTMLInputElement, one(value));
       blurOff(el);
@@ -425,6 +432,8 @@ function holds(el: Element, item: FillItem, shown: string | null): boolean {
     const tel = (el instanceof HTMLInputElement ? el : el.querySelector('input[type=tel]')) as HTMLInputElement;
     return !!tel.value && normalize(one(item.value)).endsWith(normalize(tel.value));
   }
+  const boxes = digitBoxes(el);
+  if (boxes.length) return boxes.map((b) => b.value).join('') === one(item.value); // a code across its boxes
   const got = readValue(el, item.type);
   if (got === null) return item.type === 'checkbox' && !/^(checked|yes|true)$/i.test(one(item.value));
   if (item.type === 'date_split') {

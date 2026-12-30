@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Verify your email (fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto}.boxes input{width:2em;text-align:center;margin-right:4px}</style></head><body>
+<h1>Check your email</h1>
+<form action="/submitted" method="post">
+<p id="h">Enter the 6-digit verification code we emailed you</p>
+<div class="boxes" role="group" aria-labelledby="h">
+<input maxlength="1" inputmode="numeric" aria-label="Digit 1"><input maxlength="1" inputmode="numeric" aria-label="Digit 2"><input maxlength="1" inputmode="numeric" aria-label="Digit 3"><input maxlength="1" inputmode="numeric" aria-label="Digit 4"><input maxlength="1" inputmode="numeric" aria-label="Digit 5"><input maxlength="1" inputmode="numeric" aria-label="Digit 6">
+</div>
+<button type="button" id="verify">Verify</button>
+</form><script>
+// SIMULATED. Verify only moves on with the right code.
+window.__submitCount = 0;
+document.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); window.__submitCount++; });
+document.getElementById('verify').addEventListener('click', () => {
+  const code = [...document.querySelectorAll('.boxes input')].map((i) => i.value).join('');
+  if (code === '613067') location.href = '/multi/review';
+});
+</script></body></html>

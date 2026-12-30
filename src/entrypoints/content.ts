@@ -1,4 +1,5 @@
 import { adapterFor } from '@/adapters';
+import { isGmail, readGmailList } from '@/adapters/gmail';
 import { fillOne, type FillOutcome } from '@/engine/fill';
 import { ToContent, type ContentHello, type NavReply, type PageInfo } from '@/engine/messages';
 import { clickNext, clickStart, expandSections, findNav, findStart, stepInfo } from '@/engine/navigation';
@@ -50,6 +51,8 @@ export default defineContentScript({
           const locked = await browser.storage.local.get(null).then(() => false, () => true);
           return { from: 'content', url: location.href, canReadLocal: !locked } satisfies ContentHello;
         }
+        case 'mail/read':
+          return isGmail(location) ? readGmailList(document) : [];
         case 'page/info':
           return info();
         case 'page/scan': {

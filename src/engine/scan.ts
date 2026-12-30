@@ -274,6 +274,18 @@ export function checkboxGroup(input: HTMLInputElement, sameName: HTMLInputElemen
   return all.length > 1 ? all : [input];
 }
 
+// A code typed one character per box (4 to 8 boxes of maxlength 1): the boxes, in order, or [] for any other input.
+export function digitBoxes(el: Element): HTMLInputElement[] {
+  const one = (e: Element): e is HTMLInputElement => e instanceof HTMLInputElement && e.maxLength === 1 && /^(text|tel|number|password)$/.test(e.type);
+  if (!one(el)) return [];
+  let box: Element | null = el.parentElement;
+  for (let up = 0; box && up < 3; up++, box = box.parentElement) {
+    const boxes = [...box.querySelectorAll('input')].filter(one);
+    if (boxes.length >= 4 && boxes.length <= 8) return boxes;
+  }
+  return [];
+}
+
 export function scan(doc: Document, isVisible: (el: Element) => boolean = visible): Scanned {
   const all = deepAll(doc);
   const consumed = new Set<Element>();
@@ -341,6 +353,17 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
         push(tel, 'phone', g);
       }
     }
+  }
+
+  // Code boxes, one character each: one question, labelled by the group or the text around it.
+  for (const el of all) {
+    const boxes = consumed.has(el) ? [] : digitBoxes(el);
+    if (boxes[0] !== el || !boxes.some(isVisible)) continue;
+    boxes.forEach((b) => consumed.add(b));
+    const holder = boxes[0].closest('[role=group], fieldset') ?? boxes[0].parentElement?.parentElement ?? undefined;
+    const own = holder ? labelOf(boxes[0], holder) : '';
+    const near = (holder?.previousElementSibling?.textContent ?? '').trim();
+    push(boxes[0], 'text', undefined, { label: own && !/digit|character|^\W*\d*\W*$/i.test(own) ? own : /code|otp|verif/i.test(near) ? near.slice(0, 200) : 'Verification code' });
   }
 
   for (const el of all) {

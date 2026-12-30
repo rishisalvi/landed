@@ -124,6 +124,10 @@ The API key is one I create in the Claude Console. It is stored with `chrome.sto
 
 Every http and https site is granted at install, so no site asks for access first (my call, 2026-12-29). The page script does nothing until I click Fill.
 
+## 7a. Verification codes
+
+When a step asks for a one-time code, read the newest code (last 10 minutes) from my open Gmail tab's inbox list, in place, without switching to it. Only an email that names this company, site or job platform counts. Fill it (one digit per box where the site uses boxes) and click Verify only when the code is all the page sends. No Gmail tab or no matching code: leave it to me. Codes are never saved or learned.
+
 ## 8. Tracker
 
 After I submit, detect the confirmation page or offer "Mark as applied". Save company, role, URL, date, ATS, resume used, answers given and status. Search, edit, CSV export. Warn me when I open a job I already applied to.

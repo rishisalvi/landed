@@ -1,4 +1,5 @@
 import { learnable, rememberAnswers } from '@/rules/saved';
+import { findCode, hintsFor } from './otp';
 import type { z } from 'zod';
 import type { CustomField } from '@/profile/schema';
 import { loadProfile, saveProfile, StoredFile, TRANSCRIPT_ID } from '@/profile/store';
@@ -6,7 +7,7 @@ import { FIELD_BY_ID, sensitivityOf } from '@/rules/fields';
 import { jobCountryOf, match } from '@/rules/match';
 import { resolve, resolveForm, ruleKey, type ResolveCtx } from '@/rules/resolve';
 import { loadSavedAnswers } from '@/rules/saved';
-import { ClickReply, ErrorsReply, StartReply, FillReply, NavReply, PageInfo, ScanReply, type ToContent } from './messages';
+import { ClickReply, ErrorsReply, MailReply, StartReply, FillReply, NavReply, PageInfo, ScanReply, type ToContent } from './messages';
 import { control, controlKey, framesKey, loadRun, patchRun, saveRun, type Row, type RunState } from './state';
 import type { Decision, FieldDescriptor, FieldMatch, PauseReason } from './types';
 import { classifyLabels } from '@/ai/classify';
@@ -158,6 +159,8 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
       break;
     }
     const matches = fresh.map((f) => match(f, { adapter: f.hint, custom: ctx.custom, saved: ctx.saved }));
+    // A one-time code: from my open Gmail tab, read in place (never switched to), only for this site.
+    if (!ctx.otp && matches.some((m) => m?.field === 'otp_code')) ctx.otp = (await codeFromMail(tabId, state)) ?? undefined;
     await classifyUnmatched(fresh, matches);
     const decisions = resolveForm(fresh.map((f, i) => ({ field: f, match: matches[i]! })), ctx, links);
     const rows = fresh.map((f, i) => {
@@ -334,6 +337,22 @@ async function learnMine(tabId: number) {
   });
   await patchRun(tabId, (x) => (x.mine = []));
   await rememberAnswers(learned).catch(() => {});
+}
+
+// Up to 90 s for the email to arrive. No Gmail tab, Stop, or Pause: no code (the field is then left to me).
+async function codeFromMail(tabId: number, state: RunState): Promise<string | null> {
+  const hints = hintsFor({ host: state.startHost, company: state.page?.job.company, ats: state.page?.ats });
+  for (const end = Date.now() + 90_000; Date.now() < end; await sleep(3000)) {
+    if (await control(tabId)) return null;
+    const tabs = await browser.tabs.query({ url: 'https://mail.google.com/*' }).catch(() => []);
+    if (!tabs.length) return null;
+    for (const t of tabs) {
+      const mails = await browser.tabs.sendMessage(t.id!, { type: 'mail/read' }, { frameId: 0 }).then((r) => MailReply.parse(r)).catch(() => []);
+      const code = findCode(mails, hints);
+      if (code) return code;
+    }
+  }
+  return null;
 }
 
 const driving = new Set<number>();

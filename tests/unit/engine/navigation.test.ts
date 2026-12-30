@@ -225,3 +225,15 @@ describe('adding blocks for each job and school on my resume (Workday My Experie
     expect(await expandSections(document, vis, { experience: 2 })).toBe(0);
   });
 });
+
+describe('Verify on a code page', () => {
+  const btn = (html: string) => { document.body.innerHTML = html; return document.getElementById('v')!; };
+  it('sends only the code: next', () => {
+    expect(classify(btn('<form><label for="c">Verification code</label><input id="c" autocomplete="one-time-code"><button id="v" type="submit">Verify</button></form>'), document).kind).toBe('next');
+    expect(classify(btn(`<form><div>${'<input maxlength="1">'.repeat(6)}</div><button id="v" type="button">Verify email</button></form>`), document).kind).toBe('next');
+  });
+  it('anything else in the form: not next', () => {
+    expect(classify(btn('<form><label for="c">Verification code</label><input id="c" autocomplete="one-time-code"><label for="n">Name</label><input id="n"><button id="v" type="submit">Verify</button></form>'), document).kind).not.toBe('next');
+    expect(classify(btn('<form><label for="n">Name</label><input id="n"><button id="v" type="button">Verify</button></form>'), document).kind).not.toBe('next');
+  });
+});

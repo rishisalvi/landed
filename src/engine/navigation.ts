@@ -1,3 +1,4 @@
+import { digitBoxes, labelOf } from './scan';
 import type { Adapter, NavKind } from '@/adapters/types';
 import { normalize } from '@/rules/normalize';
 import { isSubmitLike } from './fill';
@@ -24,6 +25,18 @@ export type NavAction =
 
 const SUBMIT = /\b(submit|apply|finish|complete|send|confirm|done)\b|\bagree\b/;
 const NEXT = /^(save (and )?)?(next|continue|proceed|review)( step| to next step| to review| to the next step)?$/;
+const VERIFY = /^(verify|confirm)( (the )?(code|email|my email))?$|^continue$/; // "Submit" is never this: it reads as submit first
+// A one-time code page: the only things this button would send are the code (one field, or its boxes).
+function codeOnly(el: HTMLElement): boolean {
+  const form = el.closest('form') ?? el.parentElement?.parentElement;
+  if (!form) return false;
+  const inputs = [...form.querySelectorAll<HTMLInputElement>('input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea')];
+  if (!inputs.length) return false;
+  const boxes = digitBoxes(inputs[0]!);
+  if (boxes.length && boxes.length === inputs.length) return true;
+  const [one] = inputs;
+  return inputs.length === 1 && one instanceof HTMLInputElement && one.type !== 'password' && (one.autocomplete === 'one-time-code' || /\b(code|otp|passcode)\b/i.test(labelOf(one)));
+}
 const CANDIDATES = 'button, input[type=submit], input[type=button], [role=button]';
 
 const textOf = (el: HTMLElement) =>
@@ -54,6 +67,8 @@ export function classify(el: HTMLElement, doc: Document, adapter?: Nav): Classif
   if (named !== undefined) return { kind: 'submit', evidence: `“${named}” reads as submit` };
   // A label activates its control, which is what would really be clicked.
   if (el instanceof HTMLLabelElement) return { kind: 'unknown', evidence: `“${text}” is a label for another control` };
+  // Verify on a page that only asks for a one-time code sends the code, never the application.
+  if (VERIFY.test(text) && codeOnly(el)) return { kind: 'next', evidence: `“${text}” only sends a verification code` };
   const nextText = NEXT.test(text);
   const step = stepInfo(doc, adapter);
   const later = step.index !== undefined && step.total !== undefined && step.index < step.total;

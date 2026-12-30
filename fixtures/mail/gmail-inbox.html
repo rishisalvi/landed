@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Inbox (fixture, Gmail-shaped)</title></head><body>
+<!-- SIMULATED Gmail inbox list. Made-up senders and codes. Times are set to "just now" by the script. -->
+<table><tbody>
+<tr class="zA"><td><span email="alerts@example-bank.test">Example Bank</span></td><td><span class="bog">Sign-in code</span><span class="y2"> - Your code is 999999</span></td><td class="xW"><span id="t0">now</span></td></tr>
+<tr class="zA"><td><span email="no-reply@greenhouse.io">Greenhouse</span></td><td><span class="bog">Verify your email</span><span class="y2"> - Your verification code is 613067. It expires in 10 minutes.</span></td><td class="xW"><span id="t1">now</span></td></tr>
+</tbody></table>
+<script>
+const fmt = (d) => d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+document.getElementById('t0').title = fmt(new Date(Date.now() - 30_000));
+document.getElementById('t1').title = fmt(new Date(Date.now() - 60_000));
+</script></body></html>

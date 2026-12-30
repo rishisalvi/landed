@@ -16,6 +16,7 @@ export interface ResolveCtx {
   saved?: SavedAnswer[];
   resumeFile?: string; // name of the stored file for the picked resume
   transcriptFile?: string;
+  otp?: string; // a one-time code found in my email for this site, this step
 }
 
 type Value = string | number | boolean | string[] | null;
@@ -144,6 +145,7 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'hispanic_latino': return p.demographics.hispanic_latino;
     case 'veteran_status': return p.demographics.veteran_status;
     case 'disability_status': return p.demographics.disability_answer.trim() || p.demographics.disability_status;
+    case 'otp_code': return ctx.otp ?? null;
     case 'todays_date': return today(f.type === 'date' || !!f.datePart || !!f.dateFormat);
     case 'sexual_orientation':
     case 'transgender': return 'decline'; // no profile field: only ever declined
@@ -337,7 +339,7 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     if (before) v = renderAnswer(before.answer, { company: ctx.company, role: ctx.role });
   }
   if (blank(v)) {
-    const why = m.field === 'resume_file' ? 'No PDF is attached to this resume (Settings → Resumes)' : m.field === 'transcript_file' ? 'No transcript saved (Settings → Resumes)' : 'No saved value';
+    const why = m.field === 'otp_code' ? 'No code for this site in an open Gmail tab (last 10 minutes): type it yourself' : m.field === 'resume_file' ? 'No PDF is attached to this resume (Settings → Resumes)' : m.field === 'transcript_file' ? 'No transcript saved (Settings → Resumes)' : 'No saved value';
     return required ? { kind: 'needs_user', reason: why, pause: 'missing_required' } : { kind: 'skip', reason: why };
   }
   if (typeof v === 'boolean' && m.negated) v = !v; // "work WITHOUT sponsorship?" answers the opposite

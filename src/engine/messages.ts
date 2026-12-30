@@ -44,6 +44,7 @@ export const MarkKind = z.enum(['filled', 'review', 'needs_user']);
 export const ToContent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello') }),
   z.object({ type: z.literal('page/info') }),
+  z.object({ type: z.literal('mail/read') }), // my open Gmail tab's inbox list, for a one-time code
   z.object({ type: z.literal('page/scan') }),
   z.object({ type: z.literal('page/fill'), items: z.array(FillItemSchema) }),
   z.object({ type: z.literal('page/marks'), marks: z.array(z.object({ id: z.string(), kind: MarkKind })) }),
@@ -121,3 +122,5 @@ export const ask = (msg: ToWorker) => browser.runtime.sendMessage(msg) as Promis
 
 export const describeReply = (r: WorkerReply) =>
   !r.ok ? r.error : 'from' in r ? 'Worker says hello' : 'content' in r ? `Page says hello from ${(r.content as ContentHello).url}` : 'OK';
+
+export const MailReply = z.array(z.object({ from: z.string().max(500), subject: z.string().max(1000), snippet: z.string().max(2000), time: z.number().or(z.nan()) })).max(30);

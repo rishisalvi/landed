@@ -23,6 +23,8 @@ const serve = {
   [`${BASE}/trap/sign-in`]: 'fixtures/traps/sign-in.html',
   [`${BASE}/trap/choices`]: 'fixtures/traps/choices.html',
   [`${BASE}/trap/typed`]: 'fixtures/traps/typed.html',
+  [`${BASE}/trap/verify-code`]: 'fixtures/traps/verify-code.html',
+  ['https://mail.google.com/mail/u/0/']: 'fixtures/mail/gmail-inbox.html',
   [`${BASE}/kitchen-sink`]: 'fixtures/kitchen-sink/index.html',
   [`${BASE}/multi/job`]: 'fixtures/multi-step/job.html',
   [`${BASE}/multi/job-newtab`]: 'fixtures/multi-step/job-newtab.html',
@@ -151,6 +153,25 @@ test('Ctrl+Q: off means nothing carries on by itself while I change things; on a
   await expect(job).toHaveURL(/\/multi\/review/, { timeout: 30_000 });
   await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
   noSubmits();
+});
+
+test('a verification code: read from my open Gmail tab (this site only, the tab never switched to), typed a digit per box, Verify', async () => {
+  const gmail = await context.newPage();
+  await gmail.goto('https://mail.google.com/mail/u/0/');
+  await job.bringToFront();
+  const tabId = await openAndRun('/trap/verify-code');
+  await expect(job).toHaveURL(/\/multi\/review/, { timeout: 45_000 }); // 613067 from the site's email, not the bank's 999999
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
+  const saved = await panel.evaluate(async () => (await chrome.storage.local.get('savedAnswers')).savedAnswers) as { answer: string }[] | undefined;
+  expect((saved ?? []).some((s) => s.answer === '613067')).toBe(false); // a code is never learned
+  await gmail.close();
+  noSubmits();
+});
+
+test('no Gmail tab: the code is left to me', async () => {
+  const tabId = await openAndRun('/trap/verify-code');
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 20_000 }).toBe('paused');
+  expect(job.url()).toContain('/trap/verify-code');
 });
 
 test('Workday My Experience: adds a block per job and school on my resume and fills each, then moves on', async () => {
