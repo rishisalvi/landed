@@ -335,6 +335,11 @@ function skillKey(raw: string): string {
   return k.split(' ').map((w) => (w.length > 3 && /[^siu]s$/.test(w) ? w.slice(0, -1) : w)).join(' ');
 }
 
+// "How did you hear" / "Source": the company's own careers site, in the words sites use for it.
+const CAREER_SITE = ['Corporate Websites', 'Careers Site', 'Career Site', 'Company Careers Page', 'Careers Website', 'Company Careers Site', 'Careers Page'];
+const isCareerSite = (t: string) => CAREER_SITE_RE.test(normalize(t));
+const CAREER_SITE_RE = /\b(careers?|corporate|company)\b.*\b(sites?|websites?|pages?|portal)\b|\bcorporatewebsites?\b|\bcareersites?\b/;
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 // Month-years and years named in a question, as [first, last] YYYY-MM of each.
 function datesIn(text: string): [string, string][] {
@@ -450,11 +455,20 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
   const ORDERED: Record<string, (v: string) => string[]> = {
     major: (x) => [x.split('; ')[0]!, ...ctx.profile.education_extras.major_fallbacks],
     language_level: (x) => [x, 'Fluent'],
-    how_did_you_hear: (x) => [x, ...ctx.profile.common_answers.how_did_you_hear_order],
+    // My order, with every careers-site wording sites use before anything that isn't one (LinkedIn).
+    how_did_you_hear: (x) => {
+      const order = ctx.profile.common_answers.how_did_you_hear_order;
+      return [x, ...order.filter(isCareerSite), ...CAREER_SITE, ...order.filter((t) => !isCareerSite(t))];
+    },
   };
   if (ORDERED[m.field] && typeof v === 'string' && LISTS.has(f.type)) {
     const tries = [...new Set(ORDERED[m.field]!(v).filter((x) => x.trim()))];
-    v = (f.options?.length && tries.find((t) => matchOption(t, f.options!))) || tries[0]!;
+    // A careers-site option in the site's own words ("Genentech Careers Site") comes before my non-career picks.
+    const careers = m.field === 'how_did_you_hear' ? f.options?.filter(isCareerSite) : undefined;
+    const cut = m.field === 'how_did_you_hear' ? tries.findIndex((t, i) => i > 0 && !isCareerSite(t)) : -1;
+    const [head, tail] = cut < 0 ? [tries, []] : [tries.slice(0, cut), tries.slice(cut)];
+    const find = (ts: string[]) => f.options?.length ? ts.find((t) => matchOption(t, f.options!)) : undefined;
+    v = find(head) || (careers?.length === 1 ? careers[0] : undefined) || find(tail) || tries[0]!;
     if (!f.options?.length) alternatives = tries.slice(1); // a list seen only while filling (Workday): tried there
   }
   const shown = present(v!, f, sens !== 'none');

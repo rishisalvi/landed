@@ -109,7 +109,7 @@ describe('how did you hear about us: corporate website, else company website, el
     expect(run(select(label, options))).toMatchObject({ kind: 'fill', value: want });
   });
   it('a list seen only while filling (Workday): tries each in order', () => {
-    expect(run(field('How Did You Hear About Us?', { type: 'typeahead' }))).toMatchObject({ kind: 'fill', value: 'Corporate website', alternatives: ['Company website', 'LinkedIn'] });
+    expect(run(field('How Did You Hear About Us?', { type: 'typeahead' }))).toMatchObject({ kind: 'fill', value: 'Corporate website', alternatives: ['Company website', 'Corporate Websites', 'Careers Site', 'Career Site', 'Company Careers Page', 'Careers Website', 'Company Careers Site', 'Careers Page', 'LinkedIn'] });
   });
   it('a text box: corporate website', () => {
     expect(run(field(label))).toMatchObject({ kind: 'fill', value: 'Corporate website' });
@@ -415,5 +415,22 @@ describe('phone device type: Mobile in the site’s words', () => {
     [['Home Cellular', 'Landline', 'Work'], 'Home Cellular'],
   ])('%j → %s', (options, want) => {
     expect(run(select('Phone Device Type', options))).toMatchObject({ kind: 'fill', value: want });
+  });
+});
+
+describe('how did you hear, and its Source follow-up', () => {
+  it.each([
+    ['How did you hear about us?', ['Corporate Websites', 'Job Boards', 'Social Media'], 'Corporate Websites'],
+    ['Source', ['Company Website', 'LinkedIn', 'Indeed'], 'Company Website'],
+    ['Source', ['Genentech Careers Site', 'Indeed', 'Glassdoor'], 'Genentech Careers Site'],
+    ['Source*', ['corporatewebsites', 'LinkedIn'], 'corporatewebsites'],
+    ['Referral source', ['Careers Page', 'Employee Referral', 'Other'], 'Careers Page'],
+  ])('"%s" %j → %s', (label, options, want) => {
+    expect(run(select(label, options))).toMatchObject({ kind: 'fill', value: want });
+  });
+  it('a list seen only while filling (Workday) tries the career-site wordings too', () => {
+    const d = run(field('Source', { type: 'combobox' }));
+    expect(d).toMatchObject({ kind: 'fill' });
+    expect((d as { alternatives?: string[] }).alternatives).toEqual(expect.arrayContaining(['Corporate Websites', 'Careers Site']));
   });
 });

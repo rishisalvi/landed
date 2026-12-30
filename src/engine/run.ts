@@ -250,16 +250,26 @@ export async function followSteps(tabId: number) {
   if (following.has(tabId)) return;
   following.add(tabId);
   try {
-    for (const end = Date.now() + 30 * 60_000; Date.now() < end; await sleep(WATCH_POLL)) {
+    for (const end = Date.now() + 3 * 3600_000; Date.now() < end; await sleep(WATCH_POLL)) {
       const s = await loadRun(tabId);
-      const waiting = s?.status === 'done' || (s?.status === 'paused' && s.pause?.reason !== 'user' && s.pause?.reason !== 'too_many_steps');
+      // Not Stop or Ctrl+Q off: those are mine. Everything else carries on when I move to a new step.
+      const waiting = s?.status === 'done' || s?.status === 'review' || s?.status === 'error' || (s?.status === 'paused' && s.pause?.reason !== 'user' && s.pause?.reason !== 'too_many_steps');
       if (!s || !waiting || (await control(tabId)) === 'stop') return;
       const [top] = await frames(tabId);
       if (top === undefined) continue; // loading
       const now = await nav(tabId, top).catch(() => null);
       if (!now) continue;
-      const host = await send(tabId, top, { type: 'page/info' }).then((r) => new URL(PageInfo.parse(r).url).host).catch(() => '');
-      if (host !== s.startHost || s.steps.some((x) => place(x.fingerprint) === place(now.fingerprint))) continue;
+      if (s.steps.some((x) => place(x.fingerprint) === place(now.fingerprint))) continue;
+      const scan = await send(tabId, top, { type: 'page/scan' }).then((r) => ScanReply.parse(r)).catch(() => null);
+      if (!scan) continue;
+      // Another site in this tab carries on only if it is clearly an application (an ATS handoff, a sign-in domain).
+      const host = (() => { try { return new URL(scan.url).host; } catch { return ''; } })();
+      if (host !== s.startHost && !looksLikeApplication(scan.fields, scan.ats)) continue;
+      if (s.status === 'review' && !scan.fields.length) continue; // the confirmation page after I submit
+      // After the final screen or an error, only a later step of the same application (same address) carries on;
+      // another job opened in this tab is a new application.
+      const page = (u: string) => u.split(/[?#]/)[0];
+      if ((s.status === 'review' || s.status === 'error') && page(scan.url) !== page(s.steps.at(-1)?.fingerprint.split('#')[0] ?? s.startUrl ?? '')) continue;
       await learnMine(tabId);
       await browser.storage.session.remove(controlKey(tabId));
       await patchRun(tabId, (x) => ((x.status = 'running'), (x.pause = undefined), (x.lastClick = undefined)));
@@ -376,13 +386,19 @@ async function drive(tabId: number) {
   if (driving.has(tabId)) return; // a watcher and Resume at once: one loop
   driving.add(tabId);
   try {
-    await driveLoop(tabId);
+    // The page went away under us (I clicked Next myself, or it reloaded): pick up on the page that loads.
+    let again = await driveLoop(tabId);
+    for (let tries = 0; again === 'retry' && tries < 3; tries++) {
+      await waitForFrames(tabId, 8000);
+      again = await driveLoop(tabId);
+    }
+    if (again === 'retry') await pause(tabId, 'interrupted', 'The page changed while I was filling it. I carry on at the next step, or press Resume.');
   } finally {
     driving.delete(tabId);
   }
 }
 
-async function driveLoop(tabId: number) {
+async function driveLoop(tabId: number): Promise<void | 'retry'> {
   let starts = 0; // Apply, then Workday's Apply Manually; more means something is looping
   try {
     for (;;) {
@@ -461,7 +477,10 @@ async function driveLoop(tabId: number) {
       }
     }
   } catch (e) {
-    await patchRun(tabId, (x) => ((x.status = 'error'), (x.error = (e as Error).message)));
+    const msg = (e as Error).message ?? '';
+    if (/receiving end|message channel|port closed|frame|no tab|could not establish|context invalidated/i.test(msg)) return 'retry';
+    // Anything else: pause (never end the run), so moving on to the next step still carries on.
+    await pause(tabId, 'interrupted', `Something went wrong on this step (${msg.slice(0, 120)}). Fix it or move on: I carry on at the next step, or press Resume.`);
   }
 }
 
@@ -590,14 +609,17 @@ export async function maybeAutoStart(tabId: number, frameId: number) {
 
 export async function onTopFrameReady(tabId: number) {
   const s = await loadRun(tabId);
-  if (s && (s.status === 'done' || (s.status === 'paused' && s.pause?.reason !== 'user'))) void followSteps(tabId);
+  if (s && (['done', 'review', 'error'].includes(s.status) || (s.status === 'paused' && s.pause?.reason !== 'user'))) void followSteps(tabId);
 }
 
 // A new worker has no run loop, so any run still marked running was cut off.
 export async function recoverRuns() {
   const all = await browser.storage.session.get(null);
   for (const [k, v] of Object.entries(all)) {
-    if (k.startsWith('run:') && (v as RunState).status === 'running') await pause((v as RunState).tabId, 'interrupted');
+    if (!k.startsWith('run:')) continue;
+    const r = v as RunState;
+    if (r.status === 'running') await pause(r.tabId, 'interrupted');
+    else void onTopFrameReady(r.tabId); // a new worker has no watchers: start them again
   }
 }
 

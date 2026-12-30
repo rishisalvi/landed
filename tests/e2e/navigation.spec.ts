@@ -155,6 +155,14 @@ test('Ctrl+Q: off means nothing carries on by itself while I change things; on a
   noSubmits();
 });
 
+test('I move to the next step myself while it is still filling: it carries on there, without Resume, and never stops by itself', async () => {
+  const tabId = await openAndRun('/multi/step1');
+  await job.goto(`${BASE}/multi/step2`); // my own click on Next, mid-fill
+  await expect(job).toHaveURL(`${BASE}/multi/review`, { timeout: 45_000 });
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
+  noSubmits();
+});
+
 test('a verification code: read from my open Gmail tab (this site only, the tab never switched to), typed a digit per box, Verify', async () => {
   const gmail = await context.newPage();
   await gmail.goto('https://mail.google.com/mail/u/0/');
