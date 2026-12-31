@@ -108,6 +108,7 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'gpa': return gpaOf(ctx);
     case 'gpa_scale': return p.education_extras.gpa_scale;
     case 'coursework': return p.education_extras.coursework;
+    case 'school_location': return p.education_extras.school_location.trim() || null;
     case 'graduation_date': return p.education_extras.graduation_date || r.education[0]?.end || '';
     case 'exp_company': return job?.company ?? null;
     case 'exp_title': return job?.title ?? null;
@@ -162,7 +163,8 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'worked_here_before': return p.common_answers.worked_here_before ?? (ctx.company ? false : null);
     case 'meets_qualifications': return p.common_answers.meets_qualifications;
     case 'internship_experience': return p.common_answers.internship_experience;
-    case 'drivers_license': case 'background_check': case 'security_clearance': case 'non_compete': case 'full_time_ok': case 'government_employee': case 'marketing_opt_in':
+    case 'full_time_ok': return p.common_answers.full_time_ok ?? true; // profiles saved before this default have null
+    case 'drivers_license': case 'background_check': case 'security_clearance': case 'non_compete': case 'thesis_required': case 'consider_other_roles': case 'sms_consent': case 'company_relationship': case 'government_employee': case 'marketing_opt_in':
       return p.common_answers[m.field as 'drivers_license'];
     case 'skill_experience':
     case 'skills_select': {
@@ -418,7 +420,7 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
 }
 
 const ONLY_REQUIRED = new Set(['exp_location', 'edu_start', 'edu_end', 'highest_completed']); // highest level: my high-school diploma reads oddly when optional
-const ALWAYS = new Set(['exp_description', 'full_time_ok', 'work_in_office', 'resume_file']); // filled even when optional (most sites never mark the resume required)
+const ALWAYS = new Set(['exp_description', 'full_time_ok', 'thesis_required', 'work_in_office', 'resume_file']); // filled even when optional (most sites never mark the resume required)
 
 // A job's bullets as a list, cut at a whole bullet to fit the box.
 function bulletsFit(bullets: string[], max?: number): string {

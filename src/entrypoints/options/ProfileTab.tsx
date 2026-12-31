@@ -40,7 +40,8 @@ export function ProfileTab({ profile: p, onChange }: Props) {
       <Section title="Education extras" note="Things often missing from a resume.">
         {text('GPA', 'education_extras.gpa')}
         {text('GPA scale', 'education_extras.gpa_scale')}
-        {text('Graduation date', 'education_extras.graduation_date', 'YYYY-MM')}
+        {text('Graduation date', 'education_extras.graduation_date', 'YYYY-MM-DD or YYYY-MM')}
+        {text('School location', 'education_extras.school_location', 'City, ST')}
         <List label="Coursework" value={p.education_extras.coursework} onChange={set('education_extras.coursework')} />
         {text('Highest degree completed', 'education_extras.highest_completed', 'For “highest level of education completed”: what you hold now, not what you’re studying')}
         <List label="Majors to pick when a list lacks yours (in order)" value={p.education_extras.major_fallbacks} onChange={set('education_extras.major_fallbacks')} />
@@ -142,6 +143,10 @@ export function ProfileTab({ profile: p, onChange }: Props) {
         {yesNo('Hold an active security clearance', 'common_answers.security_clearance')}
         {yesNo('Bound by a non-compete or similar agreement', 'common_answers.non_compete')}
         {yesNo('Can work full time (40 hours a week)', 'common_answers.full_time_ok')}
+        {yesNo('Open to being considered for other roles at the company', 'common_answers.consider_other_roles')}
+        {yesNo('Agree to texts about my application (interviews, reminders)', 'common_answers.sms_consent')}
+        {yesNo('Funding, business or regulatory ties to the company (me or family)', 'common_answers.company_relationship')}
+        {yesNo('Need to write a thesis or report for my university during the internship', 'common_answers.thesis_required')}
         {yesNo('Current or former government employee', 'common_answers.government_employee')}
         {yesNo('Sign up for job alerts and talent communities', 'common_answers.marketing_opt_in')}
         {text('Years of experience', 'common_answers.years_experience', 'A range like 1-3: lists get the option that overlaps it most, number boxes the middle')}

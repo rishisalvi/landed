@@ -263,7 +263,7 @@ describe('yes/no questions answered from what I already have', () => {
 
   it.each([
     ['San Jose, CA', 'Are you local to the San Francisco Bay Area?', 'Yes'],
-    ['Berkeley, CA', 'Do you currently live within commuting distance of Redwood City?', null],
+    ['Springfield, IL', 'Do you currently live within commuting distance of Redwood City?', null],
     ['Austin, TX', 'Are you local to the San Francisco Bay Area?', 'No'],
     ['Brooklyn, NY', 'Are you currently located in the New York City area?', 'Yes'],
     ['Austin, TX', 'Are you based in Austin?', 'Yes'],
@@ -356,7 +356,6 @@ describe('answers I save once', () => {
     ['security_clearance', 'Do you hold an active security clearance?'],
     ['non_compete', 'Are you subject to a non-compete agreement?'],
     ['non_compete', 'Are you bound by any agreement that would restrict your work here?'],
-    ['full_time_ok', 'Are you able to work full-time (40 hours per week)?'],
     ['government_employee', 'Are you a current or former government employee?'],
   ])('%s: "%s" uses my saved answer, and is asked when unset', (key, label) => {
     expect(at(ca(key, true), label)).toMatchObject({ kind: 'fill', value: 'Yes' });
@@ -644,6 +643,29 @@ describe('yes-questions about the job itself', () => {
   const ask = (label: string, c = yesCtx()) => { const f = field(label, { type: 'radio', options: ['Yes', 'No'], required: 'no' }); return resolve(f, match(f), c); };
   it('on site for the internship: Yes, even when optional', () => {
     expect(ask('Are you able to work onsite at Acme’s Springfield headquarters for the duration of the internship? (12 weeks)')).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+  it('full-time internship: Yes; a university thesis or report: No', () => {
+    expect(ask('Are you available for a full-time internship? Only full-time positions are offered.', ctx())).toMatchObject({ kind: 'fill', value: 'Yes' });
+    expect(ask('Do you need to write a thesis or report for your university as part of your internship?', ctx())).toMatchObject({ kind: 'fill', value: 'No' });
+  });
+  it('school location and a full graduation date', () => {
+    const c = ctx();
+    c.profile.education_extras.school_location = 'Springfield, IL';
+    c.profile.education_extras.graduation_date = '2028-06-15';
+    const at = (f: FieldDescriptor) => resolve(f, match(f), c);
+    expect(at(field('Current School Location (Please spell out the city and abbreviate the state. Example: Ann Arbor, MI)'))).toMatchObject({ kind: 'fill', value: 'Springfield, IL' });
+    expect(at(field('Please input your anticipated graduation date', { dateFormat: 'MM/DD/YYYY' }))).toMatchObject({ kind: 'fill', value: '06/15/2028' });
+  });
+  it('my standing answers to screening questions', () => {
+    const q = (label: string, options = ['Yes', 'No']) => { const f = radio(label, options); return resolve(f, match(f), { ...ctx(), company: 'Acme' }); };
+    expect(q('SMS Text Message Consent')).toMatchObject({ kind: 'fill', value: 'Yes' });
+    expect(q('Do you consent to receiving text messages throughout your application process including interview details and reminders?')).toMatchObject({ kind: 'fill', value: 'Yes' });
+    expect(q('Would you like to receive marketing text messages about new jobs?')).toMatchObject({ kind: 'fill', value: 'No' });
+    expect(q('Are you a current employee or working for Acme in some other capacity?')).toMatchObject({ kind: 'fill', value: 'No' });
+    expect(q('Are you a former/current intern or contractor?')).toMatchObject({ kind: 'fill', value: 'No' });
+    expect(q('Are you or any member of your family a recipient of funding from Acme or do you have any prior business or regulatory relationship with Acme?')).toMatchObject({ kind: 'fill', value: 'No' });
+    expect(q('I authorize Acme to consider me for other job opportunities for the next 36 months')).toMatchObject({ kind: 'fill', value: 'Yes' });
+    expect(q('Choose One', ['I identify as one or more of the classifications of protected veteran listed above.', 'I am not a protected veteran', 'Decline self-identification'])).toMatchObject({ kind: 'fill', value: 'Decline self-identification' });
   });
   it('not set in my profile: left to me, never guessed', () => {
     expect(ask('Are you able to work onsite at our HQ for the duration of the internship?', ctx()).kind).not.toBe('fill');

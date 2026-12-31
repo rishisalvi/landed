@@ -10,7 +10,7 @@ export interface MatchCtx {
   saved?: SavedAnswer[];
 }
 
-type Input = Pick<FieldDescriptor, 'label' | 'section' | 'autocomplete'>;
+type Input = Pick<FieldDescriptor, 'label' | 'section' | 'autocomplete'> & { options?: string[] };
 type Section = 'reference' | 'experience' | 'education' | 'languages' | null;
 
 const sectionOf = (s?: string): Section => {
@@ -96,9 +96,12 @@ export function match(input: Input, ctx: MatchCtx = {}): FieldMatch | null {
     if (STRICT.has(id)) return def.scope === section;
     return !(section && NOT_IN_SECTIONS.has(id));
   };
-  // The disability form's question is often just "Please check one of the boxes below"; the heading says what it is.
-  if (/\b(check|select|choose) one\b|^(please )?(select|choose) (one|an option)\b/.test(n) && /\bdisabilit/i.test(input.section ?? ''))
-    return { field: 'disability_status', evidence: 'pick-one question under a disability heading', confidence: 0.95, source: 'synonym' };
+  // Self-identification forms often ask just "Choose one"; the heading or the choices say what it is.
+  if (/\b(check|select|choose) one\b|^(please )?(select|choose) (one|an option)\b/.test(n)) {
+    const around = `${input.section ?? ''} ${input.options?.join(' ') ?? ''}`;
+    if (/\bdisabilit/i.test(around)) return { field: 'disability_status', evidence: 'pick-one question about disability', confidence: 0.95, source: 'synonym' };
+    if (/\bveteran/i.test(around)) return { field: 'veteran_status', evidence: 'pick-one question about veteran status', confidence: 0.95, source: 'synonym' };
+  }
 
   // 1. autocomplete attribute (last token, e.g. "section-a shipping given-name")
   const ac = input.autocomplete?.trim().split(/\s+/).at(-1);
@@ -124,7 +127,9 @@ export function match(input: Input, ctx: MatchCtx = {}): FieldMatch | null {
     return m ? [{ id: d.id, full: m[0].length === n.length, pattern: m[0] }] : [];
   });
   const preferred = hits.filter((h) => FIELD_BY_ID.get(h.id)!.scope === section);
-  const pool = preferred.length ? preferred : hits;
+  const wide = preferred.length ? preferred : hits;
+  // "Do you consent to texts…" also reads as a generic consent; the texts question is the specific one.
+  const pool = wide.some((h) => h.id === 'sms_consent') ? wide.filter((h) => h.id !== 'attestation') : wide;
   const full = pool.filter((h) => h.full);
   const pick = pool.length === 1 ? pool[0] : full.length === 1 ? full[0] : null;
   if (pick) return { field: pick.id, confidence: pick.full ? 0.95 : 0.9, source: 'synonym', evidence: `label matches “${pick.pattern}”` };

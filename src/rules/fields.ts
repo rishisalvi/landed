@@ -66,6 +66,7 @@ export const FIELDS: FieldDef[] = [
   f('gpa', 'GPA', [/\bgpa\b(?! scale)/, /\bgrade point average\b/, /^cumulative gpa/], { scope: 'any' }),
   f('gpa_scale', 'GPA scale', [/\bgpa scale\b/, /^gpa out of$/], { scope: 'any' }),
   f('coursework', 'Coursework', [/\b(relevant )?coursework\b/, /\bcourses (taken|completed)\b/], { scope: 'any' }),
+  f('school_location', 'School location', [/\b(school|university|college|campus) (location|city)\b/, /\bwhere is your (school|university|college)( located)?\b/], { scope: 'any' }),
   f('graduation_date', 'Graduation date', [/\b(expected )?graduation (date|year|month)\b/, /\bwhen (do|did|will) you graduate\b/, /\b(are|will) you (be )?graduat(e|ing)\b/], { scope: 'any' }),
 
   // Experience (repeat group)
@@ -106,7 +107,8 @@ export const FIELDS: FieldDef[] = [
 
   // Common
   f('how_did_you_hear', 'How did you hear about us', [/\bhow did you (hear|find|learn)\b/, /\bwhere did you (hear|find|learn)\b/, /^(referral |application )?source$/, /\bhow were you referred\b/]),
-  f('worked_here_before', 'Worked here before', [/\b(have you )?(ever |previously |formerly )(been )?(worked|employed)\b/, /\b(former|previous|past) employee\b/, /\bcurrent or former employee\b/, /\b(worked|been employed) (here|for us|at this company)\b/, /\bworked (for|at|with) (us|this company|.+) (before|previously)\b/]),
+  f('worked_here_before', 'Worked here before', [/\b(have you )?(ever |previously |formerly )(been )?(worked|employed)\b/, /\b(former|previous|past) employee\b/, /\bcurrent or former employee\b/, /\b(worked|been employed) (here|for us|at this company)\b/, /\bworked (for|at|with) (us|this company|.+) (before|previously)\b/,
+    /\b(former|current) ?(\/|or) ?(former|current) (intern|contractor|employee)s?\b/, /\b(former|current|previous) (intern|contractor)s?\b/, /\bcurrent(ly)? (an )?employee\b.*\b(other capacity|contractor|consultant)\b/]),
   f('meets_qualifications', 'Meets the qualifications', [/\b(meet|satisfy|possess|have)\b.*\b(minimum|basic|required|preferred|listed|stated|job|these|the) (qualifications|requirements)\b/, /\bare you qualified\b/, /\bqualified for (this|the) (role|position|job)\b/]),
   f('internship_experience', 'Internship experience', [/\b(had|completed|held|done|have) (an? |any )?(previous |prior |past )?internships?\b/, /\binternship experience\b/]),
   f('drivers_license', 'Driver’s license', [/\bdrivers? (s )?licen[cs]e\b/]),
@@ -114,6 +116,10 @@ export const FIELDS: FieldDef[] = [
   f('security_clearance', 'Security clearance', [/\bsecurity clearance\b/, /\b(active|current) (us |u s )?(government )?clearance\b/], { sensitivity: 'legal' }),
   f('non_compete', 'Non-compete or restrictive agreement', [/\bnon ?compete\b/, /\b(bound by|subject to|party to) (any )?(agreement|restrictive covenant|obligation)s?\b/, /\bagreements? (that )?(would |might |could )?(restrict|prevent|limit)\b/]),
   f('full_time_ok', 'Can work full time', [/\b(work|commit to|available for) (a )?full ?time\b/, /\b40 ?(hours|hrs)\b/]),
+  f('thesis_required', 'University thesis or report', [/\b(write|writing|complete|submit|prepare)\b.*\b(thesis|dissertation|report)\b.*\b(university|school|college|degree|studies)\b/, /\b(need|required?) to write a (thesis|dissertation)\b/]),
+  f('consider_other_roles', 'Consider me for other roles', [/\bconsider(ed)? (me |you )?for (other|additional|future|similar) (job |career )?(opportunities|openings|positions|roles|jobs)\b/]),
+  f('sms_consent', 'Texts about my application', [/\b(sms|text message)s? (message )?consent\b/, /\b(consent|agree|opt in)\b.*\b(receiv\w*|to get|being sent)\b.*\b(text|sms)( messages?)?\b/]),
+  f('company_relationship', 'Business or funding ties to the company', [/\brecipient of (any )?funding\b/, /\b(business|regulatory|financial) relationship\b/, /\bconflicts? of interest\b/]),
   f('government_employee', 'Government employee', [/\b(current|former|current or former) (federal |state |us |u s )?government (employee|official|worker)\b/]),
   f('marketing_opt_in', 'Job alerts and updates', [/\b(receive|get|sign up for|subscribe to) (job )?(updates|alerts|newsletters?|marketing|communications|emails)\b/, /\btalent (community|network|pool)\b/, /\bjob alerts?\b/]),
   f('skills_select', 'Skills to tick', [/\b(select|choose|check|pick|mark)\b.*\b(skills?|languages?|tools|technologies|frameworks|software)\b/, /\bskills? (that|which) (align|apply|match|you have)\b/, /\bwhich (of the following|of these )?(skills|programming languages|languages|tools|technologies|frameworks)\b/]),

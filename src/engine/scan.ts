@@ -114,6 +114,12 @@ export function labelOf(el: Element, group?: Element): string {
     if (legend && textOf(legend)) return `${textOf(legend)} ${al}`;
   }
   if (al) return al;
+  // The question's <label for> names the group's id, and each choice is <id>_yes / <id>_no.
+  if (group && el.id) {
+    const base = el.id.replace(/[_-][^_-]+$/, '');
+    const q = base !== el.id ? rootOf(el).querySelector(`label[for="${CSS.escape(base)}"]`) : null;
+    if (q && textOf(q)) return textOf(q);
+  }
   if (group?.tagName === 'FIELDSET') {
     const legend = group.querySelector(':scope > legend');
     if (legend) return textOf(legend);
@@ -559,8 +565,10 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
       ? { field: 'resume_file', confidence: 0.95, source: 'adapter', evidence: `the upload under “${uploads[0]!.section}”` }
       : { field: 'resume_file', confidence: 0.8, source: 'adapter', evidence: 'the only upload on this application page' };
 
-  // A form that marks some fields required means unmarked ones are optional; otherwise we can't tell.
-  if (fields.some((f) => f.required === 'yes')) for (const f of fields) if (f.required === 'unknown') f.required = 'no';
+  // A form that marks some fields of a kind required means unmarked ones of that kind are optional; otherwise we
+  // can't tell (some sites mark their checkboxes but none of their Yes/No questions, which they still require).
+  const markedTypes = new Set(fields.filter((f) => f.required === 'yes').map((f) => f.type));
+  for (const f of fields) if (f.required === 'unknown' && markedTypes.has(f.type)) f.required = 'no';
   const found = blockers(all, isVisible);
   // "Sign in with Google / Apple / email" and nothing to fill but an email: a sign-in page, left to me.
   const social = all.some((e) => e.matches('button, [role=button], a') && isVisible(e) && /^\s*sign in with (email|google|apple|linkedin|facebook|microsoft)\b/i.test(e.textContent ?? ''));

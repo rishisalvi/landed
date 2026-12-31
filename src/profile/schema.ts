@@ -123,7 +123,9 @@ const ProfileShape = {
   links: obj({ linkedin: str, github: str, portfolio: str, website: str }),
   resumes: z.array(ResumeEntry).default([]),
   education_extras: obj({
-    gpa: str, gpa_scale: z.string().default('4.0'), graduation_date: ym, coursework: strs,
+    gpa: str, gpa_scale: z.string().default('4.0'), coursework: strs,
+    graduation_date: z.string().regex(/^(\d{4}(-\d{2}(-\d{2})?)?)?$/, 'use YYYY-MM-DD, YYYY-MM or YYYY').default(''), // a day too, for full-date boxes
+    school_location: str, // "City, ST", for "Current school location"
     highest_completed: z.string().default('High school diploma'), // "highest degree completed": what I hold now, not what I'm studying
     major_fallbacks: z.array(z.string()).default(['Computer Science']), // a list without my major: these, in order
   }),
@@ -158,7 +160,12 @@ const ProfileShape = {
     internship_experience: z.boolean().nullable().default(true),
     years_experience: z.string().default('1-3'),
     terminated_before: z.boolean().nullable().default(false), // "ever been terminated or resigned in lieu of termination?"
-    drivers_license: tri, background_check: tri, security_clearance: tri, non_compete: tri, full_time_ok: tri, government_employee: tri,
+    drivers_license: tri, background_check: tri, security_clearance: tri, non_compete: tri, government_employee: tri,
+    full_time_ok: z.boolean().nullable().default(true), // my answer since 2026-12-31: only full-time roles are offered, I take them
+    consider_other_roles: z.boolean().nullable().default(true), // "may we consider you for other openings?"
+    sms_consent: z.boolean().nullable().default(true), // texts about this application (interviews, reminders); marketing stays marketing_opt_in
+    company_relationship: z.boolean().nullable().default(false), // funding, business or regulatory ties to the company (conflict of interest)
+    thesis_required: z.boolean().nullable().default(false), // "do you need to write a thesis or report for your university?"
     marketing_opt_in: z.boolean().nullable().default(false), // job alerts, talent community, newsletters
     ai_screening_consent: z.boolean().nullable().default(true), // "may we use AI to match your application?" → opt in // a range: lists get the option that overlaps it most, numbers the middle
   }),

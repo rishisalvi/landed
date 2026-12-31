@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.7.0 — 2026-12-31
+
+### Added
+- **Job tools** (side panel, under the job): a **skill match** showing which skills the job description names are on your resume and which are missing, worked out in your browser with nothing sent. On a click, Claude drafts a **cover letter**, a **follow-up email** or a **referral request** from your own facts, to copy. They are never typed into the page and never sent. There's also a **Find people at the company on LinkedIn** link.
+- **New saved answers** (Options → Profile), each with a default you can change: can work full time (Yes), need a thesis or report for your university (No), open to other roles at the company (Yes), texts about your application (Yes), funding or business ties to the company (No), and your **school location** (blank until you fill it in).
+
+### Fixed
+- **"Next" pauses**: a plain "Next" now advances when nothing on the page reads as submit. It still pauses on a review page, on the last step of a step counter, or when a submit button exists anywhere on the page.
+- **Step counters** glued to the heading ("Step 3 of 4Legal Acknowledgment") are read.
+- **Yes/No questions labelled by the group's id** (choices named "…_yes" and "…_no") now find their question.
+- **Unmarked Yes/No questions** are no longer treated as optional just because the page marks its checkboxes required.
+- **"Choose one" self-identification questions** are recognized from their choices (veteran, disability), and Decline is picked when they are required.
+- **"Current employee or working for the company in another capacity"** and **"former/current intern or contractor"** are answered with your worked-here-before answer.
+- **Graduation date** takes a full date (YYYY-MM-DD), for boxes like 06/15/2028.
+
 ## 1.6.0 — 2026-12-31
 
 ### Added

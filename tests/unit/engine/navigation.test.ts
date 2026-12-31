@@ -16,6 +16,11 @@ describe('classify (safe-navigation skill)', () => {
     ['<button type="button">Next</button>', steps(3, 3), 'unknown'], // no later step shown
     ['<form><button>Continue</button></form>', '', 'submit'], // type=submit, no evidence of a later step
     ['<form><button>Continue</button></form>', steps(1, 3), 'next'], // SPA steps often use submit buttons
+    ['<form><button>Next</button></form>', '', 'next'], // plain Next, nothing on the page reads as submit
+    ['<form><button>Next</button></form>', '<button type="button" hidden>Submit application</button>', 'submit'], // a submit exists: Next may be the last step
+    ['<form><button>Next</button></form>', '<h1>Review your application</h1>', 'submit'],
+    ['<form><button>Next</button></form>', steps(3, 3), 'submit'], // the last step by its own counter
+    ['<form><button>Continue</button></form>', '<h2><span>Step 3 of 4</span>Legal Acknowledgment</h2>', 'next'], // counter glued to the heading
     ['<button type="button">Submit application</button>', steps(1, 3), 'submit'], // submit always blocks
     ['<button type="button">Submit</button>', '', 'submit'],
     ['<button type="button">Apply</button>', steps(1, 3), 'submit'],

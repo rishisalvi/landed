@@ -160,6 +160,13 @@ describe('safeClick (hard rule 1)', () => {
 });
 
 describe('audit fixes', () => {
+  it('a question label naming the group id, choices <id>_yes / <id>_no, no required marks on radios', () => {
+    const s = page(`<label for="q1">Will you require sponsorship?</label><input type="radio" id="q1_yes" name="s" value="yes"><label for="q1_yes">Yes</label><input type="radio" id="q1_no" name="s" value="no"><label for="q1_no">No</label>
+      <input type="checkbox" id="ack" required><label for="ack">I acknowledge the notice</label>`);
+    const f = s.fields.find((x) => x.type === 'radio')!;
+    expect(f.label).toBe('Will you require sponsorship?');
+    expect(f.required).toBe('unknown'); // the checkbox's mark says nothing about Yes/No questions
+  });
   it('a label pointing at a submit button is refused (finding 1)', () => {
     document.body.innerHTML = '<form id="f"><label id="l" for="go"><input type="checkbox" id="c"> I agree</label><button id="go">Submit</button></form>';
     let n = 0;

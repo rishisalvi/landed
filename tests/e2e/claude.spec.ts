@@ -58,3 +58,19 @@ test('with a key saved, no API request happens until I click Draft; Insert is wh
   expect(await apiCalls()).toHaveLength(1);
   expect(await job.evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
 });
+
+test('job tools: a local skill match, and a cover letter drafted only on click, to copy and never insert', async () => {
+  const tabId = await tabIdFor(panel, JOB_URL);
+  await panel.goto(`chrome-extension://${extId}/sidepanel.html?tab=${tabId}`);
+  const tools = panel.locator('details.tools');
+  await tools.locator('summary').click();
+  const before = (await apiCalls()).length;
+  await tools.getByRole('button', { name: 'Cover letter' }).click();
+  await expect(tools.getByRole('button', { name: /Draft with Claude/ })).toBeVisible();
+  expect(await apiCalls()).toHaveLength(before); // opening it costs nothing
+  await tools.getByRole('button', { name: /Draft with Claude/ }).click();
+  await expect(tools.getByRole('textbox', { name: 'Claude draft for Cover letter' })).toHaveValue(answer);
+  expect(await apiCalls()).toHaveLength(before + 1);
+  await expect(tools.getByRole('button', { name: 'Copy' })).toBeVisible();
+  await expect(tools.getByRole('button', { name: 'Insert' })).toHaveCount(0);
+});

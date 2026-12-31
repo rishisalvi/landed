@@ -1,6 +1,6 @@
 import { loadProfile } from '@/profile/store';
 import { loadRun } from '@/engine/state';
-import type { ToWorker } from '@/engine/messages';
+import { PageInfo, type ToWorker } from '@/engine/messages';
 import { AI_ERROR_TEXT, testKey } from './client';
 import { aiMayAnswer, draft, draftFacts, type DraftReq } from './draft';
 import { loadBackground } from './background';
@@ -22,21 +22,34 @@ export function limitOf(label: string, maxLength?: number): Limit | undefined {
   return fromLabel;
 }
 
+// Writing tools in the side panel: drafts to copy, never typed into a page or sent (hard rules 2 and 3 still apply).
+export const TOOLS: Record<string, { label: string; ask: (role: string, company: string) => string; limit: Limit }> = {
+  cover_letter: { label: 'Cover letter', ask: (r, c) => `Write a cover letter for the ${r} role at ${c}. Use only the facts given; no address block or date.`, limit: { words: 350 } },
+  follow_up: { label: 'Follow-up email', ask: (r, c) => `Write a short, polite email to the recruiter at ${c} following up on my application for the ${r} role. Include a subject line.`, limit: { words: 150 } },
+  referral: { label: 'Referral request', ask: (r, c) => `Write a short LinkedIn message to someone who works at ${c}, asking whether they would be open to referring me for the ${r} role.`, limit: { chars: 300 } }, // a LinkedIn connection note's limit
+};
+
+// The job in the tab, for a writing tool used before any run.
+const pageOf = (tabId: number) => browser.tabs.sendMessage(tabId, { type: 'page/info' }).then((r) => PageInfo.parse(r)).catch(() => null);
+
 async function context(tabId: number, key: string) {
   const run = await loadRun(tabId);
+  const tool = key.startsWith('tool:') ? TOOLS[key.slice(5)] : undefined;
   const row = run?.rows.find((r) => r.key === key);
-  if (!run || !row) throw new Error('That question is no longer on this run');
+  if (!tool && (!run || !row)) throw new Error('That question is no longer on this run');
   const profile = await loadProfile();
-  const resume = profile.resumes.find((r) => r.id === run.resumeId)?.resume;
+  const page = run?.page ?? (await pageOf(tabId));
+  const resume = (profile.resumes.find((r) => r.id === run?.resumeId) ?? profile.resumes[0])?.resume;
   if (!resume) throw new Error('Pick a resume first');
+  const job = page?.job;
   const req: DraftReq = {
-    question: row.label,
-    field: row.field ?? null,
-    limit: limitOf(row.label, row.maxLength),
-    jd: run.page?.job.description,
-    company: run.page?.job.company,
-    role: run.page?.job.role,
-    aiBanned: run.page?.aiBanned,
+    question: tool ? tool.ask(job?.role || 'open', job?.company || 'this company') : row!.label,
+    field: tool ? null : row!.field ?? null,
+    limit: tool ? tool.limit : limitOf(row!.label, row!.maxLength),
+    jd: job?.description,
+    company: job?.company,
+    role: job?.role,
+    aiBanned: page?.aiBanned,
     mode: 'new',
   };
   return { run, row, profile, resume, req, background: await loadBackground() };

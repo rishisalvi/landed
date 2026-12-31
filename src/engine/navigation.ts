@@ -38,6 +38,10 @@ function codeOnly(el: HTMLElement): boolean {
   return inputs.length === 1 && one instanceof HTMLInputElement && one.type !== 'password' && (one.autocomplete === 'one-time-code' || /\b(code|otp|passcode)\b/i.test(labelOf(one)));
 }
 const CANDIDATES = 'button, input[type=submit], input[type=button], [role=button]';
+const LITERAL_NEXT = /^(save (and )?)?next( step| page)?$/;
+// Any control anywhere (hidden ones too) whose words read as submit: then "Next" might be the last step's button.
+const submitOnPage = (doc: Document) =>
+  deepAll(doc).some((e) => e.matches(CANDIDATES) && [textOf(e as HTMLElement), e.getAttribute('aria-label') ?? '', (e as HTMLElement).title, e instanceof HTMLInputElement ? e.value : ''].some((n) => SUBMIT.test(normalize(n))));
 
 // A button inside a component (<spl-button>Next</spl-button>) shows its words through a slot: they live on the host.
 const hostOf = (el: Element) => (el.getRootNode() as ShadowRoot).host as HTMLElement | undefined;
@@ -50,7 +54,7 @@ export function stepInfo(doc: Document, adapter?: Nav): StepInfo {
   if (known) return known;
   const heading = [...doc.querySelectorAll('h1, h2, [role=heading]')].map((h) => h.textContent ?? '').join(' | ');
   const isReview = /(^|\| )\s*review\b|review (your|and submit)|summary of your application/i.test(heading);
-  const m = doc.body.textContent?.match(/\bstep (\d+) (?:of|\/) (\d+)\b/i);
+  const m = doc.body.textContent?.match(/\bstep (\d+) ?(?:of|\/) ?(\d+)(?!\d)/i);
   if (m) return { index: Number(m[1]), total: Number(m[2]), isReview };
   const current = doc.querySelector('[aria-current="step"]');
   if (current?.parentElement) {
@@ -78,6 +82,8 @@ export function classify(el: HTMLElement, doc: Document, adapter?: Nav): Classif
   if (nextText) {
     if (said === 'next') return { kind: 'next', evidence: `“${text}”, and the site adapter confirms it` };
     if (later) return { kind: 'next', evidence: `“${text}”, and this is step ${step.index} of ${step.total}` };
+    // A plain "Next" on a page with no step counter, where nothing reads as submit, only moves on.
+    if (!step.isReview && step.total === undefined && LITERAL_NEXT.test(text) && !submitOnPage(doc)) return { kind: 'next', evidence: `“${text}”, and nothing on this page reads as submit` };
     if (isSubmitLike(el)) return { kind: 'submit', evidence: `“${text}” is a submit button with no sign of a later step` };
     return { kind: 'unknown', evidence: `“${text}” but nothing confirms a later step` };
   }
