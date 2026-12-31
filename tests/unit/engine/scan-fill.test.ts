@@ -562,3 +562,13 @@ describe('the code hotkey never reuses a saved code', () => {
     expect(learnable({ label: 'Enter the code we sent to your email', type: 'text' }, '1111111')).toBe(false);
   });
 });
+
+describe('Jobvite attachment pop-up', () => {
+  it('the hidden "File" box in the resume pop-up is the resume; the cover-letter one is not', () => {
+    document.body.innerHTML = `<h3 id="h">Add Resume*</h3><button type="button" aria-labelledby="h">Select</button>
+      <div role="dialog" aria-label="Attachment Options" style="display:none"><label for="f0">File</label><input id="f0" type="file"><span role="button">Type or Paste Resume</span></div>
+      <div role="dialog" aria-label="Attachment Options" style="display:none"><label for="f1">File</label><input id="f1" type="file"><span role="button">Type or Paste Cover Letter</span></div>`;
+    const files = scan(document).fields.filter((f) => f.type === 'file');
+    expect(files.map((f) => f.label)).toEqual(['Resume/CV']);
+  });
+});

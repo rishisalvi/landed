@@ -612,8 +612,12 @@ describe('required acknowledgments (rule 5, second exception)', () => {
   it('optional: left to me', () => {
     expect(ack('Arbitration Acknowledgment:', ['I Acknowledge/Accept this Statement'], 'no').kind).not.toBe('fill');
   });
-  it('certifications, signatures and opt-ins: left to me', () => {
-    expect(ack('I certify that the information provided is true and complete', undefined, 'yes', 'checkbox').kind).not.toBe('fill');
+  it('"true and complete" certification and at-will statement (widened at my request): ticked', () => {
+    expect(ack('I certify that the information I have provided is true and complete to the best of my knowledge.', undefined, 'yes', 'checkbox')).toMatchObject({ kind: 'fill', value: 'checked', review: true });
+    expect(ack('I understand that if an employment relationship is established I have the right to terminate my employment at any time and for any reason; Acme retains the same right.', undefined, 'yes', 'checkbox')).toMatchObject({ kind: 'fill', value: 'checked' });
+  });
+  it('signatures and opt-ins: left to me', () => {
+    expect(ack('I acknowledge this is my electronic signature', undefined, 'yes', 'checkbox').kind).not.toBe('fill');
     expect(ack('Check Yes or No to indicate your agreement to receive text message updates', ['Yes - I consent to receiving text messages', 'No - I do not consent'], 'yes').kind).not.toBe('fill');
   });
 });
@@ -625,12 +629,63 @@ describe('Location search boxes', () => {
     const f = field('Location', { type: 'typeahead', required: 'yes' });
     const d = resolve(f, match(f), c);
     expect(d.kind).toBe('fill');
-    expect(d).toMatchObject({ value: 'Seattle, WA', alternatives: ['Seattle'] });
+    expect(d).toMatchObject({ value: 'Seattle, WA', alternatives: ['Seattle', 'WA'] });
   });
 });
 
 describe('terms and conditions stay with me', () => {
   it('"you agree to our Terms and Conditions and Applicant Privacy Policy" is not ticked', () => {
     expect(run(field('By selecting the checkbox, you agree to our Terms and Conditions and Applicant Privacy Policy.', { type: 'checkbox', required: 'yes' })).kind).not.toBe('fill');
+  });
+});
+
+describe('yes-questions about the job itself', () => {
+  const yesCtx = () => { const c = ctx(); c.profile.availability.work_modes = ['onsite']; c.profile.eligibility = [{ country: 'United States', authorized_to_work: true, needs_sponsorship_now: false, needs_sponsorship_future: false, visa_status: 'Citizen' }] as never; return c; };
+  const ask = (label: string, c = yesCtx()) => { const f = field(label, { type: 'radio', options: ['Yes', 'No'], required: 'no' }); return resolve(f, match(f), c); };
+  it('on site for the internship: Yes, even when optional', () => {
+    expect(ask('Are you able to work onsite at Acme’s Springfield headquarters for the duration of the internship? (12 weeks)')).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+  it('not set in my profile: left to me, never guessed', () => {
+    expect(ask('Are you able to work onsite at our HQ for the duration of the internship?', ctx()).kind).not.toBe('fill');
+  });
+  it('"authorized to work with any employers in the US now": my saved Yes', () => {
+    const f = field('Are you authorized to work with any employers in the US now?', { type: 'radio', options: ['Yes', 'No'], required: 'yes' });
+    expect(resolve(f, match(f), yesCtx())).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+  it('current company: only when required', () => {
+    const c = ctx(); (c.resume as { experience: unknown[] }).experience = [{ company: 'Acme', title: 'Intern', start: '2026-06', end: '', current: true, location: '', bullets: [] }];
+    expect(resolve(field('Current company', { required: 'no' }), match(field('Current company')), c).kind).toBe('skip');
+    expect(resolve(field('Current company', { required: 'yes' }), match(field('Current company')), c)).toMatchObject({ kind: 'fill', value: 'Acme' });
+  });
+  it('"Current location" from a list: the option for my city', () => {
+    const c = ctx(); Object.assign(c.profile.contact.address, { city: 'Cupertino', state: 'CA', country: 'United States' });
+    const f = field('Current location', { type: 'select', required: 'yes', options: ['San Jose, California, United States', 'Cupertino, California, United States', 'Remote'] });
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: 'Cupertino, California, United States' });
+    const g = field('Current location', { type: 'select', required: 'yes', options: ['California', 'New York', 'Texas'] });
+    expect(resolve(g, match(g), c)).toMatchObject({ kind: 'fill', value: 'California' });
+  });
+});
+
+describe('state, pronouns, preferred name', () => {
+  it('"Which U.S. State or Canadian Province do you reside in?" is my state, from a list', () => {
+    const c = ctx(); Object.assign(c.profile.contact.address, { city: 'Cupertino', state: 'CA', country: 'United States' });
+    const f = field('Which U.S. State or Canadian Province do you reside in?', { type: 'select', required: 'yes', options: ['Alberta', 'California', 'Colorado'] });
+    expect(match(f)?.field).toBe('state');
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: 'California' });
+  });
+  it('pronouns: required → my saved ones in the list’s spelling; optional → untouched', () => {
+    const c = ctx(); c.profile.contact.pronouns = 'he/him';
+    for (const opts of [['She/Her', 'He/Him', 'They/Them'], ['she/her/hers', 'he/him/his', 'Prefer not to say'], ['He / Him / His', 'Other']]) {
+      const f = field('Pronouns', { type: 'select', required: 'yes', options: opts });
+      expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: opts.find((o) => /^he/i.test(o)) });
+    }
+    const g = field('Pronouns', { type: 'select', required: 'no', options: ['She/Her', 'He/Him'] });
+    expect(resolve(g, match(g), c).kind).toBe('skip');
+  });
+  it('preferred name: required and none saved → my first name; optional → blank', () => {
+    const c = ctx(); c.profile.contact.preferred_name = ''; c.profile.contact.first_name = 'Jordan';
+    const f = field('Preferred name', { required: 'yes' });
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: c.profile.contact.first_name });
+    expect(resolve(field('Preferred name', { required: 'no' }), match(f), c).kind).not.toBe('fill');
   });
 });

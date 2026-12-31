@@ -65,6 +65,32 @@ function CopyStructure({ tabId }: { tabId: number }) {
   );
 }
 
+// When Landed doesn't see the form: load the script into every frame again, open an application embedded
+// in an iframe (an ATS board on a company page) as the page itself, then start filling whatever is there.
+function ForceDetect({ tabId, start }: { tabId: number; start: () => Promise<void> }) {
+  const [note, setNote] = useState('');
+  const force = async () => {
+    const bad = await loadScript(tabId);
+    if (bad) return setNote(bad);
+    const url = String(await browser.tabs.sendMessage(tabId, { type: 'page/embed' }, { frameId: 0 }).catch(() => '') ?? '');
+    if (url) {
+      setNote('Opening the embedded application form…');
+      await new Promise<void>((done) => {
+        const on = (id: number, c: { status?: string }) => id === tabId && c.status === 'complete' && (browser.tabs.onUpdated.removeListener(on), done());
+        browser.tabs.onUpdated.addListener(on);
+        void browser.tabs.update(tabId, { url });
+      });
+    }
+    setNote('');
+    await start();
+  };
+  return (
+    <p className="muted">
+      <button type="button" className="link" onClick={() => void force()}>Force detect</button> if Landed doesn’t see the form: it scans every frame and opens an embedded application as its own page. {note}
+    </p>
+  );
+}
+
 // The saved file itself (the one uploaded), opened in a new tab to check.
 async function openUploaded(id: string) {
   const file = await loadResumeFile(id);
@@ -484,6 +510,7 @@ function App() {
 
       <footer>
         <Connections tabId={tabId} resumeId={resumeId} />
+        {tabId !== undefined && <ForceDetect tabId={tabId} start={start} />}
         {tabId !== undefined && <CopyStructure tabId={tabId} />}
         <Uploaded run={run} resumes={resumes} />
       </footer>

@@ -45,7 +45,7 @@ test('a confirmation page after I submit is recorded once, with the answers and 
   await expect.poll(async () => (await apps()).length, { timeout: 10_000 }).toBe(1);
   const [a] = await apps();
   expect(a).toMatchObject({ url: `${BASE}/multi/step1`, confirmed: true, resumeLabel: 'Main' });
-  expect(a!.answers.map((x) => x.label)).toContain('Current company');
+  expect(a!.answers.map((x) => x.label)).toContain('Current title');
   await job.reload();
   await job.waitForTimeout(1000);
   expect(await apps()).toHaveLength(1);

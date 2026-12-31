@@ -7,6 +7,7 @@ declare const chrome: typeof Chrome;
 const JOB_URL = 'https://boards.greenhouse.io/kitchen-sink';
 const EMBED_URL = 'https://careers.example-company.test/jobs';
 const LATE_URL = 'https://careers.example-company.test/careers-list/';
+const NEWS_URL = 'https://careers.example-company.test/job-page';
 
 let context: BrowserContext;
 let extId: string;
@@ -18,7 +19,7 @@ const win = <T,>(key: string) => job.evaluate((k) => (window as unknown as Recor
 const val = (sel: string) => job.locator(sel).inputValue();
 
 test.beforeAll(async () => {
-  ({ context, extId, requests } = await launch({ [JOB_URL]: 'fixtures/kitchen-sink/index.html', [EMBED_URL]: 'fixtures/kitchen-sink/embed.html', [LATE_URL]: 'fixtures/kitchen-sink/embed-late.html', 'https://careers.example-company.test/thanks': 'fixtures/multi-step/confirmation.html', 'https://job-boards.greenhouse.io/embed/job_app': 'fixtures/kitchen-sink/index.html' }));
+  ({ context, extId, requests } = await launch({ [JOB_URL]: 'fixtures/kitchen-sink/index.html', [EMBED_URL]: 'fixtures/kitchen-sink/embed.html', [LATE_URL]: 'fixtures/kitchen-sink/embed-late.html', [NEWS_URL]: 'fixtures/kitchen-sink/embed-newsletter.html', 'https://careers.example-company.test/thanks': 'fixtures/multi-step/confirmation.html', 'https://job-boards.greenhouse.io/embed/job_app': 'fixtures/kitchen-sink/index.html' }));
   job = await context.newPage();
   await job.goto(JOB_URL);
   panel = await context.newPage();
@@ -121,6 +122,17 @@ test('a company careers page that adds the application frame late and changes it
   await expect(panel.getByText('Ready for your review')).toBeVisible({ timeout: 30_000 });
   await expect(frame.locator('#first')).toHaveValue('Jordan');
   expect(await frame.locator('body').evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
+});
+
+test('force detect opens an embedded application as its own page and fills it', async () => {
+  await job.goto(NEWS_URL);
+  await expect(job.frameLocator('#grnhse_iframe').locator('#first')).toBeVisible();
+  await panel.reload();
+  await panel.getByRole('button', { name: 'Force detect' }).click();
+  await expect(job).toHaveURL(/job-boards\.greenhouse\.io\/embed\/job_app/);
+  await expect(panel.getByText('Ready for your review')).toBeVisible({ timeout: 30_000 });
+  await expect(job.locator('#first')).toHaveValue('Jordan');
+  expect(await win('__submitCount')).toBe(0);
 });
 
 test('auto-start (my setting): an application fills by itself when I open it, with no click', async () => {

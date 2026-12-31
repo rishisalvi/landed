@@ -2,7 +2,7 @@ import type { Decision, FieldDescriptor, FieldMatch, PauseReason } from '@/engin
 import type { Policy, Profile, ResumeData, Rule } from '@/profile/schema';
 import { FIELD_BY_ID, NEVER_ANSWER, sensitivityOf } from './fields';
 import { normalize } from './normalize';
-import { aliasesOf, hasYesNo, isDecline, matchOption, pickHeard } from './options';
+import { aliasesOf, hasYesNo, isDecline, matchOption, pickHeard, pickTypeahead } from './options';
 import { renderAnswer, type SavedAnswer } from './saved';
 
 export interface ResolveCtx {
@@ -76,7 +76,7 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
       const middle = c.middle_name && /\blegal\b/i.test(f.label) ? ` ${c.middle_name}` : '';
       return `${c.first_name}${middle} ${c.last_name}`;
     }
-    case 'preferred_name': return c.preferred_name;
+    case 'preferred_name': return c.preferred_name || (f.required === 'yes' ? c.first_name : ''); // required: my first name
     case 'email': return c.email;
     // The number without its country code (my call, 2026-12-31): forms default to US. A phone group with its own
     // code list still gets the whole number, and picks the code from it there.
@@ -387,11 +387,11 @@ function dateFits(field: string, mine: string, question: string): boolean | null
 
 // Hard rule 5, second exception (2026-12-31): a required acknowledgment whose only answer accepts it.
 // Never a signature, a "true and complete" certification, or an opt-in (texts, marketing).
-const ACK = /\b(acknowledge?d?|accept(ed)?|agree[ds]?|understand|have read|i do)\b/i;
-const NOT_ACK = /\b(not|don'?t|decline|disagree|reject|consent|opt|texts?|sms|marketing|newsletter|true|accurate|complete|correct|sign\w*)\b/i;
+const ACK = /\b(acknowledge?d?|accept(ed)?|agree[ds]?|understand|have read|certify|attest|i do|yes)\b/i;
+const NOT_ACK = /\b(not|don'?t|decline|disagree|reject|consent|opt|texts?|sms|marketing|newsletter|sign\w*|e-?sign\w*)\b/i;
 function acknowledgment(f: Field): string | null {
   if (NOT_ACK.test(f.label.replace(/\backnowledge?ments?\b/gi, '')) && !/^(arbitration|gdpr|privacy)\b/i.test(f.label.trim())) return null;
-  if (!/acknowledg|arbitration|gdpr|privacy|have read|i understand/i.test(f.label) || /\bterms\b/i.test(f.label)) return null; // terms and conditions: a contract, left to me // an acknowledgment, not terms to sign up to
+  if (!/acknowledg|arbitration|gdpr|privacy|have read|i understand|i certify|i attest|true and (complete|correct|accurate)/i.test(f.label) || /\bterms\b/i.test(f.label)) return null; // terms and conditions: a contract, left to me // an acknowledgment, not terms to sign up to
   if (f.type === 'checkbox' && !f.options?.length) return ACK.test(f.label) ? 'checked' : null;
   if (!['radio', 'checkbox', 'select', 'combobox'].includes(f.type)) return null;
   const real = (f.options ?? []).filter((o) => o.trim() && !/^(select|choose|please select)\b/i.test(o.trim()));
@@ -418,7 +418,7 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
 }
 
 const ONLY_REQUIRED = new Set(['exp_location', 'edu_start', 'edu_end', 'highest_completed']); // highest level: my high-school diploma reads oddly when optional
-const ALWAYS = new Set(['exp_description', 'full_time_ok', 'resume_file']); // filled even when optional (most sites never mark the resume required)
+const ALWAYS = new Set(['exp_description', 'full_time_ok', 'work_in_office', 'resume_file']); // filled even when optional (most sites never mark the resume required)
 
 // A job's bullets as a list, cut at a whole bullet to fit the box.
 function bulletsFit(bullets: string[], max?: number): string {
@@ -476,6 +476,7 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
 
   let v: Value = picked?.rule.value ?? valueOf(m, f, ctx);
   // Nothing in my profile: my own answer from last time to this same question (never for sensitive ones).
+  if (m.field === 'current_company' && f.required !== 'yes') return { kind: 'skip', reason: 'Current company: filled only when required' }; // my call, 2026-12-31
   if (blank(v) && sens === 'none' && m.field !== 'otp_code') {
     const before = ctx.saved?.find((s) => normalize(s.question) === normalize(f.label));
     if (before) v = renderAnswer(before.answer, { company: ctx.company, role: ctx.role });
@@ -503,12 +504,12 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     // My answer, then my order (LinkedIn first), then the careers-site wordings sites use.
     how_did_you_hear: (x) => [x, ...ctx.profile.common_answers.how_did_you_hear_order, 'LinkedIn', 'LinkedIn Jobs'],
     // Place search boxes (Ashby, Workday) often find nothing for "Cupertino, CA": then the city alone.
-    location: (x) => [x, ctx.profile.contact.address.city],
+    location: (x) => [x, ctx.profile.contact.address.city, ctx.profile.contact.address.state, ctx.profile.contact.address.country],
   };
   if (ORDERED[m.field] && typeof v === 'string' && LISTS.has(f.type)) {
     const tries = [...new Set(ORDERED[m.field]!(v).filter((x) => x.trim()))];
     // How did you hear: the company's website, then the company by name, then LinkedIn (pickHeard).
-    const found = !f.options?.length ? undefined : m.field === 'how_did_you_hear' ? pickHeard(f.options, ctx.company ?? '', tries) : tries.find((t) => matchOption(t, f.options!));
+    const found = !f.options?.length ? undefined : m.field === 'how_did_you_hear' ? pickHeard(f.options, ctx.company ?? '', tries) : m.field === 'location' ? (tries.map((t) => pickTypeahead(t, f.options!)).find(Boolean) ?? undefined) : tries.find((t) => matchOption(t, f.options!));
     v = found || tries[0]!;
     if (!f.options?.length) alternatives = tries.slice(1); // a list seen only while filling (Workday): tried there
   }
@@ -563,6 +564,13 @@ function demographic(f: Field, m: FieldMatch, ctx: ResolveCtx): Decision {
   if (group?.rule.policy === 'ask') return { kind: 'ask', reason: 'Rule: ask me' };
   if (f.required === 'no') return { kind: 'skip', reason: 'Optional demographic question: left untouched' };
   if (f.required === 'unknown') return { kind: 'skip', reason: 'Demographic; required status unclear', flag: true };
+  // Pronouns: my saved ones, only when required, in whichever spelling the list uses (He/Him, he/him/his, He / Him).
+  if (m.field === 'pronouns' && String(profileValue ?? '').trim()) {
+    const want = String(profileValue).toLowerCase().match(/[a-z]+/g)!.slice(0, 2);
+    if (!f.options?.length) return fill(String(profileValue), m);
+    const hit = f.options.find((o) => { const t: string[] = o.toLowerCase().match(/[a-z]+/g) ?? []; return want.every((w) => t.includes(w)) && t[0] === want[0]; });
+    if (hit) return fill(hit, m);
+  }
   // Required: decline. A list that only shows its options once opened is declined there (the filler finds the option).
   if (!f.options?.length && LISTS.has(f.type)) return fill('decline', m);
   const declines = (f.options ?? []).filter(isDecline);

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.6.0 — 2026-12-31
+
+### Added
+- **Force detect** (side panel footer): when Landed doesn't see the form, it loads into every frame again, opens an application embedded in an iframe (a Greenhouse, Lever or other board on a company page) as its own page, and starts filling.
+- **Following Apply buttons**: more wordings ("Apply on company site", "Continue to application", "Apply for this job") and buttons inside web components.
+- **Jobvite resume pop-up**: the resume goes into the upload dialog.
+
+### Fixed
+- **Embedded boards next to a sign-up box**: a company page's own email box no longer hides the application frame.
+- **Current location** and **state / province** dropdowns ("Which U.S. State or Canadian Province do you reside in?") are picked like Location.
+- **On-site questions** ("able to work on-site for the duration of the internship") are answered from your work modes; "authorized to work for any employer in the US" is answered from your authorization.
+
+### Changed
+- **Certifications and at-will statements are ticked** when required ("I certify the information is true and complete", "employment is at will"), and flagged for you to read. Terms and Conditions, signatures and opt-ins stay with you.
+- **Current company** is filled only when required.
+- **Pronouns** are filled only when required, matching any spelling ("He/Him", "he / him / his").
+- **Preferred name** uses your first name when it is required and you saved none.
+
 ## 1.5.0 — 2026-12-31
 
 ### Fixed

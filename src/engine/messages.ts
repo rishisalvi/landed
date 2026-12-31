@@ -48,6 +48,7 @@ export const MarkKind = z.enum(['filled', 'review', 'needs_user']);
 export const ToContent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello') }),
   z.object({ type: z.literal('page/info') }),
+  z.object({ type: z.literal('page/embed') }), // the address of an application form embedded in this page, or ''
   z.object({ type: z.literal('page/structure') }), // the page's markup with sealed components opened, values removed
   z.object({ type: z.literal('mail/read') }),
   z.object({ type: z.literal('page/code'), code: z.string().regex(/^[A-Za-z0-9]{3,10}$/) }), // a one-time code from my Gmail, for the code box

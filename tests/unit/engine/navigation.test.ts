@@ -274,3 +274,19 @@ describe('sameStep', () => {
     expect(sameStep(fp([]), fp([]))).toBe(true);
   });
 });
+
+describe('opening the application from a job page', () => {
+  it.each(['Apply on company site', 'Apply for this internship', 'Continue to application', 'Apply now'])('"%s" starts it', (t) => {
+    document.body.innerHTML = `<h1>Software Intern</h1><p>About the role</p><a href="https://jobs.example/apply">${t}</a>`;
+    expect(findStart(document, vis)?.el.tagName).toBe('A');
+  });
+  it('an Apply button inside a web component', () => {
+    if (!customElements.get('x-apply')) customElements.define('x-apply', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<button type="button">Apply</button>'; } });
+    document.body.innerHTML = '<h1>Software Intern</h1><x-apply></x-apply>';
+    expect(findStart(document, vis)?.el.getRootNode()).toBeInstanceOf(ShadowRoot);
+  });
+  it('never "Submit application"', () => {
+    document.body.innerHTML = '<button type="button">Submit application</button>';
+    expect(findStart(document, vis)).toBeNull();
+  });
+});

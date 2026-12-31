@@ -112,7 +112,7 @@ export function clickNext(el: HTMLElement, doc: Document, adapter?: Nav): Classi
 
 // On a job description page, the control that opens the application form. Only before any step is
 // filled (the caller checks) and only on a page with no form fields: "Apply" can also be a submit.
-const START = /^(apply|apply (now|here|online|today)( (for|to) .{1,80})?|apply manually|use my last application|apply for this (job|position|role)|apply to this (job|position|role)|application|start (your |my |an )?application|begin (your |my )?application|start applying|i m interested|im interested)$/;
+const START = /^(apply|apply (now|here|online|today)( (for|to) .{1,80})?|apply manually|use my last application|apply for this (job|position|role)|apply to this (job|position|role)|application|start (your |my |an )?application|begin (your |my )?application|start applying|i m interested|im interested|apply on (the )?(company|employer|employers|company s|employer s) (site|website|page)|apply on company site|continue to (the )?application|apply externally|apply for (this )?(job|position|role|internship|opening)|apply to (this )?(job|position|role|internship|opening))$/;
 const realLink = (el: HTMLElement) => el instanceof HTMLAnchorElement && /^(https?:|\/|[\w.-]+(\/|$))/i.test(el.getAttribute('href') ?? '') && !/^javascript:/i.test(el.getAttribute('href') ?? '');
 const startable = (el: HTMLElement, doc: Document) =>
   START.test(textOf(el)) &&
@@ -124,7 +124,8 @@ const startable = (el: HTMLElement, doc: Document) =>
 
 export function findStart(doc: Document, isVisible: (el: Element) => boolean): { el: HTMLElement; evidence: string } | null {
   if (stepInfo(doc).isReview) return null;
-  const hits = [...doc.querySelectorAll<HTMLElement>('a[href], button, [role=button], [role=tab]')].filter((el) => isVisible(el) && startable(el, doc));
+  // Inside web components too (a careers widget's own Apply button).
+  const hits = deepAll(doc).filter((el): el is HTMLElement => el instanceof HTMLElement && el.matches('a[href], button, [role=button], [role=tab], spl-button') && isVisible(el) && startable(el, doc));
   // Workday offers Autofill with Resume / Apply Manually / Use My Last Application. My last application
   // carries my own earlier answers (never overwritten, only checked); otherwise manual is the predictable path.
   const el = hits.find((h) => textOf(h) === 'use my last application') ?? hits.find((h) => textOf(h) === 'apply manually') ?? hits[0];

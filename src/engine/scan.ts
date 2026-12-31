@@ -504,6 +504,12 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
     if (type === 'file') {
       // Uploaders hide their file box, sometimes inside a hidden wrapper away from the visible button.
       const shownNear = () => { for (let n = el.parentElement, i = 0; n && i < 5; n = n.parentElement, i++) if (isVisible(n)) return true; return false; };
+      // Jobvite: the file box sits in a hidden "Attachment Options" pop-up (labelled "File") opened by "Select".
+      const menu = el.closest('[role=dialog]');
+      if (menu && /attach|upload/i.test(menu.getAttribute('aria-label') ?? '') && RESUME_WORD.test(menu.textContent ?? '') && !/cover letter|transcript/i.test(menu.textContent ?? '')) {
+        push(el, type, undefined, { label: 'Resume/CV' });
+        continue;
+      }
       if (!isVisible(el) && !isVisible(el.closest('label') ?? el.parentElement ?? el) && !shownNear()) continue;
       const own = labelOf(el, undefined);
       const near = !own || GENERIC_UPLOAD.test(own) ? uploadLabel(el) : null;

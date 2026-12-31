@@ -67,10 +67,14 @@ export default defineContentScript({
     // A company page that only embeds the application (a Greenhouse or Lever board in an iframe) steps aside,
     // so the run and the panel talk to the board's frame, as they did before every site had this script.
     const BOARD = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|icims\.com|smartrecruiters\.com|workable\.com|jobvite\.com|bamboohr\.com|recruitee\.com|teamtailor\.com)$/;
-    const hostsBoard = () =>
-      window === window.top &&
-      [...document.querySelectorAll('iframe')].some((f) => { try { return BOARD.test(new URL(f.src, location.href).hostname); } catch { return false; } }) &&
-      !scan(document).fields.some((f) => !/\b(search|keywords?|alerts?|newsletter|subscribe|cookies?)\b/i.test(f.label));
+    const boardUrl = () => {
+      for (const f of document.querySelectorAll('iframe')) {
+        try { const u = new URL(f.src, location.href); if (BOARD.test(u.hostname)) return u.href; } catch { /* not an address */ }
+      }
+      return '';
+    };
+    // The page's own boxes (a newsletter, a search) don't make it the application: only a real form does.
+    const hostsBoard = () => window === window.top && !!boardUrl() && !looksLikeApplication(scan(document).fields, adapter().id);
 
     const title = () => (document.querySelector('h1, h2, [role=heading]')?.textContent ?? document.title).trim().slice(0, 300);
     // What identifies a step: where we are, its heading, its step number and the questions on it.
@@ -90,6 +94,8 @@ export default defineContentScript({
           return isGmail(location) ? readGmailList(document) : [];
         case 'page/info':
           return info();
+        case 'page/embed':
+          return window === window.top ? boardUrl() : '';
         case 'page/structure':
           return structure(document.body);
         case 'page/scan': {
@@ -216,7 +222,7 @@ export default defineContentScript({
       if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/'))) return;
       const msg = ToContent.safeParse(raw);
       if (!msg.success) return;
-      if (msg.data.type !== 'hello' && msg.data.type !== 'page/announce' && msg.data.type !== 'page/status' && hostsBoard()) return; // the board's frame answers
+      if (msg.data.type !== 'hello' && msg.data.type !== 'page/announce' && msg.data.type !== 'page/status' && msg.data.type !== 'page/embed' && hostsBoard()) return; // the board's frame answers
       handle(msg.data).then(sendResponse, (e: Error) => sendResponse({ error: e.message }));
       return true;
     });
