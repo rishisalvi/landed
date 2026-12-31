@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import { ask, PageInfo } from '@/engine/messages';
 import { loadRun, runKey, type Row, type RunState } from '@/engine/state';
 import { loadProfile, loadResumeFile, TRANSCRIPT_ID } from '@/profile/store';
-import { startAutoBackup } from '@/profile/autobackup';
 import { loadKey } from '@/ai/settings';
 import { progress } from '@/tracker/xp';
 import type { ResumeEntry } from '@/profile/schema';
@@ -519,5 +518,4 @@ function App() {
   );
 }
 
-startAutoBackup();
 createRoot(document.getElementById('root')!).render(<App />);

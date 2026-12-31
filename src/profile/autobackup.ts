@@ -1,8 +1,8 @@
 import { makeBackup } from './backup';
 
 // Chrome deletes an extension's storage when it is removed, so a reinstall starts empty. This keeps a copy of
-// everything (the API key too, at my request, 2026-12-31) in Downloads/Landed, rewritten a few seconds after any
-// change while an extension page is open. It stays on this computer: nothing is sent anywhere.
+// everything (the API key too, at my request, 2026-12-31) in Downloads/Landed, rewritten by the background worker a few
+// seconds after any change, including tracker entries and answers learned during a run. It stays on this computer: nothing is sent anywhere.
 export const AUTO_BACKUP_FILE = 'Landed/landed-backup.json';
 const WATCHED = /^(profile|savedAnswers|applications|ai|aiKey|background|resumeFile:)/;
 
@@ -20,7 +20,8 @@ export async function backupText(empty = false): Promise<string | null> {
 export async function writeBackup(empty = false): Promise<boolean> {
   const text = await backupText(empty);
   if (text === null || !browser.downloads) return false;
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  // A data URL, because the service worker has no URL.createObjectURL.
+  const url = 'data:application/json;charset=utf-8,' + encodeURIComponent(text);
   await dl().setUiOptions?.({ enabled: false }).catch(() => {}); // no download bubble for a background copy
   try {
     const id = await dl().download({ url, filename: AUTO_BACKUP_FILE, conflictAction: 'overwrite', saveAs: false });
@@ -33,7 +34,6 @@ export async function writeBackup(empty = false): Promise<boolean> {
     await dl().erase({ id }).catch(() => {}); // out of the downloads list; the file stays
     return true;
   } finally {
-    URL.revokeObjectURL(url);
     await dl().setUiOptions?.({ enabled: true }).catch(() => {});
   }
 }

@@ -5,6 +5,7 @@ import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
 import { fetchCode, gmailStatus, cardStatus, fillOne, noteAnswer, toggleRun, maybeAutoStart, showMarks, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
 import { controlKey, framesKey, loadRun, runKey, type RunState } from '@/engine/state';
 import { loadProfile } from '@/profile/store';
+import { startAutoBackup } from '@/profile/autobackup';
 
 export default defineBackground(() => {
   // Not persisted by Chrome, so set on every worker start, before anything else.
@@ -13,6 +14,7 @@ export default defineBackground(() => {
   void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
   void recoverRuns();
   void pruneSites();
+  startAutoBackup();
   // Wakes the worker at browser start so the storage lock is applied before job tabs load.
   browser.runtime.onStartup.addListener(() => {});
 

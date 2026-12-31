@@ -16,7 +16,9 @@
 
 - **Fills the whole application.** Contact details, links, education, work history, work authorization, demographics as you saved them, and common yes/no questions, across Greenhouse, Lever, Ashby, Workday and most company careers sites.
 - **Uploads your resume** to file boxes, hidden uploaders and "Upload Resume" buttons, without opening a file window.
-- **Moves step to step** and stops on the review page. It clicks Next only when it's sure the button means Next.
+- **Moves step to step** and stops on the review page. It clicks Next only when it's sure the button means Next, follows an **Apply** button to the real form, and saves entry forms ("Save education entry") it filled.
+- **Finds embedded forms.** If nothing is detected, **Force detect** in the side panel rescans every frame and opens an embedded board's form as its own page.
+- **Survives a reinstall.** A copy of everything is kept in `Downloads/Landed/landed-backup.json`, and a fresh install offers to restore it.
 - **Stays out of your way.** A small tab sits folded on the edge of the page. Fields you're typing in are left alone, and **Ctrl+Q** turns it off and on.
 - **Leaves you the hard parts.** Passwords, CAPTCHAs, signatures, legal attestations and government IDs are always left to you, along with anything it isn't sure of, listed under **Needs you**.
 - **Plays like a game.** Every application earns XP toward your next level, with a daily streak, a quest bar for each page, and badges in the Tracker. It's all worked out from your own log, in your browser.
@@ -40,7 +42,6 @@ npm run build
 
 1. Open `chrome://extensions` and turn on **Developer mode** (top right).
 2. Click **Load unpacked** and pick `.output/chrome-mv3`.
-   After a new build, click the extension's reload button in `chrome://extensions`. That keeps everything. If you remove Landed and load it again, Chrome starts it empty: Options then offers to restore from `Downloads/Landed/landed-backup.json`, a copy Landed keeps up to date by itself (it holds your API key too, so keep it private).
 3. Pin Landed to the toolbar. Clicking it opens the side panel.
 4. Open the options page: right-click the icon, then **Options**. Import your `profile.yaml` (use `profile.example.yaml` as a template) or fill in the Profile tab. Then add a resume (PDF or DOCX) in Resumes.
 
@@ -75,7 +76,9 @@ Optional: to use Claude drafting, add a key in **Options → Claude** and click 
 ### What it answers for you
 
 - Your profile: name, contact, links, education, work history (role descriptions as bullets; past-job locations and degree dates only when required), work authorization and sponsorship as saved, demographics as saved.
-- Yes/no questions from your saved data: age, relocation, in-office or hybrid, local to an area, currently enrolled, graduation and start dates asked as yes/no, travel, full time, driver's license, background check, clearance, non-compete, previous employment.
+- Yes/no questions from your saved data: age, relocation, in-office or hybrid, local to an area, currently enrolled, graduation and start dates asked as yes/no, travel, full time (and full-time internships), driver's license, background check, clearance, non-compete, previous employment (including as an intern or contractor), family or business ties to the company, a thesis for your university, being considered for other roles, and texts about your application.
+- Location, state and country dropdowns from your profile; pronouns and preferred name (your first name) only when required.
+- Required acknowledgments: certifications that your answers are true, and at-will statements. Never signatures, terms and conditions, or marketing opt-ins.
 - Skills: "Experience with React?" and "Select skills that align with your background" from the skills on your resume. Missing skills and years of experience are left to you.
 - "How did you hear about us?": your saved answer, else LinkedIn, else the company's careers site.
 - Verification codes from your Gmail (see above), today's date, and answers it learned from what you typed before (shown in **Options → Saved answers**).
@@ -92,11 +95,13 @@ npm run build
 
 Then open `chrome://extensions` and click the reload icon on Landed. Your data stays: reloading an unpacked extension keeps its storage.
 
-**Do not click Remove** on the extension. That deletes all its stored data. If you must reinstall, download a full backup first (see below).
+**Remove** deletes everything Landed stored. If you remove it and load it again, Options shows **Restore your data** at the top: pick `Downloads/Landed/landed-backup.json` and everything comes back, API key included.
 
 ## Backup
 
-In **Options → Import / export**:
+**Automatic:** Landed rewrites `Downloads/Landed/landed-backup.json` a few seconds after any change, quietly and without adding to your downloads list. It holds everything, **including your API key**, so keep it private and never put it in a repo or a shared folder. Nothing is sent anywhere. The first copy is written after your first change once a profile exists.
+
+By hand, in **Options → Import / export**:
 
 - **Download full backup** saves one JSON file. It contains your profile, resumes and their files, saved answers, tracker, and Claude settings. **It does not include the API key.** The file holds all your personal data, so keep it somewhere private.
 - **Restore from backup** replaces everything stored with the file's contents. The file is checked first, and an invalid file changes nothing. Your current API key is kept.
@@ -109,6 +114,7 @@ In **Options → Import / export → Delete everything**, type `DELETE` and clic
 - profile, resumes and resume files, saved answers, tracker
 - the Claude API key, settings and monthly spend
 - any run in progress
+- the automatic backup file's contents (it is emptied, so the data can't come back)
 - access to sites you allowed, plus the optional `tabs` permission
 
 To remove the extension's data entirely from Chrome as well:
@@ -116,7 +122,7 @@ To remove the extension's data entirely from Chrome as well:
 1. Run the wipe above.
 2. Click **Remove** on Landed in `chrome://extensions`.
 3. If you used Claude, revoke the API key in the Claude Console.
-4. Delete any backup files and `profile.yaml` copies you kept.
+4. Delete `Downloads/Landed/`, any backup files and `profile.yaml` copies you kept.
 
 ## Settings
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.1
+
+### Fixed
+- The automatic backup is now written by the background worker, so changes made while Options and the side panel are closed (tracker entries, answers learned during a run) are in it too.
+
+### Docs
+- README covers Force detect, Apply-button following, entry forms, the automatic backup and restore, and the newer saved answers.
+
 ## 1.8.0 — 2026-12-31
 
 ### Added

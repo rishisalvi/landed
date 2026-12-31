@@ -12,7 +12,7 @@ import { ClaudeTab } from './ClaudeTab';
 import { TrackerTab } from './TrackerTab';
 import { BackgroundTab } from './BackgroundTab';
 import { makeBackup, restoreBackup, wipeEverything } from '@/profile/backup';
-import { AUTO_BACKUP_FILE, startAutoBackup, writeBackup } from '@/profile/autobackup';
+import { AUTO_BACKUP_FILE, writeBackup } from '@/profile/autobackup';
 import { Icon, Logo, type IconName } from './icons';
 import './style.css';
 import './y2k.css';
@@ -194,7 +194,6 @@ function ImportExport({ current, onSave }: { current: Profile | null; onSave: (p
   );
 }
 
-startAutoBackup();
 createRoot(document.getElementById('root')!).render(<App />);
 
 // Pick a backup file and replace everything with it. All or nothing.

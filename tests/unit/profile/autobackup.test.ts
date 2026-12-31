@@ -38,10 +38,8 @@ describe('automatic backup (kept across a reinstall)', () => {
       onChanged: { addListener: (l: (d: unknown) => void) => listeners.push(l), removeListener: () => {} },
     };
     Object.defineProperty(browser, 'downloads', { value: downloads, configurable: true });
-    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
-    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     expect(await writeBackup()).toBe(true);
-    expect(downloads.download).toHaveBeenCalledWith(expect.objectContaining({ filename: AUTO_BACKUP_FILE, conflictAction: 'overwrite', saveAs: false }));
+    expect(downloads.download).toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringMatching(/^data:application\/json/), filename: AUTO_BACKUP_FILE, conflictAction: 'overwrite', saveAs: false }));
     expect(downloads.erase).toHaveBeenCalledWith({ id: 7 });
     expect(downloads.setUiOptions.mock.calls).toEqual([[{ enabled: false }], [{ enabled: true }]]);
   });
