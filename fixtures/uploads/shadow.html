@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Web-component uploader (fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto} x-dropzone,x-input{display:block;margin:12px 0}</style></head><body>
+<!-- SIMULATED, modelled on the light DOM of SmartRecruiters' one-click page (spl-input, spl-dropzone): every box is a
+     web component with a CLOSED shadow root, labelled by its host's label attribute. The resume drop zone has no
+     label, only data-test="resume-upload"; a separate "apply with resume" zone parses the file (and adds the job and
+     school entries). Made-up page. -->
+<h1>Apply</h1>
+<form action="/submitted" method="post">
+<x-dropzone data-test="apply-with-resume-container" label="" id="auto"></x-dropzone>
+<h2>Personal information</h2>
+<x-input id="first-name-input" label="First name" required></x-input>
+<x-input id="last-name-input" label="Last name" required></x-input>
+<x-input id="email-input" label="Email" type="email" required></x-input>
+<h2>Resume</h2>
+<x-dropzone data-test="resume-upload" label="" id="resume"></x-dropzone>
+</form>
+<script>
+window.__submitCount = 0; window.__uploads = {}; window.__values = {};
+document.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); window.__submitCount++; });
+customElements.define('x-input', class extends HTMLElement {
+  connectedCallback() {
+    const root = this.attachShadow({ mode: 'closed' });
+    root.innerHTML = `<div><span class="label">${this.getAttribute('label')}</span><input type="${this.getAttribute('type') || 'text'}"></div>`;
+    root.querySelector('input').addEventListener('input', (e) => (window.__values[this.id] = e.target.value));
+  }
+});
+customElements.define('x-dropzone', class extends HTMLElement {
+  connectedCallback() {
+    const root = this.attachShadow({ mode: 'closed' });
+    root.innerHTML = `<div class="zone">Drag and drop or <button type="button">browse</button><input type="file" accept=".pdf,.doc,.docx" style="display:none"><p class="name"></p></div>`;
+    const input = root.querySelector('input');
+    root.querySelector('button').addEventListener('click', () => input.click());
+    input.addEventListener('change', () => { const f = input.files[0]; if (!f) return; window.__uploads[this.id] = f.name; root.querySelector('.name').textContent = f.name; });
+  }
+});
+</script></body></html>

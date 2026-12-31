@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>One-address wizard (fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto} label{display:block;margin:8px 0}</style></head><body>
+<!-- SIMULATED: an application that keeps one address and one heading for every page (like Workday or a
+     single-page app). Page 1 has a required question only I can answer; I answer it and press Next myself, and
+     page 2 must still be filled. Made-up page. -->
+<h1>Apply: Data Analyst</h1>
+<form action="/submitted" method="post" id="form"></form>
+<script>
+window.__submitCount = 0; window.__page = 1;
+const form = document.getElementById('form');
+form.addEventListener('submit', (e) => { e.preventDefault(); window.__submitCount++; });
+const pages = {
+  1: `<label>First name * <input name="first" required></label>
+      <label>Email * <input name="email" type="email" required></label>
+      <label>What excites you about this team? * <textarea name="why" required></textarea></label>`,
+  2: `<label>City * <input name="city" id="city" required></label>
+      <label>LinkedIn profile <input name="linkedin" id="linkedin"></label>
+      <label>Website <input name="site"></label>`,
+};
+function show(n) {
+  window.__page = n;
+  form.innerHTML = pages[n] + `<button type="button" id="next">${n === 1 ? 'Next' : 'Review'}</button>`;
+  document.getElementById('next').addEventListener('click', () => {
+    if (n === 1) {
+      const missing = [...form.querySelectorAll('[required]')].some((el) => !el.value.trim());
+      if (missing) return;
+      show(2);
+    }
+  });
+}
+show(1);
+</script></body></html>

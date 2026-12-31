@@ -1,4 +1,4 @@
-import { digitBoxes, labelOf } from './scan';
+import { deepAll, digitBoxes, labelOf } from './scan';
 import type { Adapter, NavKind } from '@/adapters/types';
 import { normalize } from '@/rules/normalize';
 import { isSubmitLike } from './fill';
@@ -39,8 +39,11 @@ function codeOnly(el: HTMLElement): boolean {
 }
 const CANDIDATES = 'button, input[type=submit], input[type=button], [role=button]';
 
-const textOf = (el: HTMLElement) =>
-  normalize((el instanceof HTMLInputElement ? el.value : el.textContent?.trim()) || el.getAttribute('aria-label') || el.title || '');
+// A button inside a component (<spl-button>Next</spl-button>) shows its words through a slot: they live on the host.
+const hostOf = (el: Element) => (el.getRootNode() as ShadowRoot).host as HTMLElement | undefined;
+const textOf = (el: HTMLElement): string =>
+  normalize((el instanceof HTMLInputElement ? el.value : el.textContent?.trim()) || el.getAttribute('aria-label') || el.title || '') ||
+  (hostOf(el)?.localName.includes('-') ? textOf(hostOf(el)!) : '');
 
 export function stepInfo(doc: Document, adapter?: Nav): StepInfo {
   const known = adapter?.step?.(doc);
@@ -84,7 +87,7 @@ export function classify(el: HTMLElement, doc: Document, adapter?: Nav): Classif
 }
 
 export function findNav(doc: Document, isVisible: (el: Element) => boolean, adapter?: Nav): NavAction {
-  const all = [...doc.querySelectorAll<HTMLElement>(CANDIDATES)].filter(
+  const all = (deepAll(doc).filter((e) => e.matches(CANDIDATES)) as HTMLElement[]).filter(
     (b) => isVisible(b) && !b.hasAttribute('aria-haspopup') && !b.closest('[role=listbox], [role=combobox], autoapply-overlay'),
   );
   const seen = all.map((el) => ({ el, ...classify(el, doc, adapter), nextText: NEXT.test(textOf(el)) }));
@@ -138,7 +141,10 @@ export function clickStart(el: HTMLElement, doc: Document): boolean {
 // Repeated sections (Workday's My Experience): one block per job and school on my resume. Clicking "Add"
 // only makes an empty block; it never submits, so it's allowed here under the same checks as Next.
 export type Repeatable = 'experience' | 'education' | 'languages';
-const ADD = /^\+?\s*add( another| new| more)?( (work )?experience| education| (a )?(job|position|employer|school|degree))?$/;
+const ADD = /^\+?\s*add( another| new| more| an?)?( (work )?experience| education| (a )?(job|position|employer|school|degree))?( entry| entries| item)?$/;
+// A button's words: its text, else its accessible name (icon buttons, <spl-button aria-label="Add experience entry">).
+const words = (el: HTMLElement) => textOf(el) || normalize(el.getAttribute('aria-label') ?? el.getAttribute('splarialabel') ?? el.getAttribute('tooltip') ?? el.getAttribute('title') ?? '');
+const BUTTONS = 'button, [role=button], spl-button, [aria-label][class*=button i]';
 const KINDS: [Repeatable, RegExp][] = [
   ['experience', /\b(work|employment|professional|job) (experience|history)\b|^experience\b|\bemployment\b/],
   ['education', /\beducation\b/],
@@ -147,18 +153,24 @@ const KINDS: [Repeatable, RegExp][] = [
 const kindOf = (text: string) => KINDS.find(([, re]) => re.test(normalize(text)))?.[0] ?? null;
 // Never marked submit, never a submit inside a form (an untyped <button> outside one submits nothing), never a link.
 const addable = (el: HTMLElement, doc: Document) =>
-  ADD.test(textOf(el)) && el.isConnected && el.getAttribute('type') !== 'submit' && !el.closest('a[href]') &&
+  ADD.test(words(el)) && !(el.closest('spl-button') && el.closest('spl-button') !== el) && el.isConnected && el.getAttribute('type') !== 'submit' && !el.closest('a[href]') &&
   !(el instanceof HTMLButtonElement && el.type === 'submit' && el.form) && !(el instanceof HTMLInputElement) && !stepInfo(doc).isReview;
 
 // The section an Add button belongs to: the nearest container with a heading, if it holds no other Add.
 function sectionFor(btn: HTMLElement, adds: HTMLElement[], doc: Document): { kind: Repeatable; box: Element } | null {
-  const own = kindOf(textOf(btn).replace(/^\+?\s*add( another| new| more)?/, ''));
+  const own = kindOf(words(btn).replace(/^\+?\s*add( another| new| more| an?)?/, ''));
   for (let n = btn.parentElement, i = 0; n && n !== doc.body && i < 8; n = n.parentElement, i++) {
     if (adds.some((a) => a !== btn && n!.contains(a))) return null;
     const named = n.getAttribute('aria-labelledby')?.split(/\s+/).map((id) => doc.getElementById(id)?.textContent ?? '').join(' ');
     const heading = named || n.querySelector('h1, h2, h3, h4, h5, h6, [role=heading], legend')?.textContent || '';
     const kind = own ?? (heading ? kindOf(heading.replace(/\s+\d{1,2}\s*$/, '')) : null);
-    if (kind) return { kind, box: n };
+    if (kind) {
+      // The whole section, not just the header row the button sits in: entries are often listed below it
+      // (SmartRecruiters). As far up as no other section's Add button is included.
+      let box: Element = n;
+      for (let k = 0; k < 3 && box.parentElement && box.parentElement !== doc.body && !adds.some((a) => a !== btn && box.parentElement!.contains(a)); k++) box = box.parentElement;
+      return { kind, box };
+    }
   }
   return null;
 }
@@ -170,7 +182,7 @@ function blockCount(box: Element): number {
     const m = (h.textContent ?? '').trim().match(/\s(\d{1,2})$/);
     if (m) top = Math.max(top, Number(m[1]));
   }
-  const removes = [...box.querySelectorAll<HTMLElement>('button, [role=button]')].filter((b) => /^(delete|remove)\b/.test(textOf(b))).length;
+  const removes = [...box.querySelectorAll<HTMLElement>(BUTTONS)].filter((b) => /^(delete|remove)\b/.test(words(b)) || /(^|[-_])(delete|remove)$/.test(b.getAttribute('data-test') ?? '')).length;
   return Math.max(top, removes);
 }
 
@@ -185,7 +197,7 @@ const changed = (box: Element, ms: number) =>
 export async function expandSections(doc: Document, isVisible: (el: Element) => boolean, want: Partial<Record<Repeatable, number>>): Promise<number> {
   let added = 0;
   for (let round = 0; round < 20; round++) {
-    const adds = [...doc.querySelectorAll<HTMLElement>('button, [role=button]')].filter((b) => isVisible(b) && addable(b, doc));
+    const adds = [...doc.querySelectorAll<HTMLElement>(BUTTONS)].filter((b) => isVisible(b) && addable(b, doc));
     const next = adds
       .map((el) => ({ el, s: sectionFor(el, adds, doc) }))
       .find(({ s }) => s && blockCount(s.box) < Math.min(want[s.kind] ?? 0, 10));

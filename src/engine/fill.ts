@@ -1,6 +1,6 @@
 import { normalize } from '@/rules/normalize';
 import { matchOption, pickHeard, pickTypeahead } from '@/rules/options';
-import { checkboxGroup, digitBoxes, readValue, toggleButtons, visible } from './scan';
+import { checkboxGroup, deepText, digitBoxes, readValue, toggleButtons, visible } from './scan';
 import type { ControlType } from './types';
 
 // Sets controls the way a page's framework will accept, then verifies. A value on screen is not proof:
@@ -106,7 +106,7 @@ const near = (el: Element): Node => {
   return n;
 };
 
-const fire = (el: Element, ...types: string[]) => types.forEach((t) => el.dispatchEvent(new Event(t, { bubbles: true })));
+const fire = (el: Element, ...types: string[]) => types.forEach((t) => el.dispatchEvent(new Event(t, { bubbles: true, composed: true })));
 
 // React and similar frameworks ignore el.value = x; the prototype setter goes around their tracker.
 export function setNative(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string): void {
@@ -150,9 +150,13 @@ function remember(trigger: Element) {
 const candidates = (item: FillItem) => [one(item.value), ...(item.alternatives ?? [])];
 // The option to click from what a list shows: pickHeard's order for how-did-you-hear, else my answer and fallbacks.
 const choose = (item: FillItem, texts: string[], pick: (c: string, t: string[]) => string | null) =>
-  item.heard !== undefined ? pickHeard(texts, item.heard, candidates(item)) : (candidates(item).map((c) => pick(c, texts)).find(Boolean) ?? null);
-// What to type to search such a list: its website, then the company, then LinkedIn.
-const queries = (item: FillItem) => (item.heard !== undefined ? [...new Set(['Website', 'Careers', ...(item.heard ? [item.heard] : []), ...candidates(item)])] : candidates(item));
+  one(item.value) === 'decline' ? matchOption('decline', texts) : item.heard !== undefined ? pickHeard(texts, item.heard, candidates(item)) : (candidates(item).map((c) => pick(c, texts)).find(Boolean) ?? null);
+// What to type to search such a list: the words decline options use; for how-did-you-hear its website, then the
+// company, then LinkedIn; otherwise my answer and its fallbacks.
+const queries = (item: FillItem): string[] =>
+  one(item.value) === 'decline' ? ['Decline', 'Prefer not', 'Not wish', 'Choose not', 'Not to']
+    : item.heard !== undefined ? [...new Set(['Website', 'Careers', ...(item.heard ? [item.heard] : []), ...candidates(item)])]
+      : candidates(item);
 
 function optionsOf(trigger: Element): HTMLElement[] {
   const listId = trigger.getAttribute('aria-controls') ?? trigger.getAttribute('aria-owns');
@@ -339,7 +343,7 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
         const matchIn = () => {
           const found = optionsOf(input);
           const texts = found.map((o) => (o.textContent ?? '').trim());
-          const pick = item.heard !== undefined ? choose(item, texts, pickTypeahead) : pickTypeahead(c, texts);
+          const pick = item.heard !== undefined || one(item.value) === 'decline' ? choose(item, texts, pickTypeahead) : pickTypeahead(c, texts);
           return pick ? { el: found[texts.indexOf(pick)]!, pick } : null;
         };
         if (enter) await waitFor(doc, matchIn, 3000);
@@ -412,8 +416,10 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
       await settle(near(input), 100, 1500);
       // Some uploaders only listen for a drop on their zone. One that swapped its input already took the file.
       if (input.isConnected && !fileShown(doc, item)) {
-        const zone = input.closest('label, [class*=drop], [data-dropzone]') ?? input.parentElement!;
-        for (const t of ['dragenter', 'dragover', 'drop']) zone.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
+        // The zone around the box, or the component that holds it (a drop listener on <spl-dropzone> itself).
+        const host = (input.getRootNode() as ShadowRoot).host;
+        const zone = input.closest('label, [class*=drop], [data-dropzone]') ?? (host && !input.parentElement?.closest('[class*=drop]') ? host : input.parentElement!);
+        for (const t of ['dragenter', 'dragover', 'drop']) zone.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, composed: true, dataTransfer: dt }));
       }
       return null;
     }
@@ -441,7 +447,7 @@ function press(e: Element) {
 function nameCount(doc: Document, name: string): number {
   const stem = normalize(name.replace(/\.[a-z0-9]+$/i, ''));
   const key = stem.slice(0, 10);
-  return key ? normalize(doc.body.textContent ?? '').split(key).length - 1 : 0;
+  return key ? normalize(deepText(doc.body)).split(key).length - 1 : 0;
 }
 const namesBefore = new Map<string, number>();
 const fileShown = (doc: Document, item: FillItem) => !!item.file && nameCount(doc, item.file.name) > (namesBefore.get(item.id) ?? 0);

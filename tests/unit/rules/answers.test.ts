@@ -554,3 +554,41 @@ describe('phone number without the country code', () => {
     expect(resolve(f, match(f), withPhone())).toMatchObject({ kind: 'fill', value: '+1 555-010-0199' });
   });
 });
+
+describe('country of citizenship: my saved answer only', () => {
+  const as = (v: string, visa = '') => { const c = ctx(); c.profile.citizenship = v; c.profile.eligibility = [{ country: 'United States', authorized_to_work: true, needs_sponsorship_now: false, needs_sponsorship_future: false, visa_status: visa, on_opt: false, stem_opt_eligible: false }]; return c; };
+  const countries = ['Canada', 'India', 'United States of America', 'Mexico'];
+  it.each(['Country of citizenship', 'Country of Citizenship*', 'Citizenship', 'What is your country of citizenship?', 'Nationality', 'Which country are you a citizen of?', 'Countries of citizenship'])('%s → United States of America', (label) => {
+    const f = select(label, countries);
+    expect(match(f)?.field).toBe('citizenship');
+    expect(resolve(f, match(f), as('United States'))).toMatchObject({ kind: 'fill', value: 'United States of America' });
+  });
+  it('a visa status that says citizen counts', () => {
+    const f = select('Country of citizenship', countries);
+    expect(resolve(f, match(f), as('', 'US Citizen'))).toMatchObject({ kind: 'fill', value: 'United States of America' });
+  });
+  it('nothing saved: never guessed from my address', () => {
+    const f = select('Country of citizenship', countries);
+    expect(resolve(f, match(f), as('')).kind).not.toBe('fill');
+  });
+  it('"Citizenship status" is still the visa status question', () => {
+    expect(match(select('Citizenship status', ['US Citizen', 'Permanent Resident']))?.field).toBe('visa_status');
+  });
+});
+
+describe('gender and other demographic lists: decline only when required, blank otherwise', () => {
+  const g = (required: 'yes' | 'no' | 'unknown', extra: Partial<FieldDescriptor> = {}) => field('Gender', { type: 'select', options: ['Male', 'Female', 'Non-binary', 'I prefer not to say'], required, ...extra });
+  it('required: prefer not to say', () => {
+    expect(run(g('yes'))).toMatchObject({ kind: 'fill', value: 'I prefer not to say' });
+  });
+  it.each(['no', 'unknown'] as const)('%s: left blank', (r) => {
+    expect(run(g(r)).kind).toBe('skip');
+  });
+  it('required list whose options load when opened: declined there', () => {
+    expect(run(field('Gender', { type: 'combobox', required: 'yes' }))).toMatchObject({ kind: 'fill', value: 'decline' });
+    expect(run(field('Race / Ethnicity', { type: 'typeahead', required: 'yes' }))).toMatchObject({ kind: 'fill', value: 'decline' });
+  });
+  it('two decline options: the first, not left to me', () => {
+    expect(run(g('yes', { options: ['Male', 'Female', 'Decline to self-identify', 'I do not wish to answer'] }))).toMatchObject({ kind: 'fill', value: 'Decline to self-identify' });
+  });
+});

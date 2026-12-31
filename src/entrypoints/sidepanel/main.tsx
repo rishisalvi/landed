@@ -83,7 +83,7 @@ async function loadScript(tabId: number): Promise<string> {
 
 async function pageInfo(tabId: number, retry = true): Promise<PageInfo | null> {
   // Any frame: embedded boards have no top-frame script. Right after a load the script may not be ready yet.
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 8; i++) {
     try {
       return PageInfo.parse(await browser.tabs.sendMessage(tabId, { type: 'page/info' }));
     } catch {
@@ -215,7 +215,7 @@ function Status({ run }: { run: RunState }) {
         </div>
       );
     case 'done':
-      return <div className="banner good"><Icon name="checkCircle" size={18} /><div><strong>Done.</strong> Review the page, then submit it yourself.</div></div>;
+      return <div className="banner info"><Icon name="checkCircle" size={18} /><div><strong>Filled this page.</strong> Landed couldn’t find a Next or Submit button here. Press the page’s own button when you’re ready, and it carries on on the next page.</div></div>;
     case 'paused':
       return <div className="banner warn" role="alert"><Icon name="pause" size={18} /><div><strong>Paused.</strong> {run.pause?.detail ?? ''}</div></div>;
     case 'stopped':

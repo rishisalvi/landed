@@ -43,6 +43,7 @@ education_extras:      # things often missing from a resume
   graduation_date: ""  # YYYY-MM
   coursework: []
 
+citizenship: ""        # country of citizenship, e.g. "United States"
 eligibility:           # one entry per country you apply in
   - country: "United States"
     authorized_to_work: null         # true / false

@@ -412,6 +412,12 @@ describe('dropdowns are picked from, not typed into', () => {
     }
   });
 
+  it('a required gender list that loads its options when opened: picks the decline option', async () => {
+    const { input } = reactSelect('Gender', ['Male', 'Female', 'Non-binary', 'I prefer not to say']);
+    expect(await fillOne(input, { id: 'c', type: 'typeahead', value: 'decline' })).toMatchObject({ status: 'filled' });
+    expect(document.querySelector('.select__single-value')!.textContent).toBe('I prefer not to say');
+  });
+
   it('falls back in order when the list lacks my first choice (major: EECS, then Computer Science)', async () => {
     const { input } = reactSelect('Field of Study', ['Bioengineering', 'Computer Science', 'Economics']);
     const out = await fillOne(input, { id: 'c', type: 'typeahead', value: 'Electrical Engineering & Computer Sciences', alternatives: ['Computer Science'] });

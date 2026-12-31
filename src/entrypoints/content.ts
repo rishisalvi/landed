@@ -6,7 +6,7 @@ import { clickNext, clickStart, expandSections, findNav, findStart, stepInfo } f
 import { clearMarks, mark, pulse } from '@/engine/outline';
 import { setCardStatus, showCard, type CardAction, type CardStatus } from '@/engine/card';
 import { looksLikeApplication } from '@/engine/autostart';
-import { idOf, labelOf, scan, visible } from '@/engine/scan';
+import { idOf, labelOf, parsesResume, scan, visible } from '@/engine/scan';
 import { isConfirmation } from '@/tracker/log';
 
 // SPEC §6: skip drafting when the page says AI-written answers are not allowed.
@@ -116,6 +116,8 @@ export default defineContentScript({
         case 'page/expand': {
           // One block per job and school on my resume (Workday's My Experience); existing blocks are kept.
           if (stopped) return { added: 0 };
+          // The page reads my resume and adds my jobs and schools itself (SmartRecruiters): no empty blocks from me.
+          if (parsesResume(document)) return { added: 0 };
           return { added: await expandSections(document, visible, msg.want) };
         }
         case 'page/start': {

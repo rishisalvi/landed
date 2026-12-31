@@ -47,6 +47,7 @@ export function ProfileTab({ profile: p, onChange }: Props) {
       </Section>
 
       <Section title="Work eligibility" note="One block per country you apply in. Not set means the extension asks you.">
+        {text('Country of citizenship', 'citizenship', 'e.g. United States. Several: separate with “;”')}
         {p.eligibility.map((e, i) => (
           <div key={`${i}/${p.eligibility.length}`} className="card wide">
             {text('Country', `eligibility.${i}.country`)}

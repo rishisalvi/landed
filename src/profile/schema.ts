@@ -128,6 +128,7 @@ const ProfileShape = {
     major_fallbacks: z.array(z.string()).default(['Computer Science']), // a list without my major: these, in order
   }),
   eligibility: z.array(Eligibility).default([]),
+  citizenship: str, // "Country of citizenship": my own saved answer, never inferred (e.g. "United States")
   age: obj({ over_18: tri, over_21: tri, date_of_birth: str }),
   availability: obj({
     earliest_start: str,

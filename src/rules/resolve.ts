@@ -152,6 +152,8 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
       return e.needs_sponsorship_now === false && e.needs_sponsorship_future === false ? false : null;
     }
     case 'visa_status': return elig()?.visa_status ?? null;
+    // Only what I saved: the citizenship setting, or a visa status that says citizen ("US Citizen" → that country).
+    case 'citizenship': return p.citizenship.split(';')[0]?.trim() || (p.eligibility.find((e) => /\bcitizen\b/i.test(e.visa_status))?.country ?? null);
     case 'over_18': return p.age.over_18;
     case 'over_21': return p.age.over_21;
     case 'date_of_birth': return p.age.date_of_birth;
@@ -403,7 +405,7 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
 }
 
 const ONLY_REQUIRED = new Set(['exp_location', 'edu_start', 'edu_end', 'highest_completed']); // highest level: my high-school diploma reads oddly when optional
-const ALWAYS = new Set(['exp_description', 'full_time_ok']); // filled even when optional
+const ALWAYS = new Set(['exp_description', 'full_time_ok', 'resume_file']); // filled even when optional (most sites never mark the resume required)
 
 // A job's bullets as a list, cut at a whole bullet to fit the box.
 function bulletsFit(bullets: string[], max?: number): string {
@@ -465,6 +467,8 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     const why = m.field === 'otp_code' ? 'No code for this site in your Gmail (last 10 minutes): type it yourself' : m.field === 'resume_file' ? 'No PDF is attached to this resume (Settings → Resumes)' : m.field === 'transcript_file' ? 'No transcript saved (Settings → Resumes)' : 'No saved value';
     return required ? { kind: 'needs_user', reason: why, pause: 'missing_required' } : { kind: 'skip', reason: why };
   }
+  // My resume goes in wherever it's asked for, on any site: a less certain box is uploaded and flagged for me to check.
+  if (m.field === 'resume_file' && typeof v === 'string' && policy !== 'ask') return fill(v, m, m.confidence < 0.9);
   // "Available to start in May 2027?" / "Graduating in 2028?": my saved date against the one asked.
   if (typeof v === 'string' && (m.field === 'earliest_start' || m.field === 'graduation_date') && f.options && hasYesNo(f.options)) {
     const yes = dateFits(m.field, v, f.label);
@@ -540,8 +544,10 @@ function demographic(f: Field, m: FieldMatch, ctx: ResolveCtx): Decision {
   if (group?.rule.policy === 'ask') return { kind: 'ask', reason: 'Rule: ask me' };
   if (f.required === 'no') return { kind: 'skip', reason: 'Optional demographic question: left untouched' };
   if (f.required === 'unknown') return { kind: 'skip', reason: 'Demographic; required status unclear', flag: true };
+  // Required: decline. A list that only shows its options once opened is declined there (the filler finds the option).
+  if (!f.options?.length && LISTS.has(f.type)) return fill('decline', m);
   const declines = (f.options ?? []).filter(isDecline);
-  return declines.length === 1 ? fill(declines[0]!, m) : { kind: 'needs_user', reason: 'Required, and there is no decline option', pause: 'missing_required' };
+  return declines.length ? fill(declines[0]!, m) : { kind: 'needs_user', reason: 'Required, and there is no decline option', pause: 'missing_required' };
 }
 
 // Whole-page checks: one link per value across website fields, and no publication URL outside a publications field.

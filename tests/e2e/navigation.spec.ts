@@ -33,6 +33,9 @@ const serve = {
   [`${BASE}/hidden-upload`]: 'fixtures/uploads/hidden.html',
   [`${BASE}/btn-upload`]: 'fixtures/uploads/button.html',
   [`${BASE}/menu-upload`]: 'fixtures/uploads/button-menu.html',
+  [`${BASE}/wc-upload`]: 'fixtures/uploads/shadow.html',
+  [`${BASE}/one-address`]: 'fixtures/multi-step/same-url.html',
+  [`${BASE}/attach-upload`]: 'fixtures/uploads/attach-only.html',
   [`${WD}/my-experience`]: 'fixtures/workday/04b-my-experience-empty.html',
   [`${WD}/review`]: 'fixtures/workday/09-review.html',
 };
@@ -324,6 +327,35 @@ for (const [path, how] of [['/btn-upload', 'an Upload Resume button that opens a
     await stop.click({ timeout: 2000 }).catch(() => {}); // done with this application: its watch ends (already greyed out if the run finished)
   });
 }
+
+test('web components with closed shadow roots (like SmartRecruiters): names by their host label, the resume into both its zones', async () => {
+  await openAndRun('/wc-upload');
+  const page = () => job.evaluate(() => ({ ...(window as unknown as { __uploads: Record<string, string> }).__uploads, ...(window as unknown as { __values: Record<string, string> }).__values }));
+  await expect.poll(page, { timeout: 20_000 }).toMatchObject({ resume: 'jordan-rivera.pdf', 'first-name-input': 'Jordan', 'email-input': expect.stringContaining('@') });
+  expect((await page()).auto).toBe('jordan-rivera.pdf'); // "apply with resume": the site reads it and adds my jobs and schools
+  noSubmits();
+  await panel.getByRole('button', { name: 'Stop' }).click({ timeout: 2000 }).catch(() => {});
+});
+
+test('one address and heading for every page: after I answer and press Next myself, the next page is filled', async () => {
+  const tabId = await openAndRun('/one-address');
+  await expect.poll(async () => (await run(tabId)).status, { timeout: 20_000 }).toBe('paused'); // the question only I can answer
+  await job.locator('textarea[name=why]').fill('The mission.');
+  await job.locator('#next').click(); // me
+  await expect.poll(() => job.evaluate(() => (window as unknown as { __page: number }).__page)).toBe(2);
+  await expect.poll(() => job.locator('#city').inputValue(), { timeout: 20_000 }).toBe('Seattle');
+  await expect(job.locator('#linkedin')).toHaveValue(/linkedin\.com\/in\/jordan-rivera-example/);
+  noSubmits();
+  await panel.getByRole('button', { name: 'Stop' }).click({ timeout: 2000 }).catch(() => {});
+});
+
+test('the only upload on an application, labelled just "Attach": the resume goes in, for me to check', async () => {
+  const tabId = await openAndRun('/attach-upload');
+  await expect.poll(() => job.evaluate(() => (window as unknown as { __uploads: Record<string, string> }).__uploads.resume), { timeout: 20_000 }).toBe('jordan-rivera.pdf');
+  await expect.poll(async () => ((await run(tabId)) as unknown as { rows: { label: string; status: string }[] }).rows.find((r) => r.label === 'Attach')?.status).toBe('review');
+  noSubmits();
+  await panel.getByRole('button', { name: 'Stop' }).click({ timeout: 2000 }).catch(() => {});
+});
 
 test('uploads the resume and the transcript where each is asked for, and skips optional free text', async () => {
   await panel.evaluate(async (f) => chrome.storage.local.set({ 'resumeFile:__transcript': { ...f, name: 'transcript.pdf' } }), fakeFile);

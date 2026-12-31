@@ -34,15 +34,41 @@ function textOf(node: Node): string {
 const rootOf = (el: Element) => el.getRootNode() as Document | ShadowRoot;
 const byId = (el: Element, id: string) => rootOf(el).getElementById?.(id) ?? el.ownerDocument.getElementById(id);
 
-// All elements, descending into open shadow roots.
-function deepAll(root: Document | ShadowRoot | Element): Element[] {
+// A component's shadow root, closed ones too: Chrome lets extension scripts open those (chrome.dom). Uploaders
+// built as web components (SmartRecruiters' spl-dropzone) keep their file box in there.
+type DomApi = { openOrClosedShadowRoot?: (el: HTMLElement) => ShadowRoot | null };
+const domApi = (globalThis as { chrome?: { dom?: DomApi } }).chrome?.dom;
+export function shadowOf(el: Element): ShadowRoot | null {
+  if (el.shadowRoot) return el.shadowRoot;
+  if (!domApi?.openOrClosedShadowRoot || !el.localName.includes('-')) return null;
+  try {
+    return domApi.openOrClosedShadowRoot(el as HTMLElement);
+  } catch {
+    return null;
+  }
+}
+
+// All elements, descending into shadow roots.
+export function deepAll(root: Document | ShadowRoot | Element): Element[] {
   const out: Element[] = [];
   for (const el of root.querySelectorAll('*')) {
     out.push(el);
-    if (el.shadowRoot) out.push(...deepAll(el.shadowRoot));
+    const sr = shadowOf(el);
+    if (sr) out.push(...deepAll(sr));
   }
   return out;
 }
+// The page's text including what components keep in their shadow roots (an uploader's file name).
+export function deepText(root: Document | ShadowRoot | Element): string {
+  let t = root.textContent ?? '';
+  for (const el of root.querySelectorAll('*')) {
+    const sr = shadowOf(el);
+    if (sr) t += ' ' + deepText(sr);
+  }
+  return t;
+}
+// The next element up, stepping out of a shadow root to its host.
+const up = (n: Element): Element | null => n.parentElement ?? ((n.getRootNode() as ShadowRoot).host ?? null);
 
 export function visible(el: Element): boolean {
   const h = el as HTMLElement;
@@ -62,6 +88,10 @@ export function visible(el: Element): boolean {
 // Label order from the form-filling skill.
 export function labelOf(el: Element, group?: Element): string {
   const target = group ?? el;
+  // A box inside a component labelled on the outside (<spl-input label="First name">).
+  const host = (el.getRootNode() as ShadowRoot).host;
+  const hostLabel = !group && host?.localName.includes('-') ? clean(host.getAttribute('label') ?? host.getAttribute('aria-label')) : '';
+  if (hostLabel && !el.getAttribute('aria-labelledby') && !(el.id && rootOf(el).querySelector(`label[for="${CSS.escape(el.id)}"]`))) return hostLabel;
   const lb = target.getAttribute('aria-labelledby');
   if (lb) {
     const t = clean(lb.split(/\s+/).map((id) => byId(target, id)).filter(Boolean).map((n) => textOf(n!)).join(' '));
@@ -242,10 +272,30 @@ export function toggleButtons(el: Element): HTMLButtonElement[] {
 // Upload boxes are often labelled only "Attach" or "Drop files here": the question is the text around them.
 const RESUME_WORD = /\b(resume|résumé|cv)\b/i;
 const NOT_DEVICE = /dropbox|google drive|onedrive|one drive|linkedin|indeed|autofill|auto-fill|parse|cover letter|transcript|photo/i;
+// "resume" in the box's own or its wrappers' ids, names, classes and test hooks (id="resume", data-test="resume-upload",
+// SmartRecruiters' "apply-with-resume-container", whose parse adds my jobs and schools to the form).
+const RESUME_MARK = /resume|(^|[-_\s])cv([-_\s]|$)|curriculum/i;
+const NOT_RESUME_MARK = /cover|transcript|photo|avatar/i;
+// An upload that reads the resume and fills the form from it (adds the job and school entries itself).
+export const PARSES_RESUME = /apply-with-resume|autofill|auto-fill|parse-?resume|resume-?parse/i;
+export function parsesResume(doc: Document): boolean {
+  return deepAll(doc).some((e) => PARSES_RESUME.test(`${e.getAttribute('data-test') ?? ''} ${e.getAttribute('data-testid') ?? ''} ${e.id} ${e.getAttribute('class') ?? ''}`) && deepAll(e).some((x) => x.matches('input[type=file]')) );
+}
+function resumeMarked(el: Element): boolean {
+  for (let n: Element | null = el, i = 0; n && i < 7; n = up(n), i++) {
+    const attrs = ['id', 'name', 'class', 'data-test', 'data-testid', 'data-qa', 'data-automation-id', 'aria-label', 'label', 'accept']
+      .map((a) => n!.getAttribute(a) ?? '').join(' ');
+    if (NOT_RESUME_MARK.test(attrs)) return false;
+    if (RESUME_MARK.test(attrs)) return true;
+  }
+  return false;
+}
 const GENERIC_UPLOAD = /^(attach|upload|browse|add file|choose files?|select files?|upload (a )?file|(drag and )?drop files? here.*|drag (and|&) drop.*)$/i;
 function uploadLabel(el: Element): string | null {
-  for (let n = el.parentElement, i = 0; n && i < 5; n = n.parentElement, i++) {
-    if (n.querySelectorAll('input[type=file]').length > 1) break; // that far up, it's another box's text too
+  for (let n = up(el), i = 0; n && i < 5; n = up(n), i++) {
+    const inside = deepAll(n);
+    if (inside.filter((e) => e.matches('input[type=file]')).length > 1) break; // that far up, it's another box's text too
+    if (inside.some((e) => e.matches('input:not([type=file]):not([type=hidden]), select, textarea'))) break; // and other questions' text
     const c = n.cloneNode(true) as Element;
     c.querySelectorAll('button, label, input, p, small, script, style, [aria-hidden=true]').forEach((x) => x.remove());
     // Drop a file name the uploader shows after taking a file ("jordan-river….pdf").
@@ -415,6 +465,12 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
       if (!isVisible(el) && !isVisible(el.closest('label') ?? el.parentElement ?? el) && !shownNear()) continue;
       const own = labelOf(el, undefined);
       const near = !own || GENERIC_UPLOAD.test(own) ? uploadLabel(el) : null;
+      const said = near ?? own;
+      // Labelled only "Drag & drop or browse", but built as the resume box.
+      if (!RESUME_WORD.test(said) && !/cover|transcript/i.test(said) && resumeMarked(el)) {
+        push(el, type, undefined, { label: 'Resume/CV' });
+        continue;
+      }
       if (near) {
         push(el, type, undefined, { label: near });
         continue;
@@ -446,6 +502,14 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
       break;
     }
   }
+
+  // The only upload on the page, labelled by nothing but "Attach" or "Drop files here", next to fields of an
+  // application: almost always the resume. Filled for me to check, never silently.
+  const uploads = fields.filter((f) => f.type === 'file');
+  if (uploads.length === 1 && !uploads[0]!.hint && !RESUME_WORD.test(uploads[0]!.label) && !/cover|transcript|photo|portfolio|writing|sample|letter|certificate|id\b/i.test(`${uploads[0]!.label} ${uploads[0]!.section ?? ''}`) && fields.some((f) => /\b(e-?mail|first name|last name|full name|name)\b/i.test(f.label)))
+    uploads[0]!.hint = RESUME_WORD.test(uploads[0]!.section ?? '')
+      ? { field: 'resume_file', confidence: 0.95, source: 'adapter', evidence: `the upload under “${uploads[0]!.section}”` }
+      : { field: 'resume_file', confidence: 0.8, source: 'adapter', evidence: 'the only upload on this application page' };
 
   // A form that marks some fields required means unmarked ones are optional; otherwise we can't tell.
   if (fields.some((f) => f.required === 'yes')) for (const f of fields) if (f.required === 'unknown') f.required = 'no';

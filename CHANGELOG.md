@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.3.0 — 2026-12-31
+
+### Fixed
+- **Resume upload**:
+  - **Uploads not marked required:** these were skipped as optional (and under an "Only if required" default rule). The resume now always goes in.
+  - **Sealed web components:** Landed now finds and fills upload boxes inside sealed web components (closed shadow roots), such as SmartRecruiters' drop zones. It recognises them by markers like `resume-upload`, and drops the file on the component if it listens for drops.
+  - **The only upload on an application:** when it's labelled just "Attach", it now gets the resume, flagged for you to check.
+  - **"Apply with resume" zones:** these also get the resume, so the site adds your jobs and schools itself.
+- **Next page of a multi-page form**: forms that keep one address and heading for every page (Workday, SmartRecruiters, single-page apps) are now refilled after you press Next yourself. New pages are now told apart by their questions.
+- **Sealed form components** (SmartRecruiters):
+  - text boxes are labelled from the component;
+  - Next and Submit buttons inside components are found and classified safely;
+  - so Landed no longer thinks there's nothing to fill or nowhere to go.
+- **"Done" when it wasn't**: with no Next button in sight, the panel now says it filled this page and couldn't find a Next button, instead of "Done".
+- **Add experience / Add education**: buttons named only by their label ("Add experience entry") are found. Existing entries are counted across the whole section. No empty entries are added on pages that read your resume and add them themselves.
+- **Gender and other demographic dropdowns**:
+  - "Prefer not to say" is picked when the question is required, including lists that only load their options when opened;
+  - optional ones are left blank;
+  - two decline-style options no longer leave it to you.
+- **Opening the side panel on a slow page**: it now waits longer before saying it can't read the page.
+
+### Added
+- **Country of citizenship**: a setting (Settings → Profile → Work eligibility) and the question in its common wordings ("Country of citizenship", "Citizenship", "Nationality"). It's filled only from that setting, or from a visa status that says "Citizen", and never guessed from your address.
+
 ## 1.2.0 — 2026-12-31
 
 ### Changed

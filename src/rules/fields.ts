@@ -98,6 +98,7 @@ export const FIELDS: FieldDef[] = [
   f('sponsorship_now_or_future', 'Needs sponsorship now or in future', [], { sensitivity: 'eligibility' }),
   f('on_opt', 'Currently on OPT', [/\b(currently )?(in|on) (a period of )?(optional practical training|opt)\b/], { sensitivity: 'eligibility' }),
   f('stem_opt_eligible', 'Eligible for the STEM OPT extension', [/\b(stem )?opt extension\b/, /\bstem (opt )?extension\b/], { sensitivity: 'eligibility' }),
+  f('citizenship', 'Country of citizenship', [/\b(country|countries) of (your )?(current )?citizenship\b/, /^(what is |whats )?(your )?(current )?(country of )?(citizenship|nationality)( country)?$/, /\bcitizenship country\b/, /\b(which|what) country are you a citizen of\b/, /\bcountry of nationality\b/], { sensitivity: 'eligibility' }),
   f('visa_status', 'Visa status', [/\b(visa|immigration|citizenship) (status|type)\b/, /\bcurrent visa\b/], { sensitivity: 'eligibility' }),
   f('over_18', 'Over 18', [], { sensitivity: 'legal' }),
   f('over_21', 'Over 21', [], { sensitivity: 'legal' }),

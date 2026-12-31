@@ -89,7 +89,7 @@ export function matchOption(value: string | boolean | number, options: string[],
   const real = options.filter((o) => normalize(o) !== '' && !/^(select|choose|please select)\b/i.test(o.trim()));
   const one = (xs: string[]) => (xs.length === 1 ? xs[0]! : null);
 
-  if (value === 'decline') return one(real.filter(isDecline));
+  if (value === 'decline') return real.find(isDecline) ?? null; // any "prefer not to say" will do
   if (typeof value === 'boolean') return one(real.filter((o) => !isDecline(o) && polarity(o) === value)); // "I do not want to answer" isn't a No
   if (typeof value === 'number') return opts.sensitive ? null : one(real.filter((o) => inRange(value, o)));
 

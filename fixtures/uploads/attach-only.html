@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Single unlabelled upload (fixture)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto} .field{margin:12px 0}</style></head><body>
+<!-- SIMULATED: a small careers form whose only upload says just "Attach", with no resume wording anywhere near it. Made-up page. -->
+<h1>Apply for this job</h1>
+<form action="/submitted" method="post">
+<div class="field"><label for="fn">First name</label><input id="fn" name="fn" required></div>
+<div class="field"><label for="em">Email</label><input id="em" name="em" type="email" required></div>
+<div class="field"><label for="att">Attach</label><input id="att" type="file" name="attachment"></div>
+</form>
+<script>
+window.__submitCount = 0; window.__uploads = {};
+document.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); window.__submitCount++; });
+document.getElementById('att').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) window.__uploads.resume = f.name; });
+</script></body></html>

@@ -249,6 +249,18 @@ async function pause(tabId: number, reason: PauseReason, detail?: string) {
 // filling carries on there without another click on Fill. A new step means a new address, heading or step
 // number; a question that appears when I answer another is the same step.
 const place = (fingerprint: string) => fingerprint.split('#').slice(0, 3).join('#');
+// The same step: same place, and mostly the same questions. Many applications keep one address and heading for
+// every page (Workday, SmartRecruiters), so only the questions show I moved on; a question that appears when I
+// answer another leaves most of them in common.
+export function sameStep(a: string, b: string): boolean {
+  if (place(a) !== place(b)) return false;
+  const qs = (f: string) => new Set((f.split('#')[3] ?? '').split('~').filter(Boolean));
+  const [x, y] = [qs(a), qs(b)];
+  if (!x.size || !y.size) return x.size === y.size;
+  let common = 0;
+  for (const q of x) if (y.has(q)) common++;
+  return common / Math.max(x.size, y.size) >= 0.5;
+}
 const following = new Set<number>();
 export async function followSteps(tabId: number) {
   if (following.has(tabId)) return;
@@ -263,7 +275,7 @@ export async function followSteps(tabId: number) {
       if (top === undefined) continue; // loading
       const now = await nav(tabId, top).catch(() => null);
       if (!now) continue;
-      if (s.steps.some((x) => place(x.fingerprint) === place(now.fingerprint))) continue;
+      if (s.steps.some((x) => sameStep(x.fingerprint, now.fingerprint))) continue;
       const scan = await send(tabId, top, { type: 'page/scan' }).then((r) => ScanReply.parse(r)).catch(() => null);
       if (!scan) continue;
       // Another site in this tab carries on only if it is clearly an application (an ATS handoff, a sign-in domain).
@@ -730,7 +742,8 @@ export function cardStatus(s: RunState | undefined): { state: 'idle' | 'running'
       if (s.pause?.reason === 'user') return { state: 'off', text: 'Off in this tab. Change anything, then turn it back on.' };
       return { state: 'paused', text: (s.pause?.detail ?? 'Paused.').slice(0, 200) + (left ? ` ${left} left for you.` : '') };
     case 'review': return { state: 'review', text: `Ready for your review${left ? ` (${left} left for you)` : ''}. Check it, then submit yourself.` };
-    case 'done': return { state: 'paused', text: 'Filled. Go to the next step and it carries on.' };
+    // No Next or Submit button it could see: say what it did, not that the application is finished.
+    case 'done': return { state: 'paused', text: `Filled this page${left ? ` (${left} left for you)` : ''}. No Next button found: press the page’s own, and it carries on.` };
     case 'stopped': return { state: 'stopped', text: 'Stopped.' };
     default: return { state: 'paused', text: 'Something went wrong here. It carries on at the next step.' };
   }

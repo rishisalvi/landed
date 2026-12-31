@@ -237,3 +237,40 @@ describe('Verify on a code page', () => {
     expect(classify(btn('<form><label for="n">Name</label><input id="n"><button id="v" type="button">Verify</button></form>'), document).kind).not.toBe('next');
   });
 });
+
+describe('buttons and Add entries built as web components (SmartRecruiters)', () => {
+  const component = (tag: string, html: string) => {
+    if (!customElements.get(tag)) customElements.define(tag, class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = html; } });
+  };
+  it('a Next inside a component reads its words from the host, and is clicked', () => {
+    component('x-btn', '<button><slot></slot></button>');
+    document.body.innerHTML = `${steps(1, 3)}<x-btn>Next</x-btn>`;
+    const nav = findNav(document, vis);
+    expect(nav.action).toBe('next');
+    expect((nav as { el?: Element }).el?.getRootNode()).toBeInstanceOf(ShadowRoot);
+  });
+  it('a Submit inside a component is never next', () => {
+    component('x-btn2', '<button><slot></slot></button>');
+    document.body.innerHTML = `${steps(1, 3)}<x-btn2>Submit application</x-btn2>`;
+    expect(findNav(document, vis).action).toBe('final');
+  });
+  it('"Add experience entry" as <spl-button aria-label>: adds one block per job, counting Delete buttons by their test hook', async () => {
+    document.body.innerHTML = `<section><div><h2>Experience</h2><spl-button aria-label="Add experience entry" role="button"><span>Add</span></spl-button></div><div id="list"></div></section>`;
+    document.querySelector('spl-button')!.addEventListener('click', () => {
+      document.getElementById('list')!.insertAdjacentHTML('beforeend', '<div class="entry"><input aria-label="Title"><spl-button data-test="experience-entry-delete" role="button"></spl-button></div>');
+    });
+    expect(await expandSections(document, vis, { experience: 2 })).toBe(2);
+    expect(document.querySelectorAll('.entry')).toHaveLength(2);
+    expect(await expandSections(document, vis, { experience: 2 })).toBe(0); // already there
+  });
+});
+
+describe('sameStep', () => {
+  it('same place and mostly the same questions: same step; new questions: a new step', async () => {
+    const { sameStep } = await import('@/engine/run');
+    const fp = (qs: string[]) => ['https://x.example/apply', 'Apply: Analyst', '', qs.map((q) => `|${q}`).sort().join('~')].join('#');
+    expect(sameStep(fp(['First name', 'Email', 'Why us']), fp(['First name', 'Email', 'Why us', 'If other, say']))).toBe(true);
+    expect(sameStep(fp(['First name', 'Email', 'Why us']), fp(['City', 'LinkedIn', 'Website']))).toBe(false);
+    expect(sameStep(fp([]), fp([]))).toBe(true);
+  });
+});
