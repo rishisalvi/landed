@@ -1,8 +1,29 @@
-# Landed
+<p align="center"><img src="public/icon/128.png" width="96" alt="Landed's pixel robot" style="image-rendering: pixelated"></p>
 
-A personal Chrome extension that fills job applications from a profile saved in your browser. It moves through each step and stops on the final review screen. **It never submits.** You review the page and click submit yourself.
+<h1 align="center">Landed</h1>
 
-Everything stays in your browser. There are no analytics and no servers. The extension makes only two kinds of network request:
+<p align="center">A Chrome extension that fills job applications from a profile kept in your browser, moves through every step, and stops on the final screen so you can review and submit.</p>
+
+<p align="center"><b>It never submits. It never guesses. Nothing leaves your browser.</b></p>
+
+<p align="center">
+  <img src="docs/images/side-panel.png" height="360" alt="Side panel after a fill: the job, the resume, and Ready for your review">
+  &nbsp;
+  <img src="docs/images/on-page-card.png" height="110" alt="The small on-page card with Autofill and Details">
+</p>
+
+## What it does
+
+- **Fills the whole application.** Contact details, links, education, work history, work authorization, demographics as you saved them, and common yes/no questions, across Greenhouse, Lever, Ashby, Workday and most company careers sites.
+- **Uploads your resume** to file boxes, hidden uploaders and "Upload Resume" buttons, without opening a file window.
+- **Moves step to step** and stops on the review page. It clicks Next only when it's sure the button means Next.
+- **Stays out of your way.** A small tab sits folded on the edge of the page. Fields you're typing in are left alone, and **Ctrl+Q** turns it off and on.
+- **Leaves you the hard parts.** Passwords, CAPTCHAs, signatures, legal attestations and government IDs are always left to you, along with anything it isn't sure of, listed under **Needs you**.
+- **Claude drafts on request.** Open questions can be drafted from your own facts. Nothing reaches the page until you click **Insert**.
+
+### Privacy
+
+There are no analytics and no servers. The extension makes only two kinds of network request:
 
 - **Claude API:** only when you click a Claude button (or turn on the opt-in label classifier).
 - **Your Gmail:** only when a step asks for a one-time verification code. It reads Gmail's unread-inbox feed with your own Gmail sign-in, or an open Gmail tab, and uses a code only from an email for that site in the last 10 minutes. Codes are never saved.
@@ -35,7 +56,7 @@ Optional: to use Claude drafting, add a key in **Options → Claude** and click 
 
 ## Use
 
-1. Open an application. A small **Landed card** appears in the bottom-right corner. Click **Autofill** there, or open the side panel (toolbar icon) and click **Fill this page**. With **auto-start** on (Options → Rules), it starts by itself.
+1. Open an application. A small **Landed tab** sits folded on the right edge of the page. Click it and then **Autofill**, or open the side panel (toolbar icon) and click **Fill this page**. With **auto-start** on (Options → Rules), it starts by itself.
 2. Landed fills what it knows and moves through the steps. It clicks Next only when it is confident a button means Next. It stops at sign-ins, CAPTCHAs, signatures, legal attestations, and anything it can't classify. Outlines on the page show what happened: green filled, amber check this, red needs you. **Hide outlines** in the side panel turns them off.
 3. You can keep typing while it fills. A field you're typing in is left to you, and your cursor stays where it was.
 4. Answer what it left to you, on the page or in the panel's **Needs you** list (click a row to scroll to the field). Then go to the next step yourself: filling carries on there without another click. For open questions, **Draft with Claude** writes a draft from your own facts; nothing reaches the page until you click **Insert**.
@@ -91,6 +112,10 @@ To remove the extension's data entirely from Chrome as well:
 3. If you used Claude, revoke the API key in the Claude Console.
 4. Delete any backup files and `profile.yaml` copies you kept.
 
+## Settings
+
+<img src="docs/images/settings.png" width="720" alt="Settings: the Profile tab with contact details and links">
+
 ## Develop
 
 ```sh
@@ -103,3 +128,7 @@ Tests use only the local pages in `fixtures/` and never real job sites. The Clau
 ### Adding a site adapter
 
 Adapters are built from real captures, never from memory. For each step of an application, open DevTools → Elements, right-click `<html>`, choose **Copy → Copy outerHTML**, and save it under `raw-captures/<site>/` (gitignored). Then run `/capture-fixture` to sanitize it into `fixtures/<site>/`, and `/ats-adapter` to build the adapter.
+
+## Credits
+
+The pixel font is [Silkscreen](https://github.com/googlefonts/silkscreen) by Jason Kottke, under the SIL Open Font License (`public/fonts/OFL.txt`). The robot sprite is drawn in `src/assets/sprite.json`; `node scripts/icons.mjs` redraws the toolbar icons from it.

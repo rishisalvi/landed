@@ -152,15 +152,20 @@ test('a field I am typing in is left alone, and my cursor stays where it was', a
   await page.close();
 });
 
-test('the Landed card pops up on an application page; Autofill fills it; × hides it', async () => {
+test('the Landed tab sits folded on an application page; it opens to a card; Autofill fills; × hides it', async () => {
   const page = await context.newPage();
   await page.goto(JOB_URL);
   await expect(page.locator('autoapply-card')).toHaveCount(1, { timeout: 10_000 });
   const vp = page.viewportSize()!;
-  await page.mouse.click(vp.width - 177, vp.height - 41); // the card's Autofill button (closed shadow root: by position)
+  // Closed shadow root, so by position. Folded at first: a small tab on the right edge; nothing filled yet.
+  await page.waitForTimeout(500);
+  await expect(page.locator('#first')).toHaveValue('');
+  await page.mouse.click(vp.width - 16, vp.height - 41); // the tab
+  await page.mouse.click(vp.width - 150, vp.height - 32); // Autofill, in the opened card (220×98 at bottom-right)
   await expect(page.locator('#first')).toHaveValue('Jordan', { timeout: 20_000 });
   expect(await page.evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
-  await page.mouse.click(vp.width - 16 - 12 - 10, vp.height - 16 - 10 - 30 - 6 - 40); // ×, top-right of the card
+  await page.mouse.click(vp.width - 28, vp.height - 85); // ×, top-right of the card
+  await expect(page.locator('autoapply-card')).toHaveCount(0);
   await page.close();
 });
 

@@ -30,7 +30,7 @@ export function ProfileTab({ profile: p, onChange }: Props) {
         {text('Country', 'contact.address.country')}
       </Section>
 
-      <Section title="Links" note="Website and “other link” fields use Website. Portfolio fields use Portfolio, or Website if Portfolio is blank.">
+      <Section title="Links" note="Website and “other link” fields use Website. Portfolio fields use Portfolio, or Website if Portfolio is blank and the page has no Website box. A link never goes in two boxes.">
         {text('LinkedIn', 'links.linkedin')}
         {text('GitHub', 'links.github')}
         {text('Portfolio', 'links.portfolio')}
