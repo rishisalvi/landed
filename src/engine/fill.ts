@@ -1,6 +1,6 @@
 import { normalize } from '@/rules/normalize';
 import { matchOption, pickHeard, pickTypeahead } from '@/rules/options';
-import { checkboxGroup, deepText, digitBoxes, readValue, toggleButtons, visible } from './scan';
+import { ariaChoices, ariaText, checkboxGroup, deepText, digitBoxes, isAriaChoice, readValue, toggleButtons, visible } from './scan';
 import type { ControlType } from './types';
 
 // Sets controls the way a page's framework will accept, then verifies. A value on screen is not proof:
@@ -262,6 +262,15 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
       return null;
     }
     case 'radio': {
+      if (isAriaChoice(el)) {
+        const members = ariaChoices(el);
+        const texts = members.map(ariaText);
+        const pick = matchOption(one(value), texts);
+        const target = pick ? members[texts.indexOf(pick)] : undefined;
+        if (!target) return { id: item.id, status: 'needs_user', reason: 'Choice not found on the page' };
+        if (target.getAttribute('aria-checked') !== 'true') safeClick(target, true);
+        return null;
+      }
       if (el instanceof HTMLButtonElement) {
         const btns = toggleButtons(el);
         const pick = matchOption(one(value), btns.map((b) => (b.textContent ?? '').trim()));
@@ -278,6 +287,15 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
       return null;
     }
     case 'checkbox': {
+      if (isAriaChoice(el)) {
+        const members = ariaChoices(el);
+        const want = members.length > 1 ? new Set((Array.isArray(value) ? value : [value]).map(normalize)) : null;
+        for (const c of members) {
+          const on = want ? want.has(normalize(ariaText(c))) : /^(checked|yes|true)$/i.test(one(value));
+          if ((c.getAttribute('aria-checked') === 'true') !== on) safeClick(c, true);
+        }
+        return null;
+      }
       const members = choices(el as HTMLInputElement);
       if (members.length > 1) {
         const want = new Set((Array.isArray(value) ? value : [value]).map(normalize));
@@ -471,6 +489,7 @@ function holds(el: Element, item: FillItem, shown: string | null): boolean {
   if (boxes.length) return boxes.map((b) => b.value).join('') === one(item.value); // a code across its boxes
   const got = readValue(el, item.type);
   if (got === null) return item.type === 'checkbox' && !/^(checked|yes|true)$/i.test(one(item.value));
+  if (got === 'checked' && item.type === 'checkbox') return /^(checked|yes|true)$/i.test(one(item.value));
   if (item.type === 'date_split') {
     const m = one(item.value).match(DATE);
     const { year, month, day } = dateParts(el);

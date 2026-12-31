@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 — 2026-12-31
+
+### Added
+- **Code hotkey: Ctrl+Shift+K** (Mac: Control+Shift+K) fetches this site's verification code from your Gmail into the code box you're in, or the page's code box. It waits up to a minute for the email to arrive. It follows the same rules as during a run (an email naming the site, from the last 10 minutes, never saved). Progress shows on the page's card and the toolbar badge.
+- **"Uploaded here"** under Connections in the side panel shows which file went into each upload box, under its own unchanged name, and which saved resume it came from.
+
+### Fixed
+- **Code boxes filled with an old value** (like "1111111"): a code typed once could be learned as a saved answer and typed again. Code questions in any wording ("Enter the code we sent…") are now never learned, old saved ones are ignored, and a code box is filled only from your Gmail.
+- **Checkboxes and choices that didn't get ticked**: boxes and radio buttons a site draws itself (`role="checkbox"` / `role="radio"`) are now found, ticked and checked.
+
 ## 1.3.0 — 2026-12-31
 
 ### Fixed

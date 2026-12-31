@@ -19,6 +19,8 @@ export default defineConfig({
     // (Cmd+Q quits Chrome). Changeable at chrome://extensions/shortcuts.
     commands: {
       'toggle-autoapply': { suggested_key: { default: 'Ctrl+Q', mac: 'MacCtrl+Q' }, description: 'Turn Landed off or on in this tab' },
+      // The newest code for this site from my Gmail, into the code box (hard rule 5's exception: same rules).
+      'fetch-code': { suggested_key: { default: 'Ctrl+Shift+K', mac: 'MacCtrl+Shift+K' }, description: 'Fetch the verification code from Gmail into this page' },
     },
   },
 });

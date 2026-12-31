@@ -48,6 +48,26 @@ async function connections(tabId: number | undefined, resumeId: string): Promise
   ];
 }
 
+// What went into each upload box on this application, by file name (as stored: never renamed) and saved resume.
+function Uploaded({ run, resumes }: { run: RunState | null; resumes: ResumeEntry[] }) {
+  const ups = (run?.rows ?? []).filter((r) => r.type === 'file' && (r.status === 'filled' || r.status === 'review') && r.value);
+  if (!ups.length) return null;
+  const label = resumes.find((r) => r.id === run?.resumeId)?.label;
+  return (
+    <div className="uploaded" aria-label="Uploaded here">
+      <b>Uploaded here</b>
+      <ul className="checks">
+        {ups.map((r) => (
+          <li key={r.key} className="ok">
+            <span className="mark" aria-hidden>✓</span>
+            <span><b>{r.value}</b> <span className="muted">{r.field === 'transcript_file' ? 'transcript' : `resume${label ? ` “${label}”` : ''}`} · step {r.step}{r.status === 'review' ? ' · check it' : ''}</span></span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Connections({ tabId, resumeId }: { tabId: number | undefined; resumeId: string }) {
   const [checks, setChecks] = useState<Check[] | null>(null);
   const run = () => (setChecks(null), void connections(tabId, resumeId).then(setChecks));
@@ -441,6 +461,7 @@ function App() {
 
       <footer>
         <Connections tabId={tabId} resumeId={resumeId} />
+        <Uploaded run={run} resumes={resumes} />
       </footer>
     </main>
   );

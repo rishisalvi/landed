@@ -527,3 +527,38 @@ describe('Workday search lists: type, press Enter to search (outside any form), 
     expect(enters()).toBe(0);
   });
 });
+
+describe('checkboxes and radio choices a site draws itself (role=checkbox / role=radio)', () => {
+  it('a lone role=checkbox is found by its words and ticked', async () => {
+    document.body.innerHTML = `<div role="checkbox" aria-checked="false" tabindex="0" id="t">I agree to be contacted about other roles</div>`;
+    const t = document.getElementById('t')!;
+    t.addEventListener('click', () => t.setAttribute('aria-checked', String(t.getAttribute('aria-checked') !== 'true')));
+    const s = scan(document, () => true);
+    const f = s.fields.find((x) => x.type === 'checkbox')!;
+    expect(f.label).toMatch(/agree to be contacted/);
+    expect(await fillOne(s.els.get(f.id)!, { id: f.id, type: 'checkbox', value: 'yes' })).toMatchObject({ status: 'filled' });
+    expect(t.getAttribute('aria-checked')).toBe('true');
+  });
+  it('a role=radiogroup: one question with its options, the right one clicked', async () => {
+    document.body.innerHTML = `<p id="q">Are you authorized to work in the US?</p><div role="radiogroup" aria-labelledby="q">
+      <div role="radio" aria-checked="false" tabindex="0">Yes</div><div role="radio" aria-checked="false" tabindex="-1">No</div></div>`;
+    const radios = [...document.querySelectorAll('[role=radio]')];
+    radios.forEach((r) => r.addEventListener('click', () => radios.forEach((x) => x.setAttribute('aria-checked', String(x === r)))));
+    const s = scan(document, () => true);
+    const f = s.fields.find((x) => x.type === 'radio')!;
+    expect(f.label).toMatch(/authorized to work/);
+    expect(f.options).toEqual(['Yes', 'No']);
+    expect(await fillOne(s.els.get(f.id)!, { id: f.id, type: 'radio', value: 'Yes' })).toMatchObject({ status: 'filled' });
+    expect(radios[0]!.getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+describe('the code hotkey never reuses a saved code', () => {
+  it('code questions in any wording are recognised and never learned', async () => {
+    const { isCodeQuestion, learnable } = await import('@/rules/saved');
+    for (const q of ['Verification code', 'Enter the 6-digit code', 'Enter the code we sent to your email', 'Security code'])
+      expect(isCodeQuestion(q), q).toBe(true);
+    expect(isCodeQuestion('Zip code')).toBe(false);
+    expect(learnable({ label: 'Enter the code we sent to your email', type: 'text' }, '1111111')).toBe(false);
+  });
+});

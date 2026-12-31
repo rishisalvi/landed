@@ -6,7 +6,8 @@ import { clickNext, clickStart, expandSections, findNav, findStart, stepInfo } f
 import { clearMarks, mark, pulse } from '@/engine/outline';
 import { setCardStatus, showCard, type CardAction, type CardStatus } from '@/engine/card';
 import { looksLikeApplication } from '@/engine/autostart';
-import { idOf, labelOf, parsesResume, scan, visible } from '@/engine/scan';
+import { digitBoxes, idOf, labelOf, parsesResume, scan, visible } from '@/engine/scan';
+import { match } from '@/rules/match';
 import { isConfirmation } from '@/tracker/log';
 
 // SPEC §6: skip drafting when the page says AI-written answers are not allowed.
@@ -163,6 +164,21 @@ export default defineContentScript({
         case 'page/status':
           setCardStatus(msg.status);
           return true;
+        case 'page/code': {
+          // The code box I'm in, if it is one; else the page's own code box. Never any other box.
+          const s = scan(document);
+          const isCode = (el: Element) => {
+            const f = s.fields.find((x) => s.els.get(x.id) === el || digitBoxes(s.els.get(x.id)!).includes(el as HTMLInputElement));
+            return !!f && match(f, { adapter: f.hint })?.field === 'otp_code';
+          };
+          let at: Element | null = document.activeElement;
+          while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+          const field = s.fields.find((f) => match(f, { adapter: f.hint })?.field === 'otp_code');
+          const target = at && isCode(at) ? at : field ? s.els.get(field.id) : undefined;
+          if (!target) return { filled: false };
+          const out = await fillOne(target, { id: 'code', type: 'text', value: msg.code });
+          return { filled: out.status === 'filled' };
+        }
         case 'page/announce': // the worker lost track of frames (single-page apps navigate without reloading)
           if (!hostsBoard()) await browser.runtime.sendMessage({ type: 'content/ready' }).catch(() => {});
           return true;

@@ -2,7 +2,7 @@ import { handleAi } from '@/ai/worker';
 import { enableSite, pruneSites } from '@/engine/sites';
 import { onPageLoad, recordApplication } from '@/tracker/record';
 import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
-import { gmailStatus, cardStatus, fillOne, noteAnswer, toggleRun, maybeAutoStart, showMarks, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
+import { fetchCode, gmailStatus, cardStatus, fillOne, noteAnswer, toggleRun, maybeAutoStart, showMarks, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
 import { controlKey, framesKey, loadRun, runKey, type RunState } from '@/engine/state';
 import { loadProfile } from '@/profile/store';
 
@@ -32,10 +32,12 @@ export default defineBackground(() => {
 
   // Ctrl+Q: off and on again, in the tab I'm looking at.
   browser.commands.onCommand.addListener((command, tab) => {
-    if (command !== 'toggle-autoapply') return;
+    if (command !== 'toggle-autoapply' && command !== 'fetch-code') return;
     void (async () => {
       const id = tab?.id ?? (await browser.tabs.query({ active: true, currentWindow: true }))[0]?.id;
-      if (id !== undefined) await toggleRun(id);
+      if (id === undefined) return;
+      if (command === 'fetch-code') await fetchCode(id);
+      else await toggleRun(id);
     })();
   });
   browser.runtime.onMessage.addListener((raw, sender, sendResponse) => {

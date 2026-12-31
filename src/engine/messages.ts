@@ -49,6 +49,7 @@ export const ToContent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello') }),
   z.object({ type: z.literal('page/info') }),
   z.object({ type: z.literal('mail/read') }),
+  z.object({ type: z.literal('page/code'), code: z.string().regex(/^[A-Za-z0-9]{3,10}$/) }), // a one-time code from my Gmail, for the code box
   z.object({ type: z.literal('page/status'), status: z.object({ state: z.enum(['idle', 'running', 'paused', 'off', 'review', 'stopped']), text: z.string().max(300) }) }), // my open Gmail tab's inbox list, for a one-time code
   z.object({ type: z.literal('page/scan') }),
   z.object({ type: z.literal('page/fill'), items: z.array(FillItemSchema) }),

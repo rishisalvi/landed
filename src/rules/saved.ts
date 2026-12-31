@@ -38,9 +38,13 @@ export async function saveSavedAnswers(list: SavedAnswer[]): Promise<void> {
 // Learning my answers, so a question I answered once is filled next time (hard rule 2: the value is mine).
 // Only short answers to questions with no profile field, and never anything sensitive (rule 4) or per-job.
 const PER_JOB = new Set(['textarea', 'richtext', 'file']);
+// A one-time code question in any wording: its answers are never kept or reused (a code is good once).
+export const isCodeQuestion = (label: string) =>
+  match({ label })?.field === 'otp_code' || (/\b(code|pin|otp|passcode|token)\b/i.test(label) && /\b(verif\w*|security|one.?time|sent|enter|email|sms|text|digit|confirm\w*)\b/i.test(label));
+
 export function learnable(row: { label: string; type: string; field?: string }, value: string): boolean {
   const v = value.trim();
-  if (!v || v.length > 120 || PER_JOB.has(row.type) || !row.label.trim()) return false;
+  if (!v || v.length > 120 || PER_JOB.has(row.type) || !row.label.trim() || isCodeQuestion(row.label)) return false;
   if (row.field && (sensitivityOf(row.field) !== 'none' || row.field === 'otp_code')) return false;
   if (SENSITIVE_WORDS.test(normalize(row.label))) return false;
   const m = match({ label: row.label });

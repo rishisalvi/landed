@@ -459,7 +459,7 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
 
   let v: Value = picked?.rule.value ?? valueOf(m, f, ctx);
   // Nothing in my profile: my own answer from last time to this same question (never for sensitive ones).
-  if (blank(v) && sens === 'none') {
+  if (blank(v) && sens === 'none' && m.field !== 'otp_code') {
     const before = ctx.saved?.find((s) => normalize(s.question) === normalize(f.label));
     if (before) v = renderAnswer(before.answer, { company: ctx.company, role: ctx.role });
   }

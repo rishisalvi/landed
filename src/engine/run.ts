@@ -1,4 +1,4 @@
-import { learnable, rememberAnswers } from '@/rules/saved';
+import { isCodeQuestion, learnable, rememberAnswers } from '@/rules/saved';
 import { feedAccount, findCode, hintsFor, parseAtom, type Mail } from './otp';
 import { looksLikeApplication } from './autostart';
 import type { z } from 'zod';
@@ -59,7 +59,7 @@ async function context(state: RunState): Promise<ResolveCtx & { custom: CustomFi
   return {
     profile,
     resume: entry.resume,
-    saved: await loadSavedAnswers(),
+    saved: (await loadSavedAnswers()).filter((s) => !isCodeQuestion(s.question)), // a code saved before this rule is never typed again
     custom: profile.custom_fields,
     resumeFile: (await fileFor(state))?.name,
     transcriptFile: (await fileFor(state, 'transcript_file'))?.name,
@@ -200,7 +200,11 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
         for (const o of outcomes) {
           const row = s.rows.find((r) => r.step === step && r.frameId === frameId && r.fieldId === o.id);
           if (row && o.status !== 'filled') Object.assign(row, { status: o.status, reason: o.reason ?? o.status, value: undefined });
-          if (row?.type === 'file' && o.status === 'filled') uploaded.add(row.label);
+          if (row?.type === 'file' && o.status === 'filled') {
+            uploaded.add(row.label);
+            const sent = items.find((it) => it.id === o.id)?.file;
+            if (sent) row.value = sent.name; // the file exactly as I saved it, name unchanged
+          }
         }
       });
     }
@@ -422,26 +426,68 @@ export async function gmailStatus(): Promise<{ gmail: 'feed' | 'tab' | 'none'; a
   return { gmail: (await browser.tabs.query({ url: 'https://mail.google.com/*' }).catch(() => [])).length ? 'tab' : 'none', accounts: [] };
 }
 
+// One look in my Gmail for this site's code: the unread feeds, then any open Gmail tab's inbox list.
+async function mailCode(hints: string[]): Promise<{ code: string | null; reachable: boolean }> {
+  const feeds = await gmailFeeds();
+  for (const mails of feeds ?? []) {
+    const code = findCode(mails, hints);
+    if (code) return { code, reachable: true };
+  }
+  const tabs = await browser.tabs.query({ url: 'https://mail.google.com/*' }).catch(() => []);
+  for (const t of tabs) {
+    const mails = await browser.tabs.sendMessage(t.id!, { type: 'mail/read' }, { frameId: 0 }).then((r) => MailReply.parse(r)).catch(() => []);
+    const code = findCode(mails, hints);
+    if (code) return { code, reachable: true };
+  }
+  return { code: null, reachable: !!feeds || tabs.length > 0 };
+}
+
+// The code hotkey: the newest code for the site in this tab (waiting up to a minute for the email), typed into the
+// code box I'm in or the page's code box. Same rules as during a run: an email naming this site, from the last
+// 10 minutes, never saved. Progress shows on the page's card and the toolbar badge.
+export async function fetchCode(tabId: number) {
+  const say = (state: 'running' | 'paused' | 'review', text: string) =>
+    frames(tabId).then((ids) => ids[0] !== undefined && send(tabId, ids[0], { type: 'page/status', status: { state, text } })).catch(() => {});
+  const badge = (text: string) => browser.action.setBadgeText({ tabId, text }).catch(() => {});
+  const ids = await waitForFrames(tabId, 2000);
+  if (!ids.length) return;
+  const info = await send(tabId, ids[0]!, { type: 'page/info' }).then((r) => PageInfo.parse(r)).catch(() => null);
+  if (!info) return;
+  const s = await loadRun(tabId);
+  const host = (() => { try { return new URL(info.url).host; } catch { return ''; } })();
+  const hints = hintsFor({ host, company: info.job.company ?? s?.page?.job.company, ats: info.ats });
+  await badge('…');
+  await say('running', 'Looking in your Gmail for this site’s code…');
+  for (const end = Date.now() + 60_000; Date.now() < end; await sleep(2500)) {
+    const { code, reachable } = await mailCode(hints);
+    if (!reachable) {
+      await badge('');
+      return say('paused', 'Not signed in to Gmail in Chrome (and no Gmail tab open): type the code yourself.');
+    }
+    if (!code) continue;
+    for (const id of await frames(tabId)) {
+      const r = await send(tabId, id, { type: 'page/code', code }).catch(() => null);
+      if ((r as { filled?: boolean } | null)?.filled) {
+        await badge('✓');
+        setTimeout(() => void badge(''), 4000);
+        return say('review', 'Code entered from your Gmail. Check it, then continue yourself.');
+      }
+    }
+    await badge('');
+    return say('paused', 'Found the code, but no code box on this page. Click into the box and press the key again.');
+  }
+  await badge('');
+  return say('paused', 'No code from this site in your Gmail in the last 10 minutes. Press the key again once it arrives.');
+}
+
 // Up to 90 s for the email to arrive. No Gmail tab, Stop, or Pause: no code (the field is then left to me).
 async function codeFromMail(tabId: number, state: RunState): Promise<string | null> {
   const hints = hintsFor({ host: state.startHost, company: state.page?.job.company, ats: state.page?.ats });
   for (const end = Date.now() + 90_000; Date.now() < end; await sleep(2500)) {
     if (await control(tabId)) return null;
-    // 1. Gmail's unread feeds, fetched together.
-    const feeds = await gmailFeeds();
-    const reachable = !!feeds;
-    for (const mails of feeds ?? []) {
-      const code = findCode(mails, hints);
-      if (code) return code;
-    }
-    // 2. An open Gmail tab's inbox list (also sees mail I've already opened), read in place.
-    const tabs = await browser.tabs.query({ url: 'https://mail.google.com/*' }).catch(() => []);
-    for (const t of tabs) {
-      const mails = await browser.tabs.sendMessage(t.id!, { type: 'mail/read' }, { frameId: 0 }).then((r) => MailReply.parse(r)).catch(() => []);
-      const code = findCode(mails, hints);
-      if (code) return code;
-    }
-    if (!reachable && !tabs.length) return null; // not signed in to Gmail and no Gmail tab: nothing to wait for
+    const { code, reachable } = await mailCode(hints);
+    if (code) return code;
+    if (!reachable) return null; // not signed in to Gmail and no Gmail tab: nothing to wait for
   }
   return null;
 }

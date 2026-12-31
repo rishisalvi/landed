@@ -67,6 +67,8 @@ Optional: to use Claude drafting, add a key in **Options → Claude** and click 
 
 **Ctrl+Q** (on a Mac, **Control+Q**, not Command+Q) turns Landed off and on in the current tab: off pauses so you can change things by hand, on carries on, or starts filling if nothing is running. The current key is shown in the side panel and in **Options → Rules**. To change it, click **Change key** there, or open `chrome://extensions/shortcuts`, find Landed, and type a new key.
 
+**Ctrl+Shift+K** (Mac: **Control+Shift+K**) fetches the verification code for the site you're on from your Gmail and types it into the code box. It waits up to a minute for the email to arrive. It uses the same rules as during a run: the email must name the site and be from the last 10 minutes, and the code is never saved.
+
 ### What it answers for you
 
 - Your profile: name, contact, links, education, work history (role descriptions as bullets; past-job locations and degree dates only when required), work authorization and sponsorship as saved, demographics as saved.

@@ -146,7 +146,7 @@ export const FIELDS: FieldDef[] = [
   f('government_id', 'SSN or government ID', [/\bsocial security\b/, /\bssn\b/, /\bnational (id|insurance)\b/, /\bgovernment (issued )?id\b/, /\bpassport number\b/, /\bdrivers? licen[cs]e number\b/, /\btax id\b/], { sensitivity: 'left_to_you', scope: 'any' }),
   f('password', 'Password', [/^(?!.*\bone time\b).*\bpassword\b/, /^(?!.*\bone time\b).*\bpasscode\b/], { sensitivity: 'left_to_you', scope: 'any' }),
   // A one-time code from my email (the one exception to rule 5, my call 2026-12-29): never learned or saved.
-  f('otp_code', 'Verification code', [/\b(verification|security|confirmation|one time|access|login|sign in|email|sms|\d digit) (code|pin|passcode|password)\b/, /^(enter )?(the |your )?(code|otp|one time code)$/, /\botp\b/], { scope: 'any', autocomplete: ['one-time-code'] }),
+  f('otp_code', 'Verification code', [/\b(verification|security|confirmation|one time|access|login|sign in|email|sms|\d digit) (code|pin|passcode|password)\b/, /^(enter )?(the |your )?(code|otp|one time code)$/, /\botp\b/, /\b(enter|type|paste) (in )?(the |your )?(\d+ (digit|character) )?code\b/, /\bcode (we |that was )?(sent|emailed|texted)\b/, /\bverify\b.*\bcode\b/], { scope: 'any', autocomplete: ['one-time-code'] }),
 
   // Files and long answers
   f('resume_file', 'Resume', [

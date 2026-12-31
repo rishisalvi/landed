@@ -174,6 +174,14 @@ function choiceLabel(input: HTMLInputElement): string {
 }
 
 export function readValue(el: Element, type: ControlType): string | string[] | null {
+  if (isAriaChoice(el) && (type === 'radio' || type === 'checkbox')) {
+    const members = ariaChoices(el);
+    if (type === 'radio' || members.length > 1) {
+      const on = members.filter(ariaOn).map(ariaText);
+      return type === 'radio' ? (on[0] ?? null) : on;
+    }
+    return ariaOn(el) ? 'checked' : null;
+  }
   switch (type) {
     case 'radio': {
       if (el instanceof HTMLButtonElement) return clean(toggleButtons(el).find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent) || null;
@@ -240,6 +248,22 @@ const DATE_FORMAT = /\b(MM|DD)[/.-](DD|MM)[/.-](YYYY|YY)\b|\bYYYY[/.-]MM[/.-]DD\
 
 // "Select…", "Choose an option"; not "Pick date…" (a date box takes typed text).
 const PICKER = /^\s*(select|choose|pick|start typing)\b(?!.*\b(date|day|time|month|year)s?\b)/i;
+
+// Checkboxes and radio choices a site draws itself (<div role="checkbox" aria-checked>): their group and words.
+export const isAriaChoice = (el: Element) => !(el instanceof HTMLInputElement) && /^(radio|checkbox|switch)$/.test(el.getAttribute('role') ?? '');
+export function ariaChoices(el: Element): HTMLElement[] {
+  const role = el.getAttribute('role') === 'radio' ? 'radio' : 'checkbox';
+  const group = el.closest(role === 'radio' ? '[role=radiogroup], [role=group], fieldset' : '[role=group], fieldset') ?? (role === 'radio' ? el.parentElement?.parentElement : null);
+  const members = group ? [...group.querySelectorAll<HTMLElement>(`[role=${role}]${role === 'checkbox' ? ', [role=switch]' : ''}`)].filter((m) => !(m instanceof HTMLInputElement)) : [];
+  return members.length > 1 ? members : [el as HTMLElement];
+}
+export function ariaText(el: Element): string {
+  const by = el.getAttribute('aria-labelledby');
+  const named = by ? clean(by.split(/\s+/).map((id) => byId(el, id)?.textContent ?? '').join(' ')) : '';
+  const forLabel = el.id ? rootOf(el).querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+  return named || clean(el.getAttribute('aria-label')) || clean(el.textContent) || (forLabel ? textOf(forLabel) : '') || clean(el.nextElementSibling?.textContent);
+}
+const ariaOn = (el: Element) => el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true';
 
 function controlType(el: Element): ControlType | null {
   const role = el.getAttribute('role');
@@ -431,6 +455,17 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
 
   for (const el of all) {
     if (consumed.has(el)) continue;
+    if (isAriaChoice(el)) {
+      if (!isVisible(el) || el.getAttribute('aria-disabled') === 'true') continue;
+      const members = ariaChoices(el);
+      members.forEach((m) => consumed.add(m));
+      const type: ControlType = el.getAttribute('role') === 'radio' ? 'radio' : 'checkbox';
+      if (members.length > 1 || type === 'radio') {
+        const group = el.closest('[role=radiogroup], [role=group], fieldset') ?? members[0]!.parentElement?.parentElement ?? undefined;
+        push(members[0]!, type, group ?? undefined, { options: members.map(ariaText) });
+      } else push(el, 'checkbox', undefined, ariaText(el) ? { label: ariaText(el) } : {});
+      continue;
+    }
     const type = controlType(el);
     if (!type) continue;
     const input = el as HTMLInputElement;
