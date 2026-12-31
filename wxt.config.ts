@@ -3,6 +3,9 @@ import { defineConfig } from 'wxt';
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-react'],
+  // The service worker is one file by necessity (MV3 workers can't load chunks later) and holds the
+  // Claude SDK, about 700 kB. It loads from disk, so the web-page 500 kB warning doesn't apply.
+  vite: () => ({ build: { chunkSizeWarningLimit: 800 } }),
   manifest: {
     name: 'Landed',
     description: 'Fills job applications from your local profile and stops before submit.',
