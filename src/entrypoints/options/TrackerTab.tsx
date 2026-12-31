@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { loadApplications, saveApplications, STATUSES, toCsv, type Application } from '@/tracker/log';
+import { BADGE_LIST, progress } from '@/tracker/xp';
 import { Icon } from './icons';
 
 // The application log: search, edit status and notes, see the answers given, export CSV.
@@ -31,7 +32,21 @@ export function TrackerTab() {
     URL.revokeObjectURL(a.href);
   };
 
+  const p = progress(apps, new Date().toLocaleDateString('en-CA'));
+  const all = [...BADGE_LIST, { id: 'interview', name: 'Boss fight', at: 0 }, { id: 'offer', name: 'Landed it', at: 0 }];
   return (
+    <>
+    <fieldset>
+      <legend>Level {p.level} · {p.xp} XP{p.streak ? ` · ${p.streak}-day streak` : ''}</legend>
+      <div className="badges" aria-label="Badges">
+        {all.map((b) => {
+          const got = p.badges.some((x) => x.id === b.id);
+          const how = b.at ? `${b.at} application${b.at === 1 ? '' : 's'}` : b.id === 'offer' ? 'an offer' : 'an interview';
+          return <span key={b.id} className={`badge-pip ${got ? 'got' : 'locked'}`} title={got ? `Earned: ${how}` : `Locked: ${how}`}>{got ? '★' : '☆'} {b.name}</span>;
+        })}
+      </div>
+      <p className="note">100 XP an application, 250 with an interview, 750 with an offer. Change a status below as you hear back.</p>
+    </fieldset>
     <fieldset>
       <legend>Applications ({apps.length})</legend>
       <div className="row">
@@ -70,5 +85,6 @@ export function TrackerTab() {
         </details>
       ))}
     </fieldset>
+    </>
   );
 }

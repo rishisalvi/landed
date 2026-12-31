@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ask, describeReply as describe, PageInfo } from '@/engine/messages';
 import { loadRun, runKey, type Row, type RunState } from '@/engine/state';
 import { loadProfile } from '@/profile/store';
+import { progress } from '@/tracker/xp';
 import type { ResumeEntry } from '@/profile/schema';
 import { sensitivityOf } from '@/rules/fields';
 import { tokens } from '@/rules/normalize';
@@ -108,6 +109,48 @@ function RowView({ row, tabId, tone }: { row: Row; tabId: number; tone?: string 
   );
 }
 
+// Level, XP and streak from my application log (src/tracker/xp.ts); updates as I apply.
+function PlayerBar() {
+  const [apps, setApps] = useState<Application[]>([]);
+  useEffect(() => {
+    const load = () => void loadApplications().then(setApps).catch(() => {});
+    load();
+    const on = (c: Record<string, unknown>) => 'applications' in c && load();
+    browser.storage.local.onChanged.addListener(on);
+    return () => browser.storage.local.onChanged.removeListener(on);
+  }, []);
+  const p = progress(apps, new Date().toLocaleDateString('en-CA'));
+  const filled = Math.round((p.into / p.need) * 10);
+  return (
+    <div className="player" title={p.next ? `Next badge: ${p.next.name}, ${p.next.left} more application${p.next.left === 1 ? '' : 's'}` : 'Every badge earned'}>
+      <span className="lv">LV {p.level}</span>
+      <span className="xpbar" role="progressbar" aria-label="XP to next level" aria-valuemin={0} aria-valuemax={p.need} aria-valuenow={p.into}>
+        {Array.from({ length: 10 }, (_, i) => <i key={i} className={i < filled ? 'on' : ''} />)}
+      </span>
+      <span className="muted">{p.into}/{p.need} XP</span>
+      {p.streak > 0 && <span className="streak">{p.streak}d streak</span>}
+    </div>
+  );
+}
+
+// This page as a quest: answered fields out of the ones that count (skipped ones don't).
+function QuestBar({ rows }: { rows: Row[] }) {
+  const counted = rows.filter((r) => r.status !== 'skipped' || r.flag);
+  const done = counted.filter((r) => (r.status === 'filled' || r.status === 'review') && !r.flag).length;
+  if (!counted.length) return null;
+  const n = Math.min(counted.length, 20);
+  const on = Math.round((done / counted.length) * n);
+  return (
+    <div className="quest">
+      <span className="lv">Quest</span>
+      <span className="xpbar" role="progressbar" aria-label="Fields answered" aria-valuemin={0} aria-valuemax={counted.length} aria-valuenow={done}>
+        {Array.from({ length: n }, (_, i) => <i key={i} className={i < on ? 'on' : ''} />)}
+      </span>
+      <span className="muted">{done}/{counted.length}</span>
+    </div>
+  );
+}
+
 function Status({ run }: { run: RunState }) {
   const step = Math.max(run.steps.length, 1);
   if (run.appliedId) return <div className="banner good"><Icon name="checkCircle" size={18} /><div><strong>Recorded as applied.</strong> See Settings → Tracker.</div></div>;
@@ -119,8 +162,9 @@ function Status({ run }: { run: RunState }) {
         <div className="banner good">
           <Icon name="checkCircle" size={18} />
           <div>
+            <span className="stage">Stage clear</span>
             <h2 className="ready">Ready for your review</h2>
-            <p>Check every value below and on the page, then submit it yourself. Landed never submits.</p>
+            <p>Check every value below and on the page, then submit it yourself. Landed never submits. Mark it applied for +100 XP.</p>
           </div>
         </div>
       );
@@ -228,6 +272,7 @@ function App() {
         <h1><Logo /> Landed</h1>
         <button type="button" className="ghost icon-btn" onClick={settings} title="Profile, resumes, rules, Claude, tracker"><Icon name="gear" /> Settings</button>
       </header>
+      <PlayerBar />
 
       {page ? (
         <section className="job card">
@@ -312,6 +357,7 @@ function App() {
               <Icon name="clipboard" /> Mark as applied
             </button>
           )}
+          {run.rows.length > 0 && <QuestBar rows={run.rows} />}
           {run.rows.length > 0 && (
             <div className="chips">
               {counts.map((c) => <span key={c.title} className={`chip ${c.tone}`}><b>{c.n}</b> {c.title.toLowerCase()}</span>)}

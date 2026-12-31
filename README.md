@@ -19,6 +19,7 @@
 - **Moves step to step** and stops on the review page. It clicks Next only when it's sure the button means Next.
 - **Stays out of your way.** A small tab sits folded on the edge of the page. Fields you're typing in are left alone, and **Ctrl+Q** turns it off and on.
 - **Leaves you the hard parts.** Passwords, CAPTCHAs, signatures, legal attestations and government IDs are always left to you, along with anything it isn't sure of, listed under **Needs you**.
+- **Plays like a game.** Every application earns XP toward your next level, with a daily streak, a quest bar for each page, and badges in the Tracker. It's all worked out from your own log, in your browser.
 - **Claude drafts on request.** Open questions can be drafted from your own facts. Nothing reaches the page until you click **Insert**.
 
 ### Privacy
