@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ask, describeReply as describe, PageInfo } from '@/engine/messages';
+import { ask, PageInfo } from '@/engine/messages';
 import { loadRun, runKey, type Row, type RunState } from '@/engine/state';
-import { loadProfile } from '@/profile/store';
+import { loadProfile, TRANSCRIPT_ID } from '@/profile/store';
+import { loadKey } from '@/ai/settings';
 import { progress } from '@/tracker/xp';
 import type { ResumeEntry } from '@/profile/schema';
 import { sensitivityOf } from '@/rules/fields';
@@ -19,9 +20,52 @@ import { findDuplicate, loadApplications, type Application } from '@/tracker/log
 const pinned = Number(new URLSearchParams(location.search).get('tab')) || undefined;
 const activeTab = async () => pinned ?? (await browser.tabs.query({ active: true, currentWindow: true }))[0]?.id;
 
-async function greet(tabId: number | undefined): Promise<string[]> {
-  const worker = describe(await ask({ type: 'hello', from: 'sidepanel' }));
-  return [worker, tabId === undefined ? 'No active tab' : describe(await ask({ type: 'hello/tab', tabId }))];
+type Check = { name: string; ok: boolean | null; note: string };
+
+// Everything Landed leans on, checked only when the Connections list is opened (nothing runs in the background).
+async function connections(tabId: number | undefined, resumeId: string): Promise<Check[]> {
+  const okReply = (r: Promise<{ ok: boolean }>) => r.then((x) => x.ok, () => false);
+  const [worker, page, profile, files, key, gmail] = await Promise.all([
+    okReply(ask({ type: 'hello', from: 'sidepanel' })),
+    tabId === undefined ? Promise.resolve(false) : okReply(ask({ type: 'hello/tab', tabId })),
+    loadProfile().catch(() => null),
+    browser.storage.local.get([`resumeFile:${resumeId}`, `resumeFile:${TRANSCRIPT_ID}`]),
+    loadKey().catch(() => ''),
+    ask({ type: 'gmail/check' }).then((r) => (r as { gmail?: string }).gmail ?? 'none', () => 'none'),
+  ]);
+  const v = (ok: boolean, yes: string, no: string, optional = false): Pick<Check, 'ok' | 'note'> => ({ ok: ok ? true : optional ? null : false, note: ok ? yes : no });
+  return [
+    { name: 'Internet', ...v(navigator.onLine, 'Online', 'Offline: Claude and Gmail codes won’t work') },
+    { name: 'Landed', ...v(worker, 'Running', 'Not responding: reload it at chrome://extensions') },
+    { name: 'This page', ...v(page, 'Connected', 'Not connected: reload the page') },
+    { name: 'Profile', ...v(!!profile?.contact?.email, 'Loaded', 'Missing: Settings → Import / export') },
+    { name: 'Resume PDF', ...v(!!resumeId && !!files[`resumeFile:${resumeId}`], 'Attached', 'Not attached: Settings → Resumes') },
+    { name: 'Transcript', ...v(!!files[`resumeFile:${TRANSCRIPT_ID}`], 'Attached', 'None (optional): Settings → Resumes', true) },
+    { name: 'Claude API', ...v(!!key, 'Key saved', 'No key (optional): Settings → Claude', true) },
+    { name: 'Gmail codes', ...v(gmail !== 'none', gmail === 'feed' ? 'Signed in' : 'Gmail tab open', 'Not signed in (optional): sign in to Gmail in Chrome', true) },
+  ];
+}
+
+function Connections({ tabId, resumeId }: { tabId: number | undefined; resumeId: string }) {
+  const [checks, setChecks] = useState<Check[] | null>(null);
+  const run = () => (setChecks(null), void connections(tabId, resumeId).then(setChecks));
+  const bad = checks?.filter((c) => c.ok === false).length ?? 0;
+  return (
+    <details onToggle={(e) => (e.currentTarget.open && !checks ? run() : undefined)}>
+      <summary>Connections{checks && (bad ? ` · ${bad} need${bad === 1 ? 's' : ''} you` : ' · all good')}</summary>
+      {checks ? (
+        <ul className="checks">
+          {checks.map((c) => (
+            <li key={c.name} className={c.ok ? 'ok' : c.ok === false ? 'bad' : 'opt'}>
+              <span className="mark" aria-hidden>{c.ok ? '✓' : c.ok === false ? '✗' : '–'}</span>
+              <b>{c.name}</b> <span className="muted">{c.note}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="muted">Checking…</p>}
+      <button type="button" className="link" onClick={run}>Check again</button>
+    </details>
+  );
 }
 
 // Every site is granted at install (SPEC §7). A tab opened before Landed was installed or reloaded has no
@@ -199,7 +243,6 @@ function App() {
     return () => browser.storage.local.onChanged.removeListener(check);
   }, [resumeId]);
   const [run, setRun] = useState<RunState | null>(null);
-  const [hello, setHello] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [dup, setDup] = useState<Application | undefined>();
 
@@ -207,7 +250,6 @@ function App() {
     const load = async () => {
       const id = await activeTab();
       setTabId(id);
-      void greet(id).then(setHello);
       const profile = await loadProfile().catch(() => null);
       setHasProfile(!!profile?.contact?.email);
       setResumes(profile?.resumes ?? []);
@@ -258,7 +300,6 @@ function App() {
     if (on) void ask({ type: 'run/marks', tabId });
     else void browser.tabs.sendMessage(tabId, { type: 'page/clear' }).catch(() => {});
   };
-  const sayHello = () => void greet(tabId).then(setHello);
   const settings = () => void browser.runtime.openOptionsPage();
 
   const running = run?.status === 'running';
@@ -390,11 +431,7 @@ function App() {
       )}
 
       <footer>
-        <details>
-          <summary>Troubleshooting</summary>
-          <ul>{hello.map((l) => <li key={l}>{l}</li>)}</ul>
-          <button type="button" className="link" onClick={sayHello}>Check connection again</button>
-        </details>
+        <Connections tabId={tabId} resumeId={resumeId} />
       </footer>
     </main>
   );

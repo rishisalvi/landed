@@ -19,8 +19,9 @@ test('side panel, options, worker and content script say hello', async () => {
 
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extId}/sidepanel.html`);
-  await panel.getByText('Troubleshooting').click();
-  await expect(panel.getByText('Worker says hello')).toBeVisible();
+  await panel.getByText('Connections').click();
+  await expect(panel.locator('.checks li.ok', { hasText: 'Landed' })).toContainText('Running');
+  await expect(panel.locator('.checks li', { hasText: 'Gmail codes' })).toBeVisible();
 
   // The panel is a tab here, so pick the job tab explicitly instead of "active tab".
   const tabId = await tabIdFor(panel, JOB_URL);

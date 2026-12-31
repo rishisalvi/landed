@@ -1,5 +1,5 @@
 import { learnable, rememberAnswers } from '@/rules/saved';
-import { findCode, hintsFor, parseAtom } from './otp';
+import { findCode, hintsFor, parseAtom, type Mail } from './otp';
 import { looksLikeApplication } from './autostart';
 import type { z } from 'zod';
 import type { CustomField } from '@/profile/schema';
@@ -390,19 +390,30 @@ async function learnMine(tabId: number) {
   await rememberAnswers(learned).catch(() => {});
 }
 
+// Gmail's unread feed for my first three signed-in accounts: no tab needed, nothing shown. null: not signed in.
+async function gmailFeeds(): Promise<Mail[][] | null> {
+  const xmls = await Promise.all([0, 1, 2].map((n) =>
+    fetch(`https://mail.google.com/mail/u/${n}/feed/atom`, { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).catch(() => '')));
+  const feeds = xmls.filter((x) => /<feed\b/.test(x)).map(parseAtom);
+  return feeds.length ? feeds : null;
+}
+
+// For the panel's Connections list: how a code could be read right now. Reads no mail content out.
+export async function gmailStatus(): Promise<'feed' | 'tab' | 'none'> {
+  if (await gmailFeeds()) return 'feed';
+  return (await browser.tabs.query({ url: 'https://mail.google.com/*' }).catch(() => [])).length ? 'tab' : 'none';
+}
+
 // Up to 90 s for the email to arrive. No Gmail tab, Stop, or Pause: no code (the field is then left to me).
 async function codeFromMail(tabId: number, state: RunState): Promise<string | null> {
   const hints = hintsFor({ host: state.startHost, company: state.page?.job.company, ats: state.page?.ats });
   for (const end = Date.now() + 90_000; Date.now() < end; await sleep(2500)) {
     if (await control(tabId)) return null;
-    // 1. Gmail's unread feed for my first three signed-in accounts: no tab needed, nothing shown.
-    let reachable = false;
-    for (const n of [0, 1, 2]) {
-      const xml = await fetch(`https://mail.google.com/mail/u/${n}/feed/atom`, { credentials: 'include', cache: 'no-store' })
-        .then((r) => (r.ok ? r.text() : '')).catch(() => '');
-      if (!/<feed\b/.test(xml)) continue; // signed out, or no such account
-      reachable = true;
-      const code = findCode(parseAtom(xml), hints);
+    // 1. Gmail's unread feeds, fetched together.
+    const feeds = await gmailFeeds();
+    const reachable = !!feeds;
+    for (const mails of feeds ?? []) {
+      const code = findCode(mails, hints);
       if (code) return code;
     }
     // 2. An open Gmail tab's inbox list (also sees mail I've already opened), read in place.

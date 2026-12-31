@@ -181,6 +181,7 @@ export default defineContentScript({
     if (window === window.top) {
       const act = (action: CardAction) => void browser.runtime.sendMessage({ type: 'content/card', action }).catch(() => {});
       const check = async () => {
+        if (!document.querySelector('input, select, textarea, [role="combobox"], [contenteditable="true"]')) return false; // no form yet: skip the scan
         if (!hostsBoard() && !looksLikeApplication(scan(document).fields, adapter().id)) return false;
         const r = (await browser.runtime.sendMessage({ type: 'content/card', action: 'hello' }).catch(() => null)) as { show?: boolean; status?: CardStatus } | null;
         if (!r?.show) return true;
@@ -189,8 +190,12 @@ export default defineContentScript({
         return true;
       };
       // Forms often render after load, and single-page sites change pages without reloading: look again for a while.
-      let tries = 0;
-      const timer = setInterval(() => void check().then((found) => (found || ++tries > 20) && clearInterval(timer)), 1500);
+      let tries = 0, done = false;
+      const tick = () => void (!done && !document.hidden && check().then((found) => (found || ++tries > 20) && stop()));
+      const timer = setInterval(tick, 1500);
+      const stop = () => ((done = true), clearInterval(timer), document.removeEventListener('visibilitychange', tick));
+      document.addEventListener('visibilitychange', tick);
+      tick();
     }
     // My own answers (real changes, not ours) on a page a run has read: the worker keeps the ones to questions it
     // left to me, to fill them next time. Never sent from pages no run has scanned.

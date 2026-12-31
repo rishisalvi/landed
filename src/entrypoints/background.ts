@@ -2,7 +2,7 @@ import { handleAi } from '@/ai/worker';
 import { enableSite, pruneSites } from '@/engine/sites';
 import { onPageLoad, recordApplication } from '@/tracker/record';
 import { ContentHello, ToWorker, type WorkerReply } from '@/engine/messages';
-import { cardStatus, fillOne, noteAnswer, toggleRun, maybeAutoStart, showMarks, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
+import { gmailStatus, cardStatus, fillOne, noteAnswer, toggleRun, maybeAutoStart, showMarks, onTopFrameReady, pauseRun, quickRule, recoverRuns, registerFrame, resumeRun, startRun, stopRun } from '@/engine/run';
 import { controlKey, framesKey, loadRun, runKey, type RunState } from '@/engine/state';
 import { loadProfile } from '@/profile/store';
 
@@ -60,6 +60,8 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
   switch (msg.type) {
     case 'hello':
       return { ok: true, from: 'worker' };
+    case 'gmail/check':
+      return { ok: true, gmail: await gmailStatus() };
     case 'hello/tab':
       // The page itself first, then any frame: embedded application forms run only inside their iframe.
       for (const opts of [{ frameId: 0 }, {}]) {

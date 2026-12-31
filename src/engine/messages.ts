@@ -7,6 +7,7 @@ const tabId = z.number().int();
 export const ToWorker = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello'), from: z.enum(['sidepanel', 'options']) }),
   z.object({ type: z.literal('hello/tab'), tabId }),
+  z.object({ type: z.literal('gmail/check') }),
   z.object({ type: z.literal('content/ready') }),
   z.object({ type: z.literal('content/card'), action: z.enum(['hello', 'fill', 'toggle', 'panel']) }), // the on-page card
   z.object({ type: z.literal('content/answered'), label: z.string().max(300), fieldType: z.string().max(20), value: z.string().max(500) }),
@@ -123,8 +124,5 @@ export type WorkerReply =
   | { ok: false; error: string; [k: string]: unknown };
 
 export const ask = (msg: ToWorker) => browser.runtime.sendMessage(msg) as Promise<WorkerReply>;
-
-export const describeReply = (r: WorkerReply) =>
-  !r.ok ? r.error : 'from' in r ? 'Worker says hello' : 'content' in r ? `Page says hello from ${(r.content as ContentHello).url}` : 'OK';
 
 export const MailReply = z.array(z.object({ from: z.string().max(500), subject: z.string().max(1000), snippet: z.string().max(2000), time: z.number().or(z.nan()) })).max(30);
