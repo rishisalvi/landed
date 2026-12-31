@@ -37,7 +37,7 @@ export const FIELDS: FieldDef[] = [
   f('full_name', 'Full name', [/^(your )?(full )?(legal )?(full )?name$/, /^full legal name$/, /^name first and last$/], { autocomplete: ['name'] }),
   f('middle_name', 'Middle name', [/^(legal )?middle name( legal)?$/, /^middle$/], { autocomplete: ['additional-name'] }),
   f('preferred_name', 'Preferred name', [/\bpreferred (first )?name\b/, /\bnickname\b/, /\bname you (prefer|go by)\b/], { autocomplete: ['nickname'] }),
-  f('email', 'Email', [/^(confirm |re ?enter )?(your )?e ?mail( address)?$/, /^(personal |preferred )e ?mail/], { autocomplete: ['email'] }),
+  f('email', 'Email', [/^(confirm |re ?enter |re ?type |retype |verify |repeat )?(your )?e ?mail( address)?( again| confirmation| \(?(confirm|again|repeat)\)?)?$/, /^(please )?(confirm|re ?enter|re ?type|retype|verify|repeat) (your )?e ?mail( address)?\b(?!.*\bcode\b)/, /^(personal |preferred )e ?mail/], { autocomplete: ['email'] }),
   f('phone', 'Phone', [/^(your )?(mobile |cell |primary |home )?(phone|telephone|mobile|cell)( number| no)?$/, /^phone number primary$/], { autocomplete: ['tel', 'tel-national'] }),
   f('phone_type', 'Phone type', [/\bphone (device )?type\b/, /\btype of phone\b/, /^device type$/]),
   f('phone_country_code', 'Phone country code', [/^(phone )?country (calling )?code$/, /^dial code$/], { autocomplete: ['tel-country-code'] }),
@@ -142,7 +142,7 @@ export const FIELDS: FieldDef[] = [
   // Legal, and things I always do myself (hard rule 5)
   f('criminal_history', 'Criminal history', [/\bconvicted\b/, /\bfelony\b/, /\bcriminal\b/, /\bmisdemeanor\b/], { sensitivity: 'legal' }),
   f('signature', 'Signature', [/\bsignature\b/, /\b(e ?sign|electronic(ally)? sign)/, /^sign (here|your name)/, /\btype your (full )?name to sign\b/], { sensitivity: 'left_to_you', scope: 'any' }),
-  f('attestation', 'Attestation', [/^i (certify|attest|acknowledge|agree|confirm|understand|have read)\b/, /\bterms (and|of) (conditions|service|use)\b/, /\bprivacy (policy|notice)\b/, /\bconsent\b/], { sensitivity: 'left_to_you', scope: 'any' }),
+  f('attestation', 'Attestation', [/\b(acknowledge?ments?|arbitration (agreement|policy|statement))\b/, /^i (certify|attest|acknowledge|agree|confirm|understand|have read)\b/, /\bterms (and|of) (conditions|service|use)\b/, /\bprivacy (policy|notice)\b/, /\bconsent\b/], { sensitivity: 'left_to_you', scope: 'any' }),
   f('government_id', 'SSN or government ID', [/\bsocial security\b/, /\bssn\b/, /\bnational (id|insurance)\b/, /\bgovernment (issued )?id\b/, /\bpassport number\b/, /\bdrivers? licen[cs]e number\b/, /\btax id\b/], { sensitivity: 'left_to_you', scope: 'any' }),
   f('password', 'Password', [/^(?!.*\bone time\b).*\bpassword\b/, /^(?!.*\bone time\b).*\bpasscode\b/], { sensitivity: 'left_to_you', scope: 'any' }),
   // A one-time code from my email (the one exception to rule 5, my call 2026-12-29): never learned or saved.

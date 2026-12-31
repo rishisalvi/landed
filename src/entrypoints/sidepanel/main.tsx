@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ask, PageInfo } from '@/engine/messages';
 import { loadRun, runKey, type Row, type RunState } from '@/engine/state';
-import { loadProfile, TRANSCRIPT_ID } from '@/profile/store';
+import { loadProfile, loadResumeFile, TRANSCRIPT_ID } from '@/profile/store';
 import { loadKey } from '@/ai/settings';
 import { progress } from '@/tracker/xp';
 import type { ResumeEntry } from '@/profile/schema';
@@ -48,6 +48,29 @@ async function connections(tabId: number | undefined, resumeId: string): Promise
   ];
 }
 
+// A bug report for a page Landed can't fill: its layout, sealed components opened, nothing I typed. To my clipboard only.
+function CopyStructure({ tabId }: { tabId: number }) {
+  const [done, setDone] = useState('');
+  const copy = async () => {
+    try {
+      const text = String(await browser.tabs.sendMessage(tabId, { type: 'page/structure' }, { frameId: 0 }));
+      await navigator.clipboard.writeText(text);
+      setDone('Copied. Paste it to whoever is fixing Landed.');
+    } catch { setDone('Couldn’t read this page. Reload it and try again.'); }
+  };
+  return (
+    <p className="muted">
+      <button type="button" className="link" onClick={() => void copy()}>Copy page structure</button> for a bug report. Use it before filling: it leaves out what you typed in boxes, but not choices shown as text. {done}
+    </p>
+  );
+}
+
+// The saved file itself (the one uploaded), opened in a new tab to check.
+async function openUploaded(id: string) {
+  const file = await loadResumeFile(id);
+  if (file) await browser.tabs.create({ url: URL.createObjectURL(file) });
+}
+
 // What went into each upload box on this application, by file name (as stored: never renamed) and saved resume.
 function Uploaded({ run, resumes }: { run: RunState | null; resumes: ResumeEntry[] }) {
   const ups = (run?.rows ?? []).filter((r) => r.type === 'file' && (r.status === 'filled' || r.status === 'review') && r.value);
@@ -60,7 +83,7 @@ function Uploaded({ run, resumes }: { run: RunState | null; resumes: ResumeEntry
         {ups.map((r) => (
           <li key={r.key} className="ok">
             <span className="mark" aria-hidden>✓</span>
-            <span><b>{r.value}</b> <span className="muted">{r.field === 'transcript_file' ? 'transcript' : `resume${label ? ` “${label}”` : ''}`} · step {r.step}{r.status === 'review' ? ' · check it' : ''}</span></span>
+            <span><button type="button" className="link" title="Open the uploaded file in a new tab" onClick={() => void openUploaded(r.field === 'transcript_file' ? TRANSCRIPT_ID : run!.resumeId)}><b>{r.value}</b></button> <span className="muted">{r.field === 'transcript_file' ? 'transcript' : `resume${label ? ` “${label}”` : ''}`} · step {r.step}{r.status === 'review' ? ' · check it' : ''}</span></span>
           </li>
         ))}
       </ul>
@@ -461,6 +484,7 @@ function App() {
 
       <footer>
         <Connections tabId={tabId} resumeId={resumeId} />
+        {tabId !== undefined && <CopyStructure tabId={tabId} />}
         <Uploaded run={run} resumes={resumes} />
       </footer>
     </main>

@@ -385,6 +385,19 @@ function dateFits(field: string, mine: string, question: string): boolean | null
   return ym >= from && ym <= to;
 }
 
+// Hard rule 5, second exception (2026-12-31): a required acknowledgment whose only answer accepts it.
+// Never a signature, a "true and complete" certification, or an opt-in (texts, marketing).
+const ACK = /\b(acknowledge?d?|accept(ed)?|agree[ds]?|understand|have read|i do)\b/i;
+const NOT_ACK = /\b(not|don'?t|decline|disagree|reject|consent|opt|texts?|sms|marketing|newsletter|true|accurate|complete|correct|sign\w*)\b/i;
+function acknowledgment(f: Field): string | null {
+  if (NOT_ACK.test(f.label.replace(/\backnowledge?ments?\b/gi, '')) && !/^(arbitration|gdpr|privacy)\b/i.test(f.label.trim())) return null;
+  if (!/acknowledg|arbitration|gdpr|privacy|have read|i understand/i.test(f.label) || /\bterms\b/i.test(f.label)) return null; // terms and conditions: a contract, left to me // an acknowledgment, not terms to sign up to
+  if (f.type === 'checkbox' && !f.options?.length) return ACK.test(f.label) ? 'checked' : null;
+  if (!['radio', 'checkbox', 'select', 'combobox'].includes(f.type)) return null;
+  const real = (f.options ?? []).filter((o) => o.trim() && !/^(select|choose|please select)\b/i.test(o.trim()));
+  return real.length === 1 && ACK.test(real[0]!) && !NOT_ACK.test(real[0]!) ? real[0]! : null;
+}
+
 const fill = (value: string | string[], m: FieldMatch, review = false, alternatives?: string[]): Decision => ({ kind: 'fill', value, review, evidence: m.evidence, ...(alternatives?.length ? { alternatives } : {}) });
 
 const LISTS = new Set(['select', 'combobox', 'typeahead', 'radio']);
@@ -426,6 +439,10 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     return required ? { kind: 'needs_user', reason: 'No confident match', pause: 'missing_required' } : { kind: 'skip', reason: 'No confident match', flag: true };
 
   const sens = sensitivityOf(m.field);
+  if (m.field === 'attestation' && f.required === 'yes') {
+    const ack = acknowledgment(f);
+    if (ack) return fill(ack, { ...m, evidence: 'Required acknowledgment: its only answer is to accept it. Read it before you submit' }, true);
+  }
   if (sens === 'left_to_you') return { kind: 'needs_user', reason: `${FIELD_BY_ID.get(m.field)!.label}: left to you`, pause: PAUSE[m.field] };
   if (NEVER_ANSWER.has(m.field)) return { kind: 'needs_user', reason: `${FIELD_BY_ID.get(m.field)!.label}: never answered automatically` };
   if (hasValue(f.currentValue) && !pickRule(ruleKey(m.field), ctx)?.rule.overwrite) {
@@ -485,6 +502,8 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     language_level: (x) => [x, 'Fluent'],
     // My answer, then my order (LinkedIn first), then the careers-site wordings sites use.
     how_did_you_hear: (x) => [x, ...ctx.profile.common_answers.how_did_you_hear_order, 'LinkedIn', 'LinkedIn Jobs'],
+    // Place search boxes (Ashby, Workday) often find nothing for "Cupertino, CA": then the city alone.
+    location: (x) => [x, ctx.profile.contact.address.city],
   };
   if (ORDERED[m.field] && typeof v === 'string' && LISTS.has(f.type)) {
     const tries = [...new Set(ORDERED[m.field]!(v).filter((x) => x.trim()))];

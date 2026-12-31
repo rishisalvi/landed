@@ -6,12 +6,36 @@ import { clickNext, clickStart, expandSections, findNav, findStart, stepInfo } f
 import { clearMarks, mark, pulse } from '@/engine/outline';
 import { setCardStatus, showCard, type CardAction, type CardStatus } from '@/engine/card';
 import { looksLikeApplication } from '@/engine/autostart';
-import { digitBoxes, idOf, labelOf, parsesResume, scan, visible } from '@/engine/scan';
+import { digitBoxes, idOf, labelOf, parsesResume, scan, shadowOf, visible } from '@/engine/scan';
 import { match } from '@/rules/match';
 import { isConfirmation } from '@/tracker/log';
 
 // SPEC §6: skip drafting when the page says AI-written answers are not allowed.
 const AI_BANNED = /\b(do not|don't|must not|may not|should not|cannot|can't|not (?:permitted|allowed) to|prohibit\w*(?: from)?|refrain from) (?:use|using|submit\w*)\b[^.]{0,60}\b(ai|a\.i\.|chatgpt|gpt|generative|artificial intelligence|llms?|large language models?)\b|\b(ai|chatgpt)[- ](?:generated|written|assisted) (?:answers|responses|content|applications)\b[^.]{0,40}\b(not (?:be )?(?:permitted|allowed|accepted)|prohibited|disqualif\w*)/i;
+
+// For a bug report: the page's markup with sealed components opened (as a <#shadow> child) and nothing I typed:
+// input values, scripts, styles and images are left out. Only copied to my clipboard by me.
+function structure(root: Element): string {
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'SVG', 'IMG', 'NOSCRIPT', 'IFRAME', 'LINK', 'META', 'AUTOAPPLY-CARD', 'AUTOAPPLY-OVERLAY']);
+  const out: string[] = [];
+  const walk = (n: Node, depth: number) => {
+    if (out.length > 20000) return;
+    if (n.nodeType === Node.TEXT_NODE) {
+      const t = (n.textContent ?? '').trim();
+      if (t && !(n.parentElement instanceof HTMLTextAreaElement)) out.push(`${' '.repeat(depth)}${t.slice(0, 200)}`);
+      return;
+    }
+    if (!(n instanceof Element) || SKIP.has(n.tagName.toUpperCase())) return;
+    const attrs = [...n.attributes].filter((a) => !/^(value|style|src|srcset|href|d|data-value|definition|configuration)$/i.test(a.name) && !a.name.startsWith('_ng'))
+      .map((a) => `${a.name}="${a.value.slice(0, 120).replace(/"/g, "'")}"`).join(' ');
+    out.push(`${' '.repeat(depth)}<${n.tagName.toLowerCase()}${attrs ? ' ' + attrs : ''}>`);
+    const sr = shadowOf(n);
+    if (sr) { out.push(`${' '.repeat(depth + 1)}<#shadow>`); sr.childNodes.forEach((c) => walk(c, depth + 2)); }
+    n.childNodes.forEach((c) => walk(c, depth + 1));
+  };
+  walk(root, 0);
+  return out.join('\n');
+}
 
 export default defineContentScript({
   matches: ['https://*/*', 'http://*/*'], // every site: job applications live anywhere
@@ -66,6 +90,8 @@ export default defineContentScript({
           return isGmail(location) ? readGmailList(document) : [];
         case 'page/info':
           return info();
+        case 'page/structure':
+          return structure(document.body);
         case 'page/scan': {
           stopped = false;
           const a = adapter();

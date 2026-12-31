@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.0 — 2026-12-31
+
+### Fixed
+- **Ashby: required questions treated as optional.** Ashby marks required questions only by styling, so the work-authorization and sponsorship Yes/No buttons, Location and others were skipped under "Only if required". Landed now reads that styling.
+- **Location search boxes** ("Cupertino, CA"): if the full answer finds nothing, Landed searches for the city alone.
+- **Confirm-email boxes** in more wordings ("Re-enter email", "Verify email address", "Email (confirm)", "Please confirm your email address").
+- **Side panel "Uploaded here"**: click a file name to open the exact file that was uploaded in a new tab.
+
+### Changed
+- **Required acknowledgments are ticked** (hard rule 5's second exception, dated 2026-12-31): Arbitration, GDPR or privacy-notice acknowledgments whose only answer is "I acknowledge / accept / have read". Each is flagged for you to read before you submit. Terms and Conditions, signatures, "everything here is true" certifications and opt-ins (texts, marketing) stay with you.
+
+### Added
+- **Copy page structure** in the side panel: for a page Landed can't fill, it copies the page's layout to your clipboard, including the inside of sealed components, without the values you typed. Use it before filling, and send it in a bug report.
+
 ## 1.4.0 — 2026-12-31
 
 ### Added

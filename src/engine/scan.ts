@@ -164,7 +164,14 @@ function sectionOf(el: Element, own?: Element): string | undefined {
 }
 
 const marked = (raw: string) => /\*|\(required\)/i.test(raw);
-const isReq = (el: Element) => (el as Ctl).required === true || el.getAttribute('aria-required') === 'true';
+// Required as the page marks it: the control, or its question's label styled required (Ashby: class "_required_x").
+const REQ_CLASS = /(^|[\s_-])required([\s_-]|$)/i;
+const isReq = (el: Element) => {
+  if ((el as Ctl).required === true || el.getAttribute('aria-required') === 'true') return true;
+  const entry = el.closest('fieldset, [class*=fieldEntry], [class*=field-entry], [data-field-path]');
+  const q = entry?.querySelector(':scope > label, :scope > legend, :scope > div > label, :scope > fieldset > label');
+  return !!q && REQ_CLASS.test(q.className);
+};
 
 const optionText = (o: HTMLOptionElement) => clean(o.textContent);
 

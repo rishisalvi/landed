@@ -592,3 +592,45 @@ describe('gender and other demographic lists: decline only when required, blank 
     expect(run(g('yes', { options: ['Male', 'Female', 'Decline to self-identify', 'I do not wish to answer'] }))).toMatchObject({ kind: 'fill', value: 'Decline to self-identify' });
   });
 });
+
+describe('confirm-email boxes in their usual wordings', () => {
+  it.each(['Confirm email', 'Confirm your email address', 'Re-enter email', 'Retype your email', 'Verify email address', 'Email confirmation', 'Email (confirm)', 'Repeat email address', 'Please confirm your email address'])('%s: my email', (label) => {
+    expect(match({ label })?.field).toBe('email');
+  });
+  it('not a code sent to my email', () => {
+    expect(match({ label: 'Confirm your email with the code we sent' })?.field).not.toBe('email');
+  });
+});
+
+describe('required acknowledgments (rule 5, second exception)', () => {
+  const ack = (label: string, options: string[] | undefined, required: 'yes' | 'no', type: FieldDescriptor['type'] = 'radio') => run(field(label, { type, required, ...(options ? { options } : {}) }));
+  it('required, only answer accepts it: ticked, flagged for me', () => {
+    expect(ack('Arbitration Acknowledgment:', ['I Acknowledge/Accept this Statement'], 'yes')).toMatchObject({ kind: 'fill', value: 'I Acknowledge/Accept this Statement', review: true });
+    expect(ack('GDPR Acknowledgement', ['I Acknowledge/Accept this Statement'], 'yes')).toMatchObject({ kind: 'fill' });
+    expect(ack('I acknowledge that I have read the privacy notice', undefined, 'yes', 'checkbox')).toMatchObject({ kind: 'fill', value: 'checked' });
+  });
+  it('optional: left to me', () => {
+    expect(ack('Arbitration Acknowledgment:', ['I Acknowledge/Accept this Statement'], 'no').kind).not.toBe('fill');
+  });
+  it('certifications, signatures and opt-ins: left to me', () => {
+    expect(ack('I certify that the information provided is true and complete', undefined, 'yes', 'checkbox').kind).not.toBe('fill');
+    expect(ack('Check Yes or No to indicate your agreement to receive text message updates', ['Yes - I consent to receiving text messages', 'No - I do not consent'], 'yes').kind).not.toBe('fill');
+  });
+});
+
+describe('Location search boxes', () => {
+  it('"Cupertino, CA", then the city alone when the list loads as I type', () => {
+    const c = ctx();
+    Object.assign(c.profile.contact.address, { city: 'Seattle', state: 'WA' });
+    const f = field('Location', { type: 'typeahead', required: 'yes' });
+    const d = resolve(f, match(f), c);
+    expect(d.kind).toBe('fill');
+    expect(d).toMatchObject({ value: 'Seattle, WA', alternatives: ['Seattle'] });
+  });
+});
+
+describe('terms and conditions stay with me', () => {
+  it('"you agree to our Terms and Conditions and Applicant Privacy Policy" is not ticked', () => {
+    expect(run(field('By selecting the checkbox, you agree to our Terms and Conditions and Applicant Privacy Policy.', { type: 'checkbox', required: 'yes' })).kind).not.toBe('fill');
+  });
+});
