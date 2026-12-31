@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.1.0 — 2026-12-30
+
+### Added
+- **Gmail account in Connections**: the Connections list shows which Gmail account you're signed in to, for example "Signed in (you@gmail.com)".
+- **Tracker**:
+  - status filters with counts (All, Applied, Interviewing, …);
+  - newest applications first;
+  - "Add one I applied to elsewhere", so those also count for XP and streaks.
+- **Saved answers**:
+  - a short explanation of how matching works;
+  - search, once you have more than three answers;
+  - a hint on an answer with no question, which can't be saved.
+
+### Changed
+- **Rules**:
+  - plain-word choices ("Always fill", "Only if required", "Ask me first", "Never fill");
+  - "Default (…)" shows what a question falls back to;
+  - an "Only rules I've set" filter;
+  - clearer column names;
+  - page options moved to their own section.
+- **Tracker text boxes**: saved when you leave the box instead of on every keystroke.
+- **Side panel**:
+  - waits for tab and URL changes to settle before reading the page again;
+  - never lets a slower, older read replace a newer one;
+  - stopped re-reading the whole resume PDF on unrelated saves.
+- **Gmail checks**: time out after 8 seconds instead of hanging.
+
 ## 1.0.0 — 2026-12-30
 
 The first release as **Landed**.

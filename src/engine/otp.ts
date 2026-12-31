@@ -48,6 +48,11 @@ export function findCode(mails: Mail[], hints: string[], now = Date.now()): stri
 const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const decode = (s: string) => s.replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos);/gi, (_, e: string) =>
   e[0] === '#' ? String.fromCodePoint(e[1]?.toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENTITY[e.toLowerCase()]!);
+// The account a feed belongs to, from its title ("Gmail - Inbox for name@gmail.com"). Shown only in my own panel.
+export function feedAccount(xml: string): string | null {
+  return /<title>[^<]*\bfor\s+([^\s<@]+@[^\s<]+)\s*<\/title>/.exec(xml)?.[1] ?? null;
+}
+
 export function parseAtom(xml: string): Mail[] {
   if (!/<feed\b/.test(xml)) return [];
   const tag = (block: string, name: string) => decode(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(block)?.[1]?.trim() ?? '');

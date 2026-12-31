@@ -31,7 +31,7 @@ async function connections(tabId: number | undefined, resumeId: string): Promise
     loadProfile().catch(() => null),
     browser.storage.local.get([`resumeFile:${resumeId}`, `resumeFile:${TRANSCRIPT_ID}`]),
     loadKey().catch(() => ''),
-    ask({ type: 'gmail/check' }).then((r) => (r as { gmail?: string }).gmail ?? 'none', () => 'none'),
+    ask({ type: 'gmail/check' }).then((r) => r as { gmail?: string; accounts?: string[] }, () => ({ gmail: 'none', accounts: [] })),
   ]);
   const v = (ok: boolean, yes: string, no: string, optional = false): Pick<Check, 'ok' | 'note'> => ({ ok: ok ? true : optional ? null : false, note: ok ? yes : no });
   return [
@@ -42,7 +42,9 @@ async function connections(tabId: number | undefined, resumeId: string): Promise
     { name: 'Resume PDF', ...v(!!resumeId && !!files[`resumeFile:${resumeId}`], 'Attached', 'Not attached: Settings → Resumes') },
     { name: 'Transcript', ...v(!!files[`resumeFile:${TRANSCRIPT_ID}`], 'Attached', 'None (optional): Settings → Resumes', true) },
     { name: 'Claude API', ...v(!!key, 'Key saved', 'No key (optional): Settings → Claude', true) },
-    { name: 'Gmail codes', ...v(gmail !== 'none', gmail === 'feed' ? 'Signed in' : 'Gmail tab open', 'Not signed in (optional): sign in to Gmail in Chrome', true) },
+    { name: 'Gmail codes', ...v(!!gmail.gmail && gmail.gmail !== 'none',
+      gmail.gmail === 'feed' ? `Signed in${gmail.accounts?.length ? ` (${gmail.accounts.join(', ')})` : ''}` : 'Gmail tab open',
+      'Not signed in (optional): sign in to Gmail in Chrome', true) },
   ];
 }
 
@@ -237,17 +239,20 @@ function App() {
   useEffect(() => {
     if (!resumeId) return;
     const k = `resumeFile:${resumeId}`;
-    const check = () => void browser.storage.local.get(k).then((r) => setHasFile(!!r[k]));
-    check();
-    browser.storage.local.onChanged.addListener(check);
-    return () => browser.storage.local.onChanged.removeListener(check);
+    void browser.storage.local.get(k).then((r) => setHasFile(!!r[k]));
+    // Only this file's own changes: reading it again on every save would copy the whole PDF each time.
+    const on = (c: Record<string, { newValue?: unknown }>) => k in c && setHasFile(c[k]!.newValue !== undefined);
+    browser.storage.local.onChanged.addListener(on);
+    return () => browser.storage.local.onChanged.removeListener(on);
   }, [resumeId]);
   const [run, setRun] = useState<RunState | null>(null);
   const [error, setError] = useState('');
   const [dup, setDup] = useState<Application | undefined>();
 
   useEffect(() => {
+    let latest = 0; // a slow look at the last page must not overwrite a newer one
     const load = async () => {
+      const seq = ++latest;
       const id = await activeTab();
       setTabId(id);
       const profile = await loadProfile().catch(() => null);
@@ -255,20 +260,24 @@ function App() {
       setResumes(profile?.resumes ?? []);
       if (id === undefined) return;
       const [p, r] = await Promise.all([pageInfo(id), loadRun(id)]);
+      if (seq !== latest) return;
       setPage(p);
       setDup(p ? findDuplicate(await loadApplications(), { url: p.url, company: p.job.company, role: p.job.role }) : undefined);
       setResumeId(r?.resumeId ?? pickResume(profile?.resumes ?? [], p)); // the run itself is set by the listener below, so a stale read can't win
     };
     void load();
-    const onTab = () => void load();
+    // Several events land together (a tab switch, a URL change, then "complete"; single-page sites change the URL
+    // often): one look after they settle.
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const onTab = () => (clearTimeout(soon), (soon = setTimeout(() => void load(), 150)));
     // The same tab loading another page (Apply, the next site, a reload) needs a fresh look too.
     const onUpdated = (id: number, change: { status?: string; url?: string }) => {
-      if ((change.status === 'complete' || change.url) && (pinned ?? id) === id) void activeTab().then((a) => void (a === id && load()));
+      if ((change.status === 'complete' || change.url) && (pinned ?? id) === id) void activeTab().then((a) => void (a === id && onTab()));
     };
     browser.tabs.onActivated.addListener(onTab);
     browser.tabs.onUpdated.addListener(onUpdated);
     addEventListener('focus', onTab); // back from Options: pick up a newly saved resume
-    return () => (browser.tabs.onActivated.removeListener(onTab), browser.tabs.onUpdated.removeListener(onUpdated), removeEventListener('focus', onTab));
+    return () => (clearTimeout(soon), browser.tabs.onActivated.removeListener(onTab), browser.tabs.onUpdated.removeListener(onUpdated), removeEventListener('focus', onTab));
   }, []);
 
   useEffect(() => {

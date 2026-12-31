@@ -61,7 +61,7 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
     case 'hello':
       return { ok: true, from: 'worker' };
     case 'gmail/check':
-      return { ok: true, gmail: await gmailStatus() };
+      return { ok: true, ...(await gmailStatus()) };
     case 'hello/tab':
       // The page itself first, then any frame: embedded application forms run only inside their iframe.
       for (const opts of [{ frameId: 0 }, {}]) {

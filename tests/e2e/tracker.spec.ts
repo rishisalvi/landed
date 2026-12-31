@@ -76,4 +76,15 @@ test('Options tracker: search, edit status, export CSV', async () => {
   await expect.poll(async () => ((await panel.evaluate(async () => (await chrome.storage.local.get('applications')).applications)) as { status: string }[]).map((a) => a.status)).toContain('interviewing');
   const [download] = await Promise.all([panel.waitForEvent('download'), panel.getByRole('button', { name: 'Export CSV' }).click()]);
   expect(download.suggestedFilename()).toMatch(/^applications-\d{4}-\d{2}-\d{2}\.csv$/);
+
+  await panel.getByLabel('Search').fill('');
+  await panel.getByRole('button', { name: /^Interviewing 1$/ }).click();
+  await expect(panel.locator('details.card')).toHaveCount(1);
+  // One applied to without Landed: added open, and typed text is saved when the box loses focus.
+  await panel.getByRole('button', { name: 'Add one I applied to elsewhere' }).click();
+  await expect(panel.locator('details.card')).toHaveCount(3);
+  await panel.locator('details.card[open]').first().getByLabel('Company').fill('Example Co');
+  await panel.getByLabel('Search').focus();
+  const stored = () => panel.evaluate(async () => (await chrome.storage.local.get('applications')).applications as { company: string }[]);
+  await expect.poll(async () => (await stored()).map((a) => a.company)).toContain('Example Co');
 });

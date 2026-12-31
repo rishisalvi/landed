@@ -1,5 +1,5 @@
 import { learnable, rememberAnswers } from '@/rules/saved';
-import { findCode, hintsFor, parseAtom, type Mail } from './otp';
+import { feedAccount, findCode, hintsFor, parseAtom, type Mail } from './otp';
 import { looksLikeApplication } from './autostart';
 import type { z } from 'zod';
 import type { CustomField } from '@/profile/schema';
@@ -391,17 +391,22 @@ async function learnMine(tabId: number) {
 }
 
 // Gmail's unread feed for my first three signed-in accounts: no tab needed, nothing shown. null: not signed in.
-async function gmailFeeds(): Promise<Mail[][] | null> {
+async function gmailXml(): Promise<string[]> {
   const xmls = await Promise.all([0, 1, 2].map((n) =>
-    fetch(`https://mail.google.com/mail/u/${n}/feed/atom`, { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).catch(() => '')));
-  const feeds = xmls.filter((x) => /<feed\b/.test(x)).map(parseAtom);
+    fetch(`https://mail.google.com/mail/u/${n}/feed/atom`, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(8000) })
+      .then((r) => (r.ok ? r.text() : '')).catch(() => '')));
+  return xmls.filter((x) => /<feed\b/.test(x));
+}
+async function gmailFeeds(): Promise<Mail[][] | null> {
+  const feeds = (await gmailXml()).map(parseAtom);
   return feeds.length ? feeds : null;
 }
 
-// For the panel's Connections list: how a code could be read right now. Reads no mail content out.
-export async function gmailStatus(): Promise<'feed' | 'tab' | 'none'> {
-  if (await gmailFeeds()) return 'feed';
-  return (await browser.tabs.query({ url: 'https://mail.google.com/*' }).catch(() => [])).length ? 'tab' : 'none';
+// For the panel's Connections list: how a code could be read right now, and which accounts. No mail is read out.
+export async function gmailStatus(): Promise<{ gmail: 'feed' | 'tab' | 'none'; accounts: string[] }> {
+  const xml = await gmailXml();
+  if (xml.length) return { gmail: 'feed', accounts: [...new Set(xml.map(feedAccount).filter((a): a is string => !!a))] };
+  return { gmail: (await browser.tabs.query({ url: 'https://mail.google.com/*' }).catch(() => [])).length ? 'tab' : 'none', accounts: [] };
 }
 
 // Up to 90 s for the email to arrive. No Gmail tab, Stop, or Pause: no code (the field is then left to me).

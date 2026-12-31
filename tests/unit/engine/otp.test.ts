@@ -86,6 +86,11 @@ describe('Gmail’s unread-mail feed', () => {
     expect(mails[0]).toMatchObject({ from: 'Genentech noreply@myworkday.com', subject: 'Verify your email & continue', snippet: 'Your verification code is 613067. It expires in 10 minutes.' });
     expect(mails[0]!.time).toBe(Date.UTC(2026, 11, 29, 18, 42));
   });
+  it('names the account a feed belongs to', async () => {
+    const { feedAccount } = await import('@/engine/otp');
+    expect(feedAccount('<feed><title>Gmail - Inbox for jordan.rivera@example.com</title></feed>')).toBe('jordan.rivera@example.com');
+    expect(feedAccount('<feed><title>Gmail - Inbox</title></feed>')).toBeNull();
+  });
   it('not a feed (signed out, a login page): nothing', async () => {
     const { parseAtom } = await import('@/engine/otp');
     expect(parseAtom('<html><body>Sign in</body></html>')).toEqual([]);

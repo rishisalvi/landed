@@ -25,6 +25,9 @@ const SENS_LABEL: Record<Sensitivity, string> = {
   left_to_you: 'Left to you',
 };
 
+// Plain words for each policy; the stored values stay the same.
+const POLICY_LABEL: Record<Policy, string> = { always: 'Always fill', required_only: 'Only if required', ask: 'Ask me first', never: 'Never fill' };
+
 function rowsFor(p: Profile): Row[] {
   const rows: Row[] = FIELDS.map((d) => ({
     key: d.id,
@@ -55,6 +58,7 @@ export function RulesTab({ profile, onSave }: Props) {
   const [scope, setScope] = useState<Scope>({ kind: 'fields' });
   const [query, setQuery] = useState('');
   const [newCompany, setNewCompany] = useState('');
+  const [onlySet, setOnlySet] = useState(false);
   const map = getMap(rules, scope);
   const dirty = JSON.stringify(rules) !== JSON.stringify(profile.rules);
 
@@ -67,7 +71,10 @@ export function RulesTab({ profile, onSave }: Props) {
 
   const shortcut = useShortcut();
   const q = query.trim().toLowerCase();
-  const rows = rowsFor(profile).filter((r) => !q || `${r.key} ${r.label} ${SENS_LABEL[r.sensitivity]}`.toLowerCase().includes(q));
+  const rows = rowsFor(profile).filter((r) => (!onlySet || map[r.key]) && (!q || `${r.key} ${r.label} ${SENS_LABEL[r.sensitivity]}`.toLowerCase().includes(q)));
+  const setCount = Object.keys(map).length;
+  // What "Default" means on this level: the level below it, down to the global default.
+  const fallback = (key: string) => POLICY_LABEL[(scope.kind === 'fields' ? undefined : rules.fields[key]?.policy) ?? rules.default];
   const scopeValue = scope.kind === 'fields' ? 'fields' : `${scope.kind}:${scope.name}`;
 
   return (
@@ -84,10 +91,7 @@ export function RulesTab({ profile, onSave }: Props) {
         <button type="button" onClick={openShortcuts}>Change on Chrome’s shortcuts page</button>
       </fieldset>
       <fieldset>
-        <legend>Fill rules</legend>
-        <p className="note">
-          Precedence, highest first: this run, company, ATS, field, global default. “Inherit” uses the next level down.
-        </p>
+        <legend>On application pages</legend>
         <label className="toggle">
           <input type="checkbox" checked={rules.show_card} onChange={(e) => setRules({ ...rules, show_card: e.target.checked })} />
           <span>
@@ -99,14 +103,21 @@ export function RulesTab({ profile, onSave }: Props) {
           <input type="checkbox" checked={rules.auto_start} onChange={(e) => setRules({ ...rules, auto_start: e.target.checked })} />
           <span>
             <b>Start filling by itself when I open an application</b>
-            <small className="block">Off by default. Only on pages with a resume upload and your name or email, or a known job site&apos;s form; never on sign-in pages. It still never submits; the on/off key below turns it off in a tab.</small>
+            <small className="block">Off by default. Only on pages with a resume upload and your name or email, or a known job site&apos;s form; never on sign-in pages. It still never submits; the on/off key above turns it off in a tab.</small>
           </span>
         </label>
+      </fieldset>
+      <fieldset>
+        <legend>Fill rules</legend>
+        <p className="note">
+          Each kind of question follows its rule. “Default” passes the choice down a level: a company’s rule beats a job site’s,
+          which beats All sites, which falls back to “For everything else”. A choice made in the side panel beats them all for that application.
+        </p>
         <div className="row">
           <label>
-            Global default{' '}
+            For everything else{' '}
             <select value={rules.default} onChange={(e) => setRules({ ...rules, default: Policy.parse(e.target.value) })}>
-              {Policy.options.map((p) => <option key={p}>{p}</option>)}
+              {Policy.options.map((p) => <option key={p} value={p}>{POLICY_LABEL[p]}</option>)}
             </select>
           </label>
           <label>
@@ -119,7 +130,7 @@ export function RulesTab({ profile, onSave }: Props) {
               }}
             >
               <option value="fields">All sites (field rules)</option>
-              <optgroup label="ATS">
+              <optgroup label="Job site">
                 {ATS.map((a) => <option key={a} value={`ats:${a}`}>{a}</option>)}
               </optgroup>
               <optgroup label="Company">
@@ -141,17 +152,22 @@ export function RulesTab({ profile, onSave }: Props) {
             Add company
           </button>
         </div>
-        <input type="search" aria-label="Search fields" placeholder="Search fields…" value={query} onChange={(e) => setQuery(e.target.value)} className="search" />
+        <div className="row">
+          <input type="search" aria-label="Search fields" placeholder="Search fields…" value={query} onChange={(e) => setQuery(e.target.value)} className="search" />
+          <label className="toggle-inline">
+            <input type="checkbox" checked={onlySet} onChange={(e) => setOnlySet(e.target.checked)} /> Only rules I’ve set ({setCount})
+          </label>
+        </div>
       </fieldset>
 
       <table className="rules">
         <thead>
           <tr>
-            <th scope="col">Field</th>
-            <th scope="col">Policy</th>
-            <th scope="col">Value override</th>
-            <th scope="col">Overwrite</th>
-            <th scope="col">Condition</th>
+            <th scope="col">Question</th>
+            <th scope="col">Fill it?</th>
+            <th scope="col" title="Used instead of your profile value">Use this answer</th>
+            <th scope="col" title="Replace a value the page already has">Replace existing</th>
+            <th scope="col">Only when</th>
           </tr>
         </thead>
         <tbody>
@@ -160,7 +176,7 @@ export function RulesTab({ profile, onSave }: Props) {
             return (
               <tr key={r.key}>
                 <th scope="row">
-                  {r.label} <code>{r.key}</code>
+                  <span title={r.key}>{r.label}</span>
                   {r.sensitivity !== 'none' && <span className="badge">{SENS_LABEL[r.sensitivity]}</span>}
                   {r.note && <small className="block">{r.note}</small>}
                 </th>
@@ -174,8 +190,8 @@ export function RulesTab({ profile, onSave }: Props) {
                         value={rule?.policy ?? ''}
                         onChange={(e) => update(r.key, e.target.value ? { ...rule, policy: Policy.parse(e.target.value) } : null)}
                       >
-                        <option value="">Inherit</option>
-                        {Policy.options.map((p) => <option key={p}>{p}</option>)}
+                        <option value="">Default ({fallback(r.key)})</option>
+                        {Policy.options.map((p) => <option key={p} value={p}>{POLICY_LABEL[p]}</option>)}
                       </select>
                     </td>
                     <td>
@@ -183,6 +199,7 @@ export function RulesTab({ profile, onSave }: Props) {
                         <input
                           aria-label={`Value override for ${r.label}`}
                           disabled={!rule}
+                          placeholder={rule ? 'Your profile value' : ''}
                           value={rule?.value ?? ''}
                           onChange={(e) => rule && update(r.key, { ...rule, value: e.target.value || undefined })}
                         />
@@ -227,7 +244,7 @@ export function RulesTab({ profile, onSave }: Props) {
           })}
         </tbody>
       </table>
-      {rows.length === 0 && <p>No fields match “{query}”.</p>}
+      {rows.length === 0 && <p className="note">{onlySet && !q ? 'No rules set here yet: everything uses its default.' : `No fields match “${query}”.`}</p>}
 
       <div className="row sticky">
         <button type="button" className="primary" disabled={!dirty} onClick={() => void onSave({ ...profile, rules })}>Save rules</button>
