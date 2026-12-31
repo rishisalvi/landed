@@ -108,7 +108,7 @@ export const FIELDS: FieldDef[] = [
   // Common
   f('how_did_you_hear', 'How did you hear about us', [/\bhow did you (hear|find|learn)\b/, /\bwhere did you (hear|find|learn)\b/, /^(referral |application )?source$/, /\bhow were you referred\b/]),
   f('worked_here_before', 'Worked here before', [/\b(have you )?(ever |previously |formerly )(been )?(worked|employed)\b/, /\b(former|previous|past) employee\b/, /\bcurrent or former employee\b/, /\b(worked|been employed) (here|for us|at this company)\b/, /\bworked (for|at|with) (us|this company|.+) (before|previously)\b/,
-    /\b(former|current) ?(\/|or) ?(former|current) (intern|contractor|employee)s?\b/, /\b(former|current|previous) (intern|contractor)s?\b/, /\bcurrent(ly)? (an )?employee\b.*\b(other capacity|contractor|consultant)\b/]),
+    /\b(former|current) ?(\/|or) ?(former|current) (intern|contractor|employee)s?\b/, /\b(former|current|previous) (intern|contractor)s?\b/, /\bcurrent(ly)? (an )?employee\b.*\b(other capacity|contractor|consultant)\b/, /\bcurrently (working|employed) (for|at|with)\b.*\b(contractor|consultant|temporary|temp|agency)\b/]),
   f('meets_qualifications', 'Meets the qualifications', [/\b(meet|satisfy|possess|have)\b.*\b(minimum|basic|required|preferred|listed|stated|job|these|the) (qualifications|requirements)\b/, /\bare you qualified\b/, /\bqualified for (this|the) (role|position|job)\b/]),
   f('internship_experience', 'Internship experience', [/\b(had|completed|held|done|have) (an? |any )?(previous |prior |past )?internships?\b/, /\binternship experience\b/]),
   f('drivers_license', 'Driver’s license', [/\bdrivers? (s )?licen[cs]e\b/]),

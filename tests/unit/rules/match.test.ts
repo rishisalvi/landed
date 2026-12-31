@@ -122,6 +122,7 @@ const rows: Row[] = [
   ['Have you previously worked for this company?', undefined, 'worked_here_before'],
   ['Are you a current or former employee?', undefined, 'worked_here_before'],
   ['Have you worked here before?', undefined, 'worked_here_before'],
+  ['Are you currently working for Acme as a contractor, consultant, or Agency Temporary?', undefined, 'worked_here_before'],
   ['Have you previously applied to Acme?', undefined, 'applied_before'],
   ['Have you previously applied or worked here?', undefined, null], // two readings: ask me
   ['Do you have any relatives working at the company?', undefined, 'relatives_at_company'],

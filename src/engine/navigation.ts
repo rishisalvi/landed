@@ -88,7 +88,8 @@ export function classify(el: HTMLElement, doc: Document, adapter?: Nav): Classif
     return { kind: 'unknown', evidence: `“${text}” but nothing confirms a later step` };
   }
   if (said === 'next') return { kind: 'unknown', evidence: `the adapter says next, but “${text}” does not read as next` };
-  if (isSubmitLike(el)) return { kind: 'submit', evidence: `“${text}” is a submit-type control` };
+  // A <button> with no type outside any form submits nothing ("Back to Job Details" in a header): not a final screen.
+  if (isSubmitLike(el) && !(el instanceof HTMLButtonElement && !el.form)) return { kind: 'submit', evidence: `“${text}” is a submit-type control` };
   return { kind: 'other', evidence: `“${text}”` };
 }
 

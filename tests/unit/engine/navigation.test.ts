@@ -33,6 +33,7 @@ describe('classify (safe-navigation skill)', () => {
     ['<input type="submit" value="Submit">', steps(1, 3), 'submit'],
     ['<button type="button" aria-label="Next step"><svg></svg></button>', 'Step 1 of 3', 'next'],
     ['<button type="button">Back</button>', steps(2, 3), 'other'],
+    ['<button role="link">Back to Job Details</button>', '', 'other'], // no type, but outside any form: submits nothing
     ['<button type="button">Add another</button>', '', 'other'],
     ['<button type="button">Review</button>', steps(2, 3), 'next'],
     ['<button type="button">Next: Submit</button>', steps(1, 3), 'submit'],
@@ -253,6 +254,10 @@ describe('buttons and Add entries built as web components (SmartRecruiters)', ()
     const nav = findNav(document, vis);
     expect(nav.action).toBe('next');
     expect((nav as { el?: Element }).el?.getRootNode()).toBeInstanceOf(ShadowRoot);
+  });
+  it('a page still loading its buttons is not the final screen because of a header link-button', () => {
+    document.body.innerHTML = `<header><button role="link" aria-label="Back to Job Details"></button></header><form><input id="a"></form>`;
+    expect(findNav(document, vis).action).toBe('none');
   });
   it('a Submit inside a component is never next', () => {
     component('x-btn2', '<button><slot></slot></button>');

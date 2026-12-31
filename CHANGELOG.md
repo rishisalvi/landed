@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.2
+
+### Fixed
+- "Ready for your review" no longer shows too early on sites that load their buttons late. A header button such as "Back to Job Details" (no type, outside the form) was read as a submit, so the first page looked like the final screen.
+- "Are you currently working for the company as a contractor, consultant, or agency temp?" is answered from your saved previous-employment answer.
+
 ## 1.8.1
 
 ### Fixed
