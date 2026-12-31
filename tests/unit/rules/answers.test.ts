@@ -99,18 +99,24 @@ describe('OPT, AI screening and languages', () => {
   });
 });
 
-describe('how did you hear about us: LinkedIn, else the company website', () => {
+describe('how did you hear about us: the company website, then the company, then LinkedIn', () => {
   const label = 'How did you hear about us?';
+  const at = (company: string) => { const c = ctx(); c.company = company; return c; };
   it.each([
-    [['LinkedIn', 'Indeed', 'Corporate Website', 'Company Website', 'Referral'], 'LinkedIn'],
-    [['Glassdoor', 'Company Website', 'Other'], 'Company Website'],
-    [['Job board', 'Company careers site', 'Indeed'], 'Company careers site'],
+    [['LinkedIn', 'Indeed', 'Company Website', 'Referral'], 'Company Website'],
+    [['Glassdoor', 'Website', 'Other'], 'Website'],
+    [['Job board', 'Company careers site', 'LinkedIn'], 'Company careers site'],
+    [['Corporate Websites', 'Job Boards', 'Social Media'], 'Corporate Websites'],
+    [['Indeed', 'Acme Careers', 'LinkedIn', 'Acme Employee Referral'], 'Acme Careers'],
+    [['Indeed', 'ACME.COM', 'LinkedIn'], 'ACME.COM'],
     [['Handshake', 'LinkedIn', 'Indeed', 'Other'], 'LinkedIn'],
+    [['Handshake', 'LinkedIn Jobs', 'Other website'], 'LinkedIn Jobs'],
+    [['Job Board - Indeed', 'Social Media - LinkedIn', 'Employee Referral'], 'Social Media - LinkedIn'],
   ])('%j → %s', (options, want) => {
-    expect(run(select(label, options))).toMatchObject({ kind: 'fill', value: want });
+    expect(resolve(select(label, options), match(select(label, options)), at('Acme Inc.'))).toMatchObject({ kind: 'fill', value: want });
   });
-  it('a list seen only while filling (Workday): tries each in order', () => {
-    expect(run(field('How Did You Hear About Us?', { type: 'typeahead' }))).toMatchObject({ kind: 'fill', value: 'LinkedIn', alternatives: ['Corporate website', 'Company website', 'Corporate Websites', 'Careers Site', 'Career Site', 'Company Careers Page', 'Careers Website', 'Company Careers Site', 'Careers Page'] });
+  it('a list seen only while filling: LinkedIn as the typed fallback', () => {
+    expect(run(field('How Did You Hear About Us?', { type: 'typeahead' }))).toMatchObject({ kind: 'fill', value: 'LinkedIn' });
   });
   it('a text box: LinkedIn', () => {
     expect(run(field(label))).toMatchObject({ kind: 'fill', value: 'LinkedIn' });
@@ -422,17 +428,15 @@ describe('phone device type: Mobile in the site’s words', () => {
 describe('how did you hear, and its Source follow-up', () => {
   it.each([
     ['How did you hear about us?', ['Corporate Websites', 'Job Boards', 'Social Media'], 'Corporate Websites'],
-    ['Source', ['Company Website', 'LinkedIn', 'Indeed'], 'LinkedIn'],
+    ['Source', ['Company Website', 'LinkedIn', 'Indeed'], 'Company Website'],
     ['Source', ['Genentech Careers Site', 'Indeed', 'Glassdoor'], 'Genentech Careers Site'],
     ['Source*', ['corporatewebsites', 'Indeed'], 'corporatewebsites'],
     ['Referral source', ['Careers Page', 'Employee Referral', 'Other'], 'Careers Page'],
   ])('"%s" %j → %s', (label, options, want) => {
     expect(run(select(label, options))).toMatchObject({ kind: 'fill', value: want });
   });
-  it('a list seen only while filling (Workday) tries the career-site wordings too', () => {
-    const d = run(field('Source', { type: 'combobox' }));
-    expect(d).toMatchObject({ kind: 'fill' });
-    expect((d as { alternatives?: string[] }).alternatives).toEqual(expect.arrayContaining(['Corporate Websites', 'Careers Site']));
+  it('a list seen only while filling (Workday): filled, with the order chosen on the page', () => {
+    expect(run(field('Source', { type: 'combobox' }))).toMatchObject({ kind: 'fill' });
   });
 });
 
@@ -508,6 +512,20 @@ describe('employment dates in more wordings', () => {
   it.each(['I am currently working in this role', 'Currently employed here', 'Still working here?', 'This is my current job'])('%s is current', (l) => {
     expect(match(inExp(l, { type: 'checkbox' }))?.field).toBe('exp_current');
   });
+  it('split month and year: "Start date month" picks May from a list, "Start date year" gets 2025; a current job has no end', () => {
+    const months = ['Month', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const mo = inExp('Start date month', { type: 'select', options: months, datePart: 'month' });
+    expect(match(mo)?.field).toBe('exp_start');
+    expect(resolve(mo, match(mo), withJob())).toMatchObject({ kind: 'fill', value: 'June' });
+    const yr = inExp('Start date year', { datePart: 'year' });
+    expect(resolve(yr, match(yr), withJob())).toMatchObject({ kind: 'fill', value: '2025' });
+    const num = inExp('End Month', { type: 'select', options: ['MM', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'], datePart: 'month' });
+    expect(resolve(num, match(num), withJob())).toMatchObject({ kind: 'fill', value: '08' });
+    const now = withJob();
+    (now.resume.experience[0] as { current: boolean }).current = true;
+    const end = inExp('End date year', { datePart: 'year' });
+    expect(resolve(end, match(end), now).kind).not.toBe('fill');
+  });
   it('outside work experience a bare Start date is not a job date', () => {
     expect(match(field('Start date'))?.field).not.toBe('exp_start');
   });
@@ -522,5 +540,17 @@ describe('a job month on a native date box', () => {
     const c = ctx(); (c.resume as { experience: unknown[] }).experience = [{ company: 'Northwind', title: 'Intern', location: '', start: '2025-06', end: '2025-08', current: false, bullets: [] }];
     const f = field('Start Date', { type: 'date', section: 'Work Experience', repeatIndex: 0 });
     expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: '2025-06-01' });
+  });
+});
+
+describe('phone number without the country code', () => {
+  const withPhone = () => { const c = ctx(); c.profile.contact.phone = '+1 555-010-0199'; return c; };
+  it('a plain phone box gets the number without +1', () => {
+    const f = field('Phone number');
+    expect(resolve(f, match(f), withPhone())).toMatchObject({ kind: 'fill', value: '555-010-0199' });
+  });
+  it('a phone group with its own code list still gets the whole number (the code is picked there)', () => {
+    const f = field('Phone', { type: 'phone' });
+    expect(resolve(f, match(f), withPhone())).toMatchObject({ kind: 'fill', value: '+1 555-010-0199' });
   });
 });

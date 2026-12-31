@@ -2,7 +2,7 @@ import type { Decision, FieldDescriptor, FieldMatch, PauseReason } from '@/engin
 import type { Policy, Profile, ResumeData, Rule } from '@/profile/schema';
 import { FIELD_BY_ID, NEVER_ANSWER, sensitivityOf } from './fields';
 import { normalize } from './normalize';
-import { aliasesOf, hasYesNo, isDecline, matchOption } from './options';
+import { aliasesOf, hasYesNo, isDecline, matchOption, pickHeard } from './options';
 import { renderAnswer, type SavedAnswer } from './saved';
 
 export interface ResolveCtx {
@@ -78,7 +78,9 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     }
     case 'preferred_name': return c.preferred_name;
     case 'email': return c.email;
-    case 'phone': return c.phone;
+    // The number without its country code (my call, 2026-12-31): forms default to US. A phone group with its own
+    // code list still gets the whole number, and picks the code from it there.
+    case 'phone': return f.type === 'phone' ? c.phone : c.phone.replace(/^\+\d{1,3}[\s.-]*/, '');
     case 'phone_type': return c.phone_type;
     case 'phone_country_code': {
       // "+1" alone is shared by 25 countries in a dial-code list; with the country it is one option.
@@ -281,7 +283,13 @@ function present(v: Exclude<Value, null>, f: Field, sensitive: boolean): string 
   if (f.datePart && typeof v === 'string' && /^\d{4}(-\d{2}){0,2}$/.test(v)) {
     const [y, m, d] = v.split('-');
     const p = f.datePart === 'year' ? y : f.datePart === 'month' ? m : d;
-    return p ? String(Number(p)).padStart(f.datePart === 'year' ? 4 : 1, '0') : null;
+    if (!p) return null;
+    if (f.options?.length) {
+      const n = Number(p);
+      const month = f.datePart === 'month' ? MONTHS[n - 1] : undefined; // "may", for "May" or "May (05)"
+      return f.options.find((o) => (/^\d+$/.test(o.trim()) && Number(o) === n) || (!!month && normalize(o).startsWith(month))) ?? null;
+    }
+    return String(Number(p)).padStart(f.datePart === 'year' ? 4 : 1, '0');
   }
   if (f.dateFormat && typeof v === 'string') return formatDate(v, f.dateFormat);
   if (f.type === 'date' && typeof v === 'string' && /^\d{4}-\d{2}$/.test(v)) return `${v}-01`; // a native date box needs a day
@@ -354,11 +362,6 @@ function skillKey(raw: string): string {
   k = k.replace(/ ?js$/, '');
   return k.split(' ').map((w) => (w.length > 3 && /[^siu]s$/.test(w) ? w.slice(0, -1) : w)).join(' ');
 }
-
-// "How did you hear" / "Source": the company's own careers site, in the words sites use for it.
-const CAREER_SITE = ['Corporate Websites', 'Careers Site', 'Career Site', 'Company Careers Page', 'Careers Website', 'Company Careers Site', 'Careers Page'];
-const isCareerSite = (t: string) => CAREER_SITE_RE.test(normalize(t));
-const CAREER_SITE_RE = /\b(careers?|corporate|company)\b.*\b(sites?|websites?|pages?|portal)\b|\bcorporatewebsites?\b|\bcareersites?\b/;
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 // Month-years and years named in a question, as [first, last] YYYY-MM of each.
@@ -477,14 +480,13 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     major: (x) => [x.split('; ')[0]!, ...ctx.profile.education_extras.major_fallbacks],
     language_level: (x) => [x, 'Fluent'],
     // My answer, then my order (LinkedIn first), then the careers-site wordings sites use.
-    how_did_you_hear: (x) => [x, ...ctx.profile.common_answers.how_did_you_hear_order, ...CAREER_SITE],
+    how_did_you_hear: (x) => [x, ...ctx.profile.common_answers.how_did_you_hear_order, 'LinkedIn', 'LinkedIn Jobs'],
   };
   if (ORDERED[m.field] && typeof v === 'string' && LISTS.has(f.type)) {
     const tries = [...new Set(ORDERED[m.field]!(v).filter((x) => x.trim()))];
-    // Else a careers-site option in the site's own words ("Genentech Careers Site").
-    const careers = m.field === 'how_did_you_hear' ? f.options?.filter(isCareerSite) : undefined;
-    const found = f.options?.length ? tries.find((t) => matchOption(t, f.options!)) : undefined;
-    v = found || (careers?.length === 1 ? careers[0] : undefined) || tries[0]!;
+    // How did you hear: the company's website, then the company by name, then LinkedIn (pickHeard).
+    const found = !f.options?.length ? undefined : m.field === 'how_did_you_hear' ? pickHeard(f.options, ctx.company ?? '', tries) : tries.find((t) => matchOption(t, f.options!));
+    v = found || tries[0]!;
     if (!f.options?.length) alternatives = tries.slice(1); // a list seen only while filling (Workday): tried there
   }
   if ((m.field === 'skills_select' || m.field === 'skill_experience') && Array.isArray(v) && policy !== 'ask') return fill(v, m); // already the site's exact options

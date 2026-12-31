@@ -262,7 +262,17 @@ export const idOf = (el: Element) => ids.get(el) ?? (ids.set(el, `f${++counter}`
 
 // Same-name checkboxes count as one question only inside one block; repeated sections reuse names.
 // Nameless ones are one question when they share a fieldset or group.
+// A box that answers for its own block ("I currently work here", "Current role") is never one choice of many,
+// even when each job's box sits in one group or shares a name with the others.
+const STANDALONE = /\b(currently (work|working|employed|enrolled|attending)|current (role|job|position|employer)|still (work|working)|i work here|to present)\b/i;
 export function checkboxGroup(input: HTMLInputElement, sameName: HTMLInputElement[]): HTMLInputElement[] {
+  if (STANDALONE.test(choiceLabel(input))) return [input];
+  const group = groupOf(input, sameName).filter((m) => m === input || !STANDALONE.test(choiceLabel(m)));
+  // The same label twice is a repeated block's own box, not a list of choices.
+  const labels = group.map(choiceLabel);
+  return group.length > 1 && new Set(labels).size === labels.length ? group : [input];
+}
+function groupOf(input: HTMLInputElement, sameName: HTMLInputElement[]): HTMLInputElement[] {
   if (input.name) {
     for (let n = input.parentElement, i = 0; n && i < 4; n = n.parentElement, i++) {
       const inside = sameName.filter((m) => n!.contains(m));
@@ -307,7 +317,8 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
     const counted = sectionCount.get(key) ?? 0; // "Company" in the 2nd experience block
     sectionCount.set(key, counted + 1);
     const repeat = numbered ? Number(numbered[2]) - 1 + counted : counted;
-    const part = (el.getAttribute('aria-label') ?? '').trim().toLowerCase();
+    // A lone box for one part of a date: "Month" by its aria-label, or a label ending in it ("Start date year").
+    const part = (el.getAttribute('aria-label') ?? '').trim().toLowerCase().match(/^(year|month|day)$/)?.[1] ?? label.toLowerCase().match(/\b(year|month|day)\s*\*?$/)?.[1] ?? '';
     const required: Required = /\(optional\)/i.test(rawLabel) ? 'no' : marked(rawLabel) || isReq(group ?? el) ? 'yes' : 'unknown';
     const id = idOf(group ?? el);
     els.set(id, group && (type === 'date_split' || type === 'phone') ? group : el);

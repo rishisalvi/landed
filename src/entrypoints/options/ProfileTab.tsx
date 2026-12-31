@@ -128,8 +128,8 @@ export function ProfileTab({ profile: p, onChange }: Props) {
       </Section>
 
       <Section title="Common answers">
-        {text('How did you hear about us', 'common_answers.how_did_you_hear', 'Blank: the list below, in order')}
-        <List label="“How did you hear” answers to pick from a list (in order)" value={p.common_answers.how_did_you_hear_order} onChange={set('common_answers.how_did_you_hear_order')} />
+        {text('How did you hear about us (typed)', 'common_answers.how_did_you_hear', 'Typed into text boxes. Blank: LinkedIn. From a list, Landed picks the company’s website, then the company by name, then LinkedIn')}
+        <List label="“How did you hear” list answers if none of those are there (in order)" value={p.common_answers.how_did_you_hear_order} onChange={set('common_answers.how_did_you_hear_order')} />
         {yesNo('Worked here before', 'common_answers.worked_here_before')}
         {yesNo('Relatives at the company', 'common_answers.relatives_at_company')}
         {yesNo('Meets the qualifications', 'common_answers.meets_qualifications')}

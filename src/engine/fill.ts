@@ -1,5 +1,5 @@
 import { normalize } from '@/rules/normalize';
-import { matchOption, pickTypeahead } from '@/rules/options';
+import { matchOption, pickHeard, pickTypeahead } from '@/rules/options';
 import { checkboxGroup, digitBoxes, readValue, toggleButtons, visible } from './scan';
 import type { ControlType } from './types';
 
@@ -16,6 +16,7 @@ export interface FillItem {
   type: ControlType;
   value: string | string[];
   alternatives?: string[]; // tried in order when the list lacks value
+  heard?: string; // a how-did-you-hear list: the company's name; options are chosen by pickHeard
   file?: FillFile;
 }
 export type FillStatus = 'filled' | 'failed' | 'needs_user';
@@ -147,6 +148,11 @@ function remember(trigger: Element) {
 }
 // My answer, then its fallbacks in order (major: EECS, then Computer Science).
 const candidates = (item: FillItem) => [one(item.value), ...(item.alternatives ?? [])];
+// The option to click from what a list shows: pickHeard's order for how-did-you-hear, else my answer and fallbacks.
+const choose = (item: FillItem, texts: string[], pick: (c: string, t: string[]) => string | null) =>
+  item.heard !== undefined ? pickHeard(texts, item.heard, candidates(item)) : (candidates(item).map((c) => pick(c, texts)).find(Boolean) ?? null);
+// What to type to search such a list: its website, then the company, then LinkedIn.
+const queries = (item: FillItem) => (item.heard !== undefined ? [...new Set(['Website', 'Careers', ...(item.heard ? [item.heard] : []), ...candidates(item)])] : candidates(item));
 
 function optionsOf(trigger: Element): HTMLElement[] {
   const listId = trigger.getAttribute('aria-controls') ?? trigger.getAttribute('aria-owns');
@@ -285,7 +291,7 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
         opts = await waitFor(doc, () => optionsOf(el).length && optionsOf(el));
       }
       const texts = (opts || []).map((o) => (o.textContent ?? '').trim());
-      const pick = candidates(item).map((c) => matchOption(c, texts)).find(Boolean) ?? null;
+      const pick = choose(item, texts, matchOption);
       const target = opts && pick ? opts[texts.indexOf(pick)] : undefined;
       if (!target) {
         el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -312,14 +318,14 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
       const shown = await waitFor(doc, () => optionsOf(input).length && optionsOf(input), 500);
       if (shown) {
         const texts = shown.map((o) => (o.textContent ?? '').trim());
-        const pick = candidates(item).map((c) => pickTypeahead(c, texts)).find(Boolean);
+        const pick = choose(item, texts, pickTypeahead);
         if (pick) {
           safeClick(shown[texts.indexOf(pick)]!, true);
           return pick;
         }
       }
       const enter = !!opts.enterToSearch && !input.closest('form');
-      for (const [i, { c, q }] of candidates(item).flatMap((c) => searches(c).map((q) => ({ c, q }))).entries()) {
+      for (const [i, { c, q }] of queries(item).flatMap((c) => searches(c).map((q) => ({ c, q }))).entries()) {
         remember(input);
         focusOn(input);
         safeClick(input, true); // opens lists that show options on click
@@ -333,7 +339,7 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
         const matchIn = () => {
           const found = optionsOf(input);
           const texts = found.map((o) => (o.textContent ?? '').trim());
-          const pick = pickTypeahead(c, texts);
+          const pick = item.heard !== undefined ? choose(item, texts, pickTypeahead) : pickTypeahead(c, texts);
           return pick ? { el: found[texts.indexOf(pick)]!, pick } : null;
         };
         if (enter) await waitFor(doc, matchIn, 3000);
@@ -374,7 +380,7 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
         setNative(code, hits[0]!.value);
         fire(code, 'input', 'change');
       }
-      typeText(tel, code && cc ? full.slice(cc[0].length).trim() : full);
+      typeText(tel, cc ? full.slice(cc[0].length).replace(/^[\s.-]+/, '') : full); // never the +1 in the number box
       blurOff(tel);
       return null;
     }

@@ -189,7 +189,8 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
         .map(({ f, d, m }) => {
           const file = f.type === 'file' ? files[(m?.field === 'transcript_file' ? 'transcript_file' : 'resume_file') as keyof typeof files] : undefined;
           const fd = d as Extract<Decision, { kind: 'fill' }>;
-          return { id: f.id, type: f.type, value: fd.value, ...(fd.alternatives ? { alternatives: fd.alternatives } : {}), ...(file ? { file } : {}) };
+          const heard = m?.field === 'how_did_you_hear' && !f.options?.length ? { heard: state.page?.job.company ?? '' } : {};
+          return { id: f.id, type: f.type, value: fd.value, ...(fd.alternatives ? { alternatives: fd.alternatives } : {}), ...heard, ...(file ? { file } : {}) };
         });
       // An upload button with no file box: hand my file to the picker it opens (one use, a few seconds).
       const viaButton = items.find((it) => it.type === 'file' && it.file && fresh.find((f) => f.id === it.id && f.frameId === frameId)?.viaButton);

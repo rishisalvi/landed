@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0 — 2026-12-31
+
+### Changed
+- **"How did you hear about us?" from a list**: picks the company's website first ("Company Website", "Careers Site", "Website", "acme.com"). If there isn't one, it picks an option naming the company ("Acme Careers"), then LinkedIn or LinkedIn Jobs. This also works for dropdowns whose options only appear once opened. A text box gets LinkedIn.
+- **Phone numbers**: typed without the country code. A form with its own country-code list still gets +1 picked there.
+
+### Fixed
+- **"I currently work here" / "Current role"**: now ticked for current jobs. Before, when every job's box sat in one group, or the same box repeated for each job, the boxes were read as one multiple-choice question and never ticked.
+- **Experience From/To split into Month and Year**:
+  - "Start date month" and "Start date year" wordings are recognised;
+  - a month list gets "June" or "06";
+  - the year box gets "2025" instead of the whole date.
+
 ## 1.1.0 — 2026-12-30
 
 ### Added

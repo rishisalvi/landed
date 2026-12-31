@@ -156,3 +156,30 @@ export function pickTypeahead(value: string, options: string[]): string | null {
   });
   return hits.length === 1 ? hits[0]! : null;
 }
+
+// "How did you hear about us?" from a list, my call (2026-12-31): the company's website first, then an option
+// naming the company ("Acme Careers"), then LinkedIn, then my saved answers. null: none of them is there.
+const WEBSITE = /\bweb ?sites?\b|\bcareers? (sites?|pages?|portal)\b|\bcorporatewebsites?\b|\bcareersites?\b|\bcompany (sites?|pages?)\b|\bcom\b/;
+const NOT_OWN_SITE = /\b(job|jobs|other|third party|social|board|boards|linkedin|indeed|glassdoor|handshake|ziprecruiter|monster|dice|news|search engine|google)\b/;
+const NOT_SOURCE = /\b(referr\w*|employee|recruiter|event|fair|agency|former|current)\b/;
+const COMPANY_NOISE = new Set(['inc', 'llc', 'ltd', 'corp', 'corporation', 'company', 'co', 'the', 'group', 'holdings', 'technologies', 'labs']);
+export function pickHeard(options: string[], company: string, fallbacks: string[]): string | null {
+  const real = options.filter((o) => normalize(o) !== '' && !/^(select|choose|please select)\b/i.test(o.trim()));
+  const ok = (o: string) => !NOT_SOURCE.test(normalize(o));
+  const sites = real.filter((o) => WEBSITE.test(normalize(o)) && !NOT_OWN_SITE.test(normalize(o)) && ok(o));
+  if (sites.length) return sites.find((o) => /\b(company|corporate|careers?)\b/.test(normalize(o))) ?? sites[0]!;
+  const words = normalize(company).split(' ').filter((w) => w.length >= 3 && !COMPANY_NOISE.has(w));
+  const named = real.filter((o) => ok(o) && words.some((w) => normalize(o).split(' ').includes(w)));
+  if (named.length) return named[0]!;
+  for (const f of ['LinkedIn', 'LinkedIn Jobs']) {
+    const hit = matchOption(f, real);
+    if (hit) return hit;
+  }
+  const linkedin = real.find((o) => /\blinked ?in\b/.test(normalize(o)) && ok(o));
+  if (linkedin) return linkedin;
+  for (const f of fallbacks) {
+    const hit = matchOption(f, real);
+    if (hit) return hit;
+  }
+  return null;
+}

@@ -120,6 +120,17 @@ describe('fill', () => {
     expect(await fillOne(el, { id: f.id, type: 'select', value: 'B.S.' })).toMatchObject({ status: 'needs_user' });
   });
 
+  it('a lone phone box gets the number without +1; a code list gets the code and the box the rest', async () => {
+    let s = page(`<label>Phone <input type="tel"></label>`);
+    let { f, el } = byLabel(s, 'Phone');
+    expect(await fillOne(el, { id: f.id, type: 'phone', value: '+1 555 010 0199' })).toMatchObject({ status: 'filled' });
+    expect((el as HTMLInputElement).value).toBe('555 010 0199');
+    s = page(`<fieldset><legend>Phone</legend><select><option value="">Code</option><option value="us">+1 (US)</option><option value="uk">+44 (UK)</option></select><input type="tel"></fieldset>`);
+    ({ f, el } = byLabel(s, 'Phone'));
+    expect(await fillOne(el, { id: f.id, type: 'phone', value: '+1 555 010 0199' })).toMatchObject({ status: 'filled' });
+    expect([el.querySelector('select')!.value, el.querySelector('input')!.value]).toEqual(['us', '555 010 0199']);
+  });
+
   it('a split phone with an ambiguous country code needs me', async () => {
     const s = page(`<fieldset><legend>Phone</legend><select><option>+1 (US)</option><option>+1 (CA)</option></select><input type="tel"></fieldset>`);
     const { f, el } = byLabel(s, 'Phone');
@@ -233,6 +244,18 @@ describe('real-site shapes (from Workday, Greenhouse and Ashby captures)', () =>
       ['I currently work here', 'checkbox', 'checked'],
       ['I currently work here', 'checkbox', null],
     ]);
+  });
+
+  it('"I currently work here" in a group with other boxes, or repeated per job, stays its own question and gets ticked', async () => {
+    const s = page(`<div role="group" aria-label="Work Experience">
+      <section><h3>Work Experience 1</h3><label><input type="checkbox"> I currently work here</label><label><input type="checkbox"> Remote</label></section>
+      <section><h3>Work Experience 2</h3><label><input type="checkbox"> I currently work here</label></section></div>
+      <fieldset><legend>Experience</legend><label><input type="checkbox"> Current role</label><label><input type="checkbox"> Current role</label></fieldset>`);
+    const current = s.fields.filter((f) => f.label === 'I currently work here' || f.label === 'Current role');
+    expect(current.map((f) => f.type)).toEqual(['checkbox', 'checkbox', 'checkbox', 'checkbox']);
+    const el = s.els.get(current[0]!.id) as HTMLInputElement;
+    await fillOne(el, { id: current[0]!.id, type: 'checkbox', value: 'checked' });
+    expect(el.checked).toBe(true);
   });
 
   it('nameless checkboxes in one group are one question, labelled by the outer legend', () => {
@@ -375,6 +398,18 @@ describe('dropdowns are picked from, not typed into', () => {
     expect(await fillOne(input, { id: 'c', type: 'typeahead', value: 'Linkedin' })).toMatchObject({ status: 'filled' });
     expect(document.querySelector('.select__single-value')!.textContent).toBe('LinkedIn');
     expect(typed.filter(Boolean)).toEqual([]); // never typed
+  });
+
+  it('"How did you hear" opened on the page: the company website over LinkedIn, else the company by name, else LinkedIn', async () => {
+    for (const [options, want] of [
+      [['Job board', 'LinkedIn', 'Company Website', 'Other'], 'Company Website'],
+      [['Indeed', 'LinkedIn', 'Acme Careers'], 'Acme Careers'],
+      [['Indeed', 'LinkedIn Jobs', 'Other'], 'LinkedIn Jobs'],
+    ] as const) {
+      const { input } = reactSelect('How did you hear about us?', [...options]);
+      expect(await fillOne(input, { id: 'c', type: 'typeahead', value: 'LinkedIn', alternatives: ['LinkedIn Jobs'], heard: 'Acme Inc' })).toMatchObject({ status: 'filled' });
+      expect(document.querySelector('.select__single-value')!.textContent).toBe(want);
+    }
   });
 
   it('falls back in order when the list lacks my first choice (major: EECS, then Computer Science)', async () => {

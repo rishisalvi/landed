@@ -40,6 +40,7 @@ export const FillItemSchema = z.object({
   type: ControlType,
   value: Value,
   alternatives: z.array(z.string()).optional(),
+  heard: z.string().max(200).optional(), // a how-did-you-hear list: the company's name, for pickHeard
   file: z.object({ name: z.string(), mime: z.string(), dataB64: z.string() }).optional(),
 });
 export const MarkKind = z.enum(['filled', 'review', 'needs_user']);

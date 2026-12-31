@@ -11,7 +11,7 @@ contact:
   preferred_name: ""
   pronouns: ""
   email: ""
-  phone: ""            # include country code, e.g. +1 555 010 0000
+  phone: ""            # e.g. +1 555 010 0000; boxes get it without the +1, code lists get the +1
   address: { street: "", city: "", state: "", postal_code: "", country: "" }
 
 links:
