@@ -18,7 +18,7 @@ interface Draft { answer: string; missingInfo: string[]; warnings: string[]; cos
 
 export const DRAFT_ALL = 'autoapply:draft-all';
 
-export function DraftBox({ row, tabId, copyOnly = false }: { row: Pick<Row, 'key' | 'label'>; tabId: number; copyOnly?: boolean }) {
+export function DraftBox({ row, tabId }: { row: Row; tabId: number }) {
   const [est, setEst] = useState<Estimate | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -59,14 +59,14 @@ export function DraftBox({ row, tabId, copyOnly = false }: { row: Pick<Row, 'key
   const latest = useRef({ send, needReason, draft });
   useEffect(() => void (latest.current = { send, needReason, draft }));
   useEffect(() => {
-    if (copyOnly || optionalSkip(row as Row)) return; // writing tools never join "Draft all"; "Draft all" is for Needs you only: optional boxes cost nothing unless I ask
+    if (optionalSkip(row)) return; // "Draft all" is for Needs you only: optional boxes cost nothing unless I ask
     const onAll = () => {
       const l = latest.current;
       if (!l.needReason && !l.draft) void l.send('new');
     };
     addEventListener(DRAFT_ALL, onAll);
     return () => removeEventListener(DRAFT_ALL, onAll);
-  }, [row, copyOnly]);
+  }, [row]);
 
   if (est && !est.allowed) return null;
   if (est?.aiBanned) return <p className="muted">This page says AI-written answers are not allowed, so drafting is off here.</p>;
@@ -126,9 +126,6 @@ export function DraftBox({ row, tabId, copyOnly = false }: { row: Pick<Row, 'key
             <button type="button" disabled={busy} onClick={() => void send('shorter')}>Shorter</button>
             <button type="button" disabled={busy} onClick={() => void send('specific')}>More specific</button>
             <button type="button" disabled={busy} onClick={() => void send('new')}>Regenerate</button>
-            {copyOnly ? (
-              <button type="button" disabled={!text.trim()} onClick={() => void navigator.clipboard.writeText(text).then(() => setNote('Copied. Read it over before you send it.'))}>Copy</button>
-            ) : (<>
             <button type="button" disabled={busy || !text.trim()} onClick={() => void ask({ type: 'run/fillOne', tabId, key: row.key, value: text, ai: true }).then(() => setNote('Inserted. Check it on the page.'))}>
               Insert
             </button>
@@ -143,7 +140,6 @@ export function DraftBox({ row, tabId, copyOnly = false }: { row: Pick<Row, 'key
             >
               Save to answers
             </button>
-            </>)}
           </div>
           <input aria-label="Instruction for the next version" placeholder="Optional instruction for the next version" value={instruction} onChange={(e) => setInstruction(e.target.value)} />
           {note && <p className="muted" aria-live="polite">{note}</p>}

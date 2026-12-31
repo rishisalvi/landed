@@ -12,6 +12,7 @@ import { ClaudeTab } from './ClaudeTab';
 import { TrackerTab } from './TrackerTab';
 import { BackgroundTab } from './BackgroundTab';
 import { makeBackup, restoreBackup, wipeEverything } from '@/profile/backup';
+import { AUTO_BACKUP_FILE, startAutoBackup, writeBackup } from '@/profile/autobackup';
 import { Icon, Logo, type IconName } from './icons';
 import './style.css';
 import './y2k.css';
@@ -99,6 +100,7 @@ function App() {
         <p className="side-note"><Icon name="shield" size={15} /> Everything stays in this browser. Nothing is ever submitted for you.</p>
       </aside>
     <main className="content">
+      <FreshInstall />
       <header className="page-head">
         <h1>{tab}</h1>
         <p className="note">{ABOUT[tab].text}</p>
@@ -192,12 +194,56 @@ function ImportExport({ current, onSave }: { current: Profile | null; onSave: (p
   );
 }
 
+startAutoBackup();
 createRoot(document.getElementById('root')!).render(<App />);
+
+// Pick a backup file and replace everything with it. All or nothing.
+function RestoreInput() {
+  const [errors, setErrors] = useState<string[]>([]);
+  return (
+    <>
+      <label className="button">
+        <Icon name="upload" /> Restore from backup
+        <input
+          type="file"
+          accept=".json"
+          hidden
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f || !confirm('Restoring replaces everything stored now (an API key saved here is kept). Continue?')) return;
+            const r = await restoreBackup(await f.text());
+            if (r.ok) location.reload();
+            else setErrors(r.errors);
+          }}
+        />
+      </label>
+      {errors.length > 0 && (
+        <div role="alert" className="error">
+          <p>Nothing was restored. This file is not a valid backup:</p>
+          <ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul>
+        </div>
+      )}
+    </>
+  );
+}
+
+// A new install starts empty: offer the automatic backup first.
+function FreshInstall() {
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => void browser.storage.local.get('profile').then((r) => setFresh(r.profile === undefined)), []);
+  if (!fresh) return null;
+  return (
+    <section className="card restore-banner" aria-label="Restore your data">
+      <p><b>Reinstalled Landed?</b> Bring back your profile, resumes, answers, tracker and API key from the automatic backup: pick <code>{AUTO_BACKUP_FILE}</code> in your Downloads folder.</p>
+      <RestoreInput />
+    </section>
+  );
+}
 
 // Full backup (everything but the API key), restore, and full wipe (SPEC §9).
 function BackupAndWipe() {
   const [status, setStatus] = useState('');
-  const [errors, setErrors] = useState<string[]>([]);
   const [confirmWipe, setConfirmWipe] = useState('');
   const download = async () => {
     const a = document.createElement('a');
@@ -215,32 +261,9 @@ function BackupAndWipe() {
       </p>
       <div className="row">
         <button type="button" onClick={() => void download()}>Download full backup</button>
-        <label className="button">
-          <Icon name="upload" /> Restore from backup
-          <input
-            type="file"
-            accept=".json"
-            hidden
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (!f || !confirm('Restoring replaces everything stored now (except the API key). Continue?')) return;
-              const r = await restoreBackup(await f.text());
-              if (r.ok) {
-                setErrors([]);
-                setStatus('Restored. Reloading…');
-                location.reload();
-              } else setErrors(r.errors);
-            }}
-          />
-        </label>
+        <RestoreInput />
       </div>
-      {errors.length > 0 && (
-        <div role="alert" className="error">
-          <p>Nothing was restored. This file is not a valid backup:</p>
-          <ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul>
-        </div>
-      )}
+      <p className="note">An automatic copy, with the API key, is kept in your Downloads folder as <code>{AUTO_BACKUP_FILE}</code> and rewritten a few seconds after each change. After you remove and reinstall Landed, restore from it. It holds your API key too: don’t share it or put it in a repository.</p>
       <div className="danger-zone">
         <h3><Icon name="alert" /> Delete everything</h3>
         <p className="note">Removes your profile, resumes, saved answers, tracker, Claude key and settings, run state, and access to sites you allowed. This cannot be undone.</p>
@@ -249,7 +272,7 @@ function BackupAndWipe() {
             <span className="label">Type DELETE to confirm</span>
             <input value={confirmWipe} onChange={(e) => setConfirmWipe(e.target.value)} />
           </label>
-          <button type="button" className="danger" disabled={confirmWipe !== 'DELETE'} onClick={() => void wipeEverything().then(() => (setStatus('Everything was deleted. Reloading…'), location.reload()))}>
+          <button type="button" className="danger" disabled={confirmWipe !== 'DELETE'} onClick={() => void wipeEverything().then(() => writeBackup(true).catch(() => false)).then(() => (setStatus('Everything was deleted, and the automatic backup emptied. Reloading…'), location.reload()))}>
             Delete all Landed data
           </button>
         </div>

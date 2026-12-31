@@ -3,10 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { ask, PageInfo } from '@/engine/messages';
 import { loadRun, runKey, type Row, type RunState } from '@/engine/state';
 import { loadProfile, loadResumeFile, TRANSCRIPT_ID } from '@/profile/store';
+import { startAutoBackup } from '@/profile/autobackup';
 import { loadKey } from '@/ai/settings';
 import { progress } from '@/tracker/xp';
-import type { ResumeData, ResumeEntry } from '@/profile/schema';
-import { jobMatch } from '@/profile/jobmatch';
+import type { ResumeEntry } from '@/profile/schema';
 import { sensitivityOf } from '@/rules/fields';
 import { tokens } from '@/rules/normalize';
 import { Icon, Logo, type IconName } from '../options/icons';
@@ -89,38 +89,6 @@ function ForceDetect({ tabId, start }: { tabId: number; start: () => Promise<voi
     <p className="muted">
       <button type="button" className="link" onClick={() => void force()}>Force detect</button> if Landed doesn’t see the form: it scans every frame and opens an embedded application as its own page. {note}
     </p>
-  );
-}
-
-// Job tools: how my resume covers the skills this job names (worked out here, nothing sent), and Claude
-// drafts to copy (sent only when I click Draft; never typed into a page or sent anywhere).
-const WRITING = [['cover_letter', 'Cover letter'], ['follow_up', 'Follow-up email'], ['referral', 'Referral request']] as const;
-function JobTools({ tabId, page, resume }: { tabId: number; page: PageInfo; resume?: ResumeData }) {
-  const [tool, setTool] = useState('');
-  const m = resume && page.job.description ? jobMatch(page.job.description, resume, page.job.company) : null;
-  const company = page.job.company?.trim();
-  return (
-    <details className="card tools">
-      <summary>Job tools{m ? ` · ${m.score}% skill match` : ''}</summary>
-      {m ? (
-        <>
-          <p><b>{m.found.length} of {m.found.length + m.missing.length}</b> skills this job names are on your resume{m.found.length ? `: ${m.found.join(', ')}` : ''}.</p>
-          {m.missing.length > 0 && <p className="muted">Not on your resume: {m.missing.join(', ')}. Add one only if you really have it.</p>}
-        </>
-      ) : <p className="muted">No job description on this page to compare with your resume.</p>}
-      <p className="muted">Drafts from your own facts, to copy. Check every line before you send one.</p>
-      <div className="actions">
-        {WRITING.map(([k, label]) => (
-          <button type="button" key={k} aria-pressed={tool === k} onClick={() => setTool(tool === k ? '' : k)}>{label}</button>
-        ))}
-      </div>
-      {tool && <DraftBox key={tool} row={{ key: `tool:${tool}`, label: WRITING.find(([k]) => k === tool)![1] }} tabId={tabId} copyOnly />}
-      {company && (
-        <p className="muted">
-          <a href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(company)}`} target="_blank" rel="noreferrer">Find people at {company} on LinkedIn</a> to ask for a referral.
-        </p>
-      )}
-    </details>
   );
 }
 
@@ -432,11 +400,7 @@ function App() {
           <strong className="role">{page.job.role ?? 'Application'}</strong>
           <span className="site">{page.ats === 'generic' ? 'Unknown site: stricter matching' : `${page.ats[0]!.toUpperCase()}${page.ats.slice(1)}`}</span>
         </section>
-      ) : null}
-      {page && tabId !== undefined ? (
-        <JobTools tabId={tabId} page={page} resume={resumes.find((r) => r.id === resumeId)?.resume} />
-      ) : null}
-      {page ? null : (
+      ) : (
         <section className="card empty">
           <strong>Landed can’t read this page</strong>
           <p className="muted">Browser pages, the Web Store and PDFs are off limits. Open the job application, or reload this page and try again.</p>
@@ -555,4 +519,5 @@ function App() {
   );
 }
 
+startAutoBackup();
 createRoot(document.getElementById('root')!).render(<App />);

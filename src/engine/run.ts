@@ -510,6 +510,7 @@ async function drive(tabId: number) {
 }
 
 async function driveLoop(tabId: number): Promise<void | 'retry'> {
+  let saves = 0; // "Save education entry" rounds: each opens or closes a form, so a few at most
   let starts = 0; // Apply, then Workday's Apply Manually; more means something is looping
   try {
     for (;;) {
@@ -552,6 +553,17 @@ async function driveLoop(tabId: number): Promise<void | 'retry'> {
       if (!(await fillStep(tabId, step))) {
         if ((await control(tabId)) === 'pause') await pause(tabId, 'user');
         return;
+      }
+      // Entry forms I just filled are saved, then the same step is filled again (the saved entry may show more).
+      if (saves < 5) {
+        const saved = (await Promise.all(ids.map((id) => send(tabId, id, { type: 'page/saveEntries' }).catch(() => null)))).flatMap((r) => (r as { saved?: string[] } | null)?.saved ?? []);
+        if (saved.length) {
+          saves++;
+          await sleep(1000);
+          const now = await nav(tabId, top);
+          await patchRun(tabId, (x) => (x.steps[step - 1] = { title: now.title, fingerprint: now.fingerprint })); // still this step
+          continue;
+        }
       }
       s = (await loadRun(tabId))!;
       const after = await nav(tabId, top);

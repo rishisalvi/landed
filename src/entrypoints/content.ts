@@ -2,7 +2,7 @@ import { adapterFor } from '@/adapters';
 import { isGmail, readGmailList } from '@/adapters/gmail';
 import { fillOne, type FillOutcome } from '@/engine/fill';
 import { ToContent, type ContentHello, type NavReply, type PageInfo } from '@/engine/messages';
-import { clickNext, clickStart, expandSections, findNav, findStart, stepInfo } from '@/engine/navigation';
+import { clickNext, clickStart, expandSections, findNav, findStart, saveEntries, stepInfo } from '@/engine/navigation';
 import { clearMarks, mark, pulse } from '@/engine/outline';
 import { setCardStatus, showCard, type CardAction, type CardStatus } from '@/engine/card';
 import { looksLikeApplication } from '@/engine/autostart';
@@ -153,6 +153,8 @@ export default defineContentScript({
           if (parsesResume(document)) return { added: 0 };
           return { added: await expandSections(document, visible, msg.want) };
         }
+        case 'page/saveEntries':
+          return { saved: stopped ? [] : saveEntries(document, visible) };
         case 'page/start': {
           // Only a page with no form on it: a job description, or Workday's Apply Manually choice.
           // A search box, a job-alert email or a cookie toggle on a job page isn't the application.

@@ -39,14 +39,13 @@ test('full backup excludes the key; wipe deletes everything; restore brings it b
   const wipe = page.getByRole('button', { name: 'Delete all Landed data' });
   await expect(wipe).toBeDisabled();
   await page.getByLabel('Type DELETE to confirm').fill('DELETE');
-  await wipe.click();
+  await Promise.all([page.waitForEvent('load'), wipe.click()]); // reloads once the automatic backup is emptied
   await expect.poll(async () => Object.keys(await all())).toEqual([]);
-  await page.waitForLoadState();
   expect(await page.evaluate(() => chrome.storage.session.get(null))).toEqual({});
 
   page.once('dialog', (d) => void d.accept());
-  await page.getByRole('tab', { name: 'Import / export' }).click();
-  await page.locator('label', { hasText: 'Restore from backup' }).locator('input[type=file]').setInputFiles(path);
+  // Empty, as after a reinstall: the page offers the backup at the top.
+  await page.getByRole('region', { name: 'Restore your data' }).locator('input[type=file]').setInputFiles(path);
   await expect.poll(async () => Object.keys(await all()).sort()).toEqual(['applications', 'background', 'profile', 'resumeFile:main', 'savedAnswers']);
 });
 
@@ -62,4 +61,29 @@ test('an invalid backup changes nothing', async () => {
   await page.locator('label', { hasText: 'Restore from backup' }).locator('input[type=file]').setInputFiles('test-results/bad-backup.json');
   await expect(page.getByText('Nothing was restored')).toBeVisible();
   expect(await all()).toEqual(before);
+});
+
+test('an automatic backup, with the key, is written to Downloads/Landed after a change, and cleared from the downloads list', async () => {
+  await page.close();
+  page = await context.newPage();
+  await page.goto(`chrome-extension://${extId}/options.html`);
+  const result = await page.evaluate(async () => {
+    const seen: { file?: string; state?: string; id?: number } = {};
+    const done = new Promise<void>((resolve) => {
+      chrome.downloads.onCreated.addListener((d) => void ((seen.id = d.id), (seen.file = d.filename || d.finalUrl)));
+      chrome.downloads.onChanged.addListener((d) => {
+        if (d.filename?.current) seen.file = d.filename.current;
+        if (d.state?.current !== 'complete') return;
+        seen.state = 'complete';
+        setTimeout(resolve, 500);
+      });
+    });
+    await chrome.storage.local.set({ aiKey: 'sk-ant-e2e-fake2' });
+    await Promise.race([done, new Promise((r) => setTimeout(r, 15_000))]);
+    const left = seen.id === undefined ? [] : await chrome.downloads.search({ id: seen.id });
+    return { ...seen, listed: left.length };
+  });
+  expect(result.state).toBe('complete');
+  // The name (Landed/landed-backup.json) is checked in tests/unit/profile/autobackup.test.ts: Playwright renames downloads.
+  expect(result.listed).toBe(0);
 });

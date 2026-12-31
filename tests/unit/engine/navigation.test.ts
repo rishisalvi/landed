@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { classify, clickNext, clickStart, expandSections, findNav, findStart, stepInfo } from '@/engine/navigation';
+import { classify, clickNext, clickStart, expandSections, findNav, findStart, saveEntries, stepInfo } from '@/engine/navigation';
 
 const vis = () => true;
 beforeEach(() => (document.body.innerHTML = ''));
@@ -293,5 +293,18 @@ describe('opening the application from a job page', () => {
   it('never "Submit application"', () => {
     document.body.innerHTML = '<button type="button">Submit application</button>';
     expect(findStart(document, vis)).toBeNull();
+  });
+});
+
+describe('saving an entry form I filled', () => {
+  it('clicks "Save education entry" once, and never a bare Save, a submit, or Save and continue', () => {
+    document.body.innerHTML = `<form id="f"><input id="school"><button type="button" aria-label="Save education entry" id="edu"><svg></svg></button>
+      <button type="button" id="bare">Save</button><button type="button" id="cont">Save and continue</button><button id="sub">Save experience entry</button></form>`;
+    const clicks: string[] = [];
+    document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => clicks.push(b.id)));
+    document.getElementById('f')!.addEventListener('submit', (e) => e.preventDefault());
+    expect(saveEntries(document, vis)).toEqual(['save education entry']);
+    expect(clicks).toEqual(['edu']); // the untyped button in a form would submit it: left alone
+    expect(saveEntries(document, vis)).toEqual([]); // once per page
   });
 });

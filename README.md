@@ -20,7 +20,6 @@
 - **Stays out of your way.** A small tab sits folded on the edge of the page. Fields you're typing in are left alone, and **Ctrl+Q** turns it off and on.
 - **Leaves you the hard parts.** Passwords, CAPTCHAs, signatures, legal attestations and government IDs are always left to you, along with anything it isn't sure of, listed under **Needs you**.
 - **Plays like a game.** Every application earns XP toward your next level, with a daily streak, a quest bar for each page, and badges in the Tracker. It's all worked out from your own log, in your browser.
-- **Job tools.** The side panel shows how many of the skills a job names are on your resume and which are missing, worked out in your browser. On a click, Claude drafts a cover letter, a follow-up email or a referral request from your own facts, for you to copy. There's also a LinkedIn link to find people at the company.
 - **Claude drafts on request.** Open questions can be drafted from your own facts. Nothing reaches the page until you click **Insert**.
 
 ### Privacy
@@ -41,6 +40,7 @@ npm run build
 
 1. Open `chrome://extensions` and turn on **Developer mode** (top right).
 2. Click **Load unpacked** and pick `.output/chrome-mv3`.
+   After a new build, click the extension's reload button in `chrome://extensions`. That keeps everything. If you remove Landed and load it again, Chrome starts it empty: Options then offers to restore from `Downloads/Landed/landed-backup.json`, a copy Landed keeps up to date by itself (it holds your API key too, so keep it private).
 3. Pin Landed to the toolbar. Clicking it opens the side panel.
 4. Open the options page: right-click the icon, then **Options**. Import your `profile.yaml` (use `profile.example.yaml` as a template) or fill in the Profile tab. Then add a resume (PDF or DOCX) in Resumes.
 
@@ -54,6 +54,8 @@ Optional: to use Claude drafting, add a key in **Options → Claude** and click 
 | `sidePanel` | The side panel |
 | `scripting` | Adding the form filler to tabs that were open before Landed was installed or reloaded |
 | All `http` and `https` sites | Applications live on many sites (ATS boards, company careers pages, embedded iframes), so the filler runs everywhere without asking each time. It does nothing on a page until it looks like an application or you start a run. Gmail is read only for verification codes |
+| `downloads` | The automatic backup file, `Downloads/Landed/landed-backup.json`, so a reinstall keeps your data |
+| `downloads.ui` | Hides the download bubble while that file is rewritten |
 | Optional: `tabs` | Asked for once, so the panel can read the current tab's address |
 
 ## Use

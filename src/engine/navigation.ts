@@ -201,6 +201,24 @@ const changed = (box: Element, ms: number) =>
     const cap = setTimeout(done, ms);
   });
 
+// An entry form I just filled (SmartRecruiters' "Save education entry") is saved, so the entry counts. Only
+// buttons that name the kind of entry, never a bare "Save", never a submit; each one once per page.
+const SAVE_ENTRY = /^save (work |this )?(experience|education|language|employment|school|position|job)( entry| details)?$/;
+const savedOnce = new WeakSet<Element>();
+export function saveEntries(doc: Document, isVisible: (el: Element) => boolean): string[] {
+  const done: string[] = [];
+  for (const el of deepAll(doc)) {
+    if (!(el instanceof HTMLElement) || !el.matches(BUTTONS) || savedOnce.has(el) || !isVisible(el)) continue;
+    if (el.closest('spl-button') && el.closest('spl-button') !== el) continue; // the host is the button
+    const w = words(el);
+    if (!SAVE_ENTRY.test(w) || SUBMIT.test(w) || isSubmitLike(el) || el.closest('a[href]')) continue;
+    savedOnce.add(el);
+    el.click();
+    done.push(w);
+  }
+  return done;
+}
+
 export async function expandSections(doc: Document, isVisible: (el: Element) => boolean, want: Partial<Record<Repeatable, number>>): Promise<number> {
   let added = 0;
   for (let round = 0; round < 20; round++) {

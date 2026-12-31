@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.0 — 2026-12-31
+
+### Added
+- **Your data survives a reinstall.** Landed keeps a copy of everything in `Downloads/Landed/landed-backup.json`: profile, resumes and their files, saved answers, tracker, Claude settings and the API key. It's rewritten a few seconds after any change while Options or the side panel is open, never sent anywhere, and kept out of the downloads list. After you remove and load Landed again, Options offers to restore it in one click. "Delete everything" empties the file too. The manual "Download full backup" still leaves the key out.
+- **Entry forms are saved after filling**: an "Add education" form that stays open (SmartRecruiters' "Save education entry") is saved once it's filled, and the page is filled again. Only buttons that name the entry are clicked, never a bare "Save" or a submit.
+
+### Removed
+- **Job tools** (skill match, cover letter, follow-up and referral drafts, LinkedIn link) from 1.7.0.
+
 ## 1.7.0 — 2026-12-31
 
 ### Added

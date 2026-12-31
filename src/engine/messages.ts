@@ -61,6 +61,7 @@ export const ToContent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('page/nav') }),
   z.object({ type: z.literal('page/next'), id: z.string() }),
   z.object({ type: z.literal('page/start') }),
+  z.object({ type: z.literal('page/saveEntries') }), // click "Save education entry" buttons (src/engine/navigation.ts)
   z.object({ type: z.literal('page/errors') }),
   z.object({ type: z.literal('page/clear') }),
   z.object({ type: z.literal('page/announce') }),
