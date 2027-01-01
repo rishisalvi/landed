@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.1
+
+### Fixed
+- A second application after a finished one no longer needs Landed reloaded. Each Fill is its own run: a loop left over from the last application in the tab (for example one waiting on the page that went away when you submitted) can no longer block the new one, and no message to a page waits longer than 2 minutes.
+
 ## 1.10.0
 
 ### Added

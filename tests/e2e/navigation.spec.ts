@@ -75,6 +75,18 @@ test('three steps plus review: ends on the review page and never submits', async
   await expect(panel.getByRole('heading', { name: /Step 3: Application questions/ })).toBeVisible();
 });
 
+test('after one application reaches review, the next one in the same tab fills too, without reloading Landed', async () => {
+  const first = await openAndRun('/multi/step1');
+  await expect.poll(async () => (await run(first)).status, { timeout: 45_000 }).toBe('review');
+  const firstId = ((await run(first)) as { runId?: string }).runId;
+  const second = await openAndRun('/multi/step1'); // the same tab, a new Fill
+  expect(second).toBe(first);
+  await expect.poll(async () => ((await run(second)) as { runId?: string }).runId, { timeout: 5_000 }).not.toBe(firstId);
+  await expect(job).toHaveURL(/\/multi\/review/, { timeout: 45_000 });
+  await expect.poll(async () => (await run(second)).status, { timeout: 20_000 }).toBe('review');
+  noSubmits();
+});
+
 test('"Continue" that submits is not clicked', async () => {
   const tabId = await openAndRun('/trap/continue');
   await expect.poll(async () => (await run(tabId)).status, { timeout: 20_000 }).toBe('paused');

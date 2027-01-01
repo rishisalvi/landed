@@ -27,7 +27,9 @@ const MAX_STEPS = 25;
 const CHANGE_MS = 15_000;
 const MIN_FRAME = 200 * 200; // shortcut: hidden ATS iframes are skipped by size only; opacity tricks would need the parent page's help
 
-const send = (tabId: number, frameId: number, msg: ToContent) => browser.tabs.sendMessage(tabId, msg, { frameId });
+// A page that goes away mid-message (my submit, a reload) must not hold the run forever: after 2 minutes it failed.
+const send = (tabId: number, frameId: number, msg: ToContent) =>
+  Promise.race([browser.tabs.sendMessage(tabId, msg, { frameId }), new Promise<never>((_, no) => setTimeout(() => no(new Error('The page did not answer')), 120_000))]);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function frames(tabId: number): Promise<number[]> {
@@ -495,29 +497,33 @@ async function codeFromMail(tabId: number, state: RunState): Promise<string | nu
   return null;
 }
 
-const driving = new Set<number>();
+// One loop per run, not per tab: a loop stuck from an earlier application in this tab never blocks the next one.
+const driving = new Set<string>();
 async function drive(tabId: number) {
-  if (driving.has(tabId)) return; // a watcher and Resume at once: one loop
-  driving.add(tabId);
+  const runId = (await loadRun(tabId))?.runId ?? '';
+  const key = `${tabId}|${runId}`;
+  if (driving.has(key)) return; // a watcher and Resume at once: one loop
+  driving.add(key);
   try {
     // The page went away under us (I clicked Next myself, or it reloaded): pick up on the page that loads.
-    let again = await driveLoop(tabId);
+    let again = await driveLoop(tabId, runId);
     for (let tries = 0; again === 'retry' && tries < 3; tries++) {
       await waitForFrames(tabId, 8000);
-      again = await driveLoop(tabId);
+      again = await driveLoop(tabId, runId);
     }
-    if (again === 'retry') await pause(tabId, 'interrupted', 'The page changed while I was filling it. I carry on at the next step, or press Resume.');
+    if (again === 'retry' && (await loadRun(tabId))?.runId === runId) await pause(tabId, 'interrupted', 'The page changed while I was filling it. I carry on at the next step, or press Resume.');
   } finally {
-    driving.delete(tabId);
+    driving.delete(key);
   }
 }
 
-async function driveLoop(tabId: number): Promise<void | 'retry'> {
+async function driveLoop(tabId: number, runId = ''): Promise<void | 'retry'> {
   let saves = 0; // "Save education entry" rounds: each opens or closes a form, so a few at most
   let starts = 0; // Apply, then Workday's Apply Manually; more means something is looping
   try {
     for (;;) {
       let s = await loadRun(tabId);
+      if ((s?.runId ?? '') !== runId) return; // a new Fill replaced this run
       if (!s || s.status !== 'running') return;
       const ctl = await control(tabId);
       if (ctl === 'pause') return pause(tabId, 'user');
@@ -659,7 +665,7 @@ export async function startRun(tabId: number, resumeId: string) {
   if (!resumeId) resumeId = pickResume((await loadProfile()).resumes, info);
   await browser.storage.session.remove(controlKey(tabId));
   await saveRun({
-    tabId, status: 'running', resumeId, startHost: info ? new URL(info.url).host : '', startUrl: info?.url, page: info ?? undefined,
+    tabId, runId: crypto.randomUUID(), status: 'running', resumeId, startHost: info ? new URL(info.url).host : '', startUrl: info?.url, page: info ?? undefined,
     steps: [], rows: [], links: [], runRules: {}, blockers: [],
   });
   if (!info) return void (await patchRun(tabId, (x) => ((x.status = 'error'), (x.error = 'No application form found in this tab. Reload the page and try again.'))));
