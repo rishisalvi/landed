@@ -222,17 +222,20 @@ export function saveEntries(doc: Document, isVisible: (el: Element) => boolean):
 
 export async function expandSections(doc: Document, isVisible: (el: Element) => boolean, want: Partial<Record<Repeatable, number>>): Promise<number> {
   let added = 0;
+  const stuck = new Set<Repeatable>();
   for (let round = 0; round < 20; round++) {
     const adds = [...doc.querySelectorAll<HTMLElement>(BUTTONS)].filter((b) => isVisible(b) && addable(b, doc));
     const next = adds
       .map((el) => ({ el, s: sectionFor(el, adds, doc) }))
-      .find(({ s }) => s && blockCount(s.box) < Math.min(want[s.kind] ?? 0, 10));
+      .find(({ s }) => s && !stuck.has(s.kind) && blockCount(s.box) < Math.min(want[s.kind] ?? 0, 10));
     if (!next) break;
     const before = blockCount(next.s!.box);
     next.el.click();
-    await changed(next.s!.box, 1500);
-    if (blockCount(next.s!.box) <= before) break; // the click didn't add a block: don't keep clicking
-    added++;
+    // Workday draws the new block a moment after the first change: wait for the block itself, up to 3 s.
+    for (const end = Date.now() + 3000; blockCount(next.s!.box) <= before && Date.now() < end; ) await changed(next.s!.box, 500);
+    // The click didn't add a block: don't click it again, but the other sections (Education after Work) still get theirs.
+    if (blockCount(next.s!.box) <= before) stuck.add(next.s!.kind);
+    else added++;
   }
   return added;
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ask, PageInfo } from '@/engine/messages';
 import { loadRun, runKey, type Row, type RunState } from '@/engine/state';
-import { loadProfile, loadResumeFile, TRANSCRIPT_ID } from '@/profile/store';
+import { DOC_FILES, loadProfile, loadResumeFile, REFERENCES_ID, TRANSCRIPT_ID } from '@/profile/store';
 import { loadKey } from '@/ai/settings';
 import { progress } from '@/tracker/xp';
 import type { ResumeEntry } from '@/profile/schema';
@@ -29,7 +29,7 @@ async function connections(tabId: number | undefined, resumeId: string): Promise
     okReply(ask({ type: 'hello', from: 'sidepanel' })),
     tabId === undefined ? Promise.resolve(false) : okReply(ask({ type: 'hello/tab', tabId })),
     loadProfile().catch(() => null),
-    browser.storage.local.get([`resumeFile:${resumeId}`, `resumeFile:${TRANSCRIPT_ID}`]),
+    browser.storage.local.get([`resumeFile:${resumeId}`, `resumeFile:${TRANSCRIPT_ID}`, `resumeFile:${REFERENCES_ID}`]),
     loadKey().catch(() => ''),
     ask({ type: 'gmail/check' }).then((r) => r as { gmail?: string; accounts?: string[] }, () => ({ gmail: 'none', accounts: [] })),
   ]);
@@ -41,6 +41,7 @@ async function connections(tabId: number | undefined, resumeId: string): Promise
     { name: 'Profile', ...v(!!profile?.contact?.email, 'Loaded', 'Missing: Settings → Import / export') },
     { name: 'Resume PDF', ...v(!!resumeId && !!files[`resumeFile:${resumeId}`], 'Attached', 'Not attached: Settings → Resumes') },
     { name: 'Transcript', ...v(!!files[`resumeFile:${TRANSCRIPT_ID}`], 'Attached', 'None (optional): Settings → Resumes', true) },
+    { name: 'References', ...v(!!files[`resumeFile:${REFERENCES_ID}`], 'Attached', 'None (optional): Settings → Resumes', true) },
     { name: 'Claude API', ...v(!!key, 'Key saved', 'No key (optional): Settings → Claude', true) },
     { name: 'Gmail codes', ...v(!!gmail.gmail && gmail.gmail !== 'none',
       gmail.gmail === 'feed' ? `Signed in${gmail.accounts?.length ? ` (${gmail.accounts.join(', ')})` : ''}` : 'Gmail tab open',
@@ -109,7 +110,7 @@ function Uploaded({ run, resumes }: { run: RunState | null; resumes: ResumeEntry
         {ups.map((r) => (
           <li key={r.key} className="ok">
             <span className="mark" aria-hidden>✓</span>
-            <span><button type="button" className="link" title="Open the uploaded file in a new tab" onClick={() => void openUploaded(r.field === 'transcript_file' ? TRANSCRIPT_ID : run!.resumeId)}><b>{r.value}</b></button> <span className="muted">{r.field === 'transcript_file' ? 'transcript' : `resume${label ? ` “${label}”` : ''}`} · step {r.step}{r.status === 'review' ? ' · check it' : ''}</span></span>
+            <span><button type="button" className="link" title="Open the uploaded file in a new tab" onClick={() => void openUploaded(DOC_FILES[r.field ?? ''] ?? run!.resumeId)}><b>{r.value}</b></button> <span className="muted">{r.field === 'transcript_file' ? 'transcript' : r.field === 'references_file' ? 'references' : `resume${label ? ` “${label}”` : ''}`} · step {r.step}{r.status === 'review' ? ' · check it' : ''}</span></span>
           </li>
         ))}
       </ul>

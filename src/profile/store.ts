@@ -38,3 +38,6 @@ export const deleteResumeFile = (id: string) => browser.storage.local.remove(`re
 
 // One transcript, stored beside the resume files so backups and wipes include it.
 export const TRANSCRIPT_ID = '__transcript';
+export const REFERENCES_ID = '__references';
+// Documents that are one file for every application, by the field that asks for them.
+export const DOC_FILES: Record<string, string> = { transcript_file: TRANSCRIPT_ID, references_file: REFERENCES_ID };

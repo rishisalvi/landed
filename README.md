@@ -15,7 +15,7 @@
 ## What it does
 
 - **Fills the whole application.** Contact details, links, education, work history, work authorization, demographics as you saved them, and common yes/no questions, across Greenhouse, Lever, Ashby, Workday and most company careers sites.
-- **Uploads your resume** to file boxes, hidden uploaders and "Upload Resume" buttons, without opening a file window.
+- **Uploads your resume** to file boxes, hidden uploaders and "Upload Resume" buttons, without opening a file window. A transcript and a references file saved in **Resumes** go wherever an application asks for them.
 - **Moves step to step** and stops on the review page. It clicks Next only when it's sure the button means Next, follows an **Apply** button to the real form, and saves entry forms ("Save education entry") it filled.
 - **Finds embedded forms.** If nothing is detected, **Force detect** in the side panel rescans every frame and opens an embedded board's form as its own page.
 - **Survives a reinstall.** A copy of everything is kept in `Downloads/Landed/landed-backup.json`, and a fresh install offers to restore it.

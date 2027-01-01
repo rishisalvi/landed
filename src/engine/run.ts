@@ -3,7 +3,7 @@ import { feedAccount, findCode, hintsFor, parseAtom, type Mail } from './otp';
 import { looksLikeApplication } from './autostart';
 import type { z } from 'zod';
 import type { CustomField } from '@/profile/schema';
-import { loadProfile, saveProfile, StoredFile, TRANSCRIPT_ID } from '@/profile/store';
+import { DOC_FILES, loadProfile, saveProfile, StoredFile } from '@/profile/store';
 import { FIELD_BY_ID, sensitivityOf } from '@/rules/fields';
 import { jobCountryOf, match } from '@/rules/match';
 import { resolve, resolveForm, ruleKey, type ResolveCtx } from '@/rules/resolve';
@@ -63,6 +63,7 @@ async function context(state: RunState): Promise<ResolveCtx & { custom: CustomFi
     custom: profile.custom_fields,
     resumeFile: (await fileFor(state))?.name,
     transcriptFile: (await fileFor(state, 'transcript_file'))?.name,
+    referencesFile: (await fileFor(state, 'references_file'))?.name,
     ats: state.page?.ats,
     company: state.page?.job.company,
     jobCountry: state.page ? jobCountryOf(state.page.job) : undefined,
@@ -102,11 +103,11 @@ async function fillFrame(tabId: number, frameId: number, items: { id: string; ty
 }
 
 async function fileFor(state: RunState, field = 'resume_file') {
-  const k = `resumeFile:${field === 'transcript_file' ? TRANSCRIPT_ID : state.resumeId}`;
+  const k = `resumeFile:${DOC_FILES[field] ?? state.resumeId}`;
   const raw = (await browser.storage.local.get(k))[k];
   return raw ? StoredFile.parse(raw) : undefined;
 }
-const UPLOADS = new Set(['resume_file', 'transcript_file']);
+const UPLOADS = new Set(['resume_file', ...Object.keys(DOC_FILES)]);
 
 export const OUTLINES = 'showOutlines'; // storage.local; off: no coloured boxes on the page
 async function pushMarks(state: RunState, step: number) {
@@ -124,7 +125,7 @@ const sameField = (a: Row, b: Row) => a.label === b.label && a.section === b.sec
 async function fillStep(tabId: number, step: number): Promise<boolean> {
   const state = (await loadRun(tabId))!;
   const ctx = await context(state);
-  const files = { resume_file: await fileFor(state), transcript_file: await fileFor(state, 'transcript_file') };
+  const files: Record<string, StoredFile | undefined> = { resume_file: await fileFor(state), transcript_file: await fileFor(state, 'transcript_file'), references_file: await fileFor(state, 'references_file') };
   const links = new Set(state.links);
   const handled = new Set<string>();
   // Uploaders swap in a fresh input after taking a file; the same box must not get it twice.
@@ -187,7 +188,7 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
         .map((f, i) => ({ f, d: decisions[i]!, m: matches[i] }))
         .filter(({ f, d }) => f.frameId === frameId && d.kind === 'fill')
         .map(({ f, d, m }) => {
-          const file = f.type === 'file' ? files[(m?.field === 'transcript_file' ? 'transcript_file' : 'resume_file') as keyof typeof files] : undefined;
+          const file = f.type === 'file' ? files[m?.field && m.field in DOC_FILES ? m.field : 'resume_file'] : undefined;
           const fd = d as Extract<Decision, { kind: 'fill' }>;
           const heard = m?.field === 'how_did_you_hear' && !f.options?.length ? { heard: state.page?.job.company ?? '' } : {};
           return { id: f.id, type: f.type, value: fd.value, ...(fd.alternatives ? { alternatives: fd.alternatives } : {}), ...heard, ...(file ? { file } : {}) };

@@ -21,7 +21,7 @@ const TABS = ['Profile', 'Resumes', 'Background', 'Rules', 'Saved answers', 'Tra
 type Tab = (typeof TABS)[number];
 const ABOUT: Record<Tab, { icon: IconName; text: string }> = {
   Profile: { icon: 'user', text: 'Contact details, links, eligibility and the answers Landed fills.' },
-  Resumes: { icon: 'file', text: 'Resume files and their work history, plus your transcript.' },
+  Resumes: { icon: 'file', text: 'Resume files and their work history, plus your transcript and references.' },
   Background: { icon: 'book', text: 'Papers, posters and abstracts Claude can draw on when drafting.' },
   Rules: { icon: 'sliders', text: 'Per-field rules: always, never, ask me, or only when required.' },
   'Saved answers': { icon: 'message', text: 'Answers you wrote once and reuse, with {{company}} and {{role}}.' },

@@ -62,6 +62,12 @@ describe('parser edge cases', () => {
     expect(resume.experience[0]).toMatchObject({ needs_review: true, start: '2020-01', current: true, bullets: ['Did things'] });
   });
 
+  it('"Jun – Aug 2025" shares the year; one month alone starts and ends that month', () => {
+    const { resume } = parseResume([L('Experience'), L('Software Engineering Intern\tAcme\tJun – Aug 2025'), L('Did things', true), L('Research Assistant\tLakeside Lab\tMar 2024'), L('Helped', true)]);
+    expect(resume.experience[0]).toMatchObject({ start: '2025-06', end: '2025-08', current: false });
+    expect(resume.experience[1]).toMatchObject({ start: '2024-03', end: '2024-03', current: false });
+  });
+
   it('flags a company with a location glued on', () => {
     const { resume } = parseResume([L('Experience'), L('Blue Heron Labs Portland, OR'), L('Software Engineer'), L('May 2022 – Aug 2022')]);
     expect(resume.experience[0]?.needs_review).toBe(true);

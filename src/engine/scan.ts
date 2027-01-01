@@ -308,11 +308,11 @@ export function toggleButtons(el: Element): HTMLButtonElement[] {
 
 // Upload boxes are often labelled only "Attach" or "Drop files here": the question is the text around them.
 const RESUME_WORD = /\b(resume|résumé|cv)\b/i;
-const NOT_DEVICE = /dropbox|google drive|onedrive|one drive|linkedin|indeed|autofill|auto-fill|parse|cover letter|transcript|photo/i;
+const NOT_DEVICE = /dropbox|google drive|onedrive|one drive|linkedin|indeed|autofill|auto-fill|parse|cover letter|transcript|references?|photo/i;
 // "resume" in the box's own or its wrappers' ids, names, classes and test hooks (id="resume", data-test="resume-upload",
 // SmartRecruiters' "apply-with-resume-container", whose parse adds my jobs and schools to the form).
 const RESUME_MARK = /resume|(^|[-_\s])cv([-_\s]|$)|curriculum/i;
-const NOT_RESUME_MARK = /cover|transcript|photo|avatar/i;
+const NOT_RESUME_MARK = /cover|transcript|reference|photo|avatar/i;
 // An upload that reads the resume and fills the form from it (adds the job and school entries itself).
 export const PARSES_RESUME = /apply-with-resume|autofill|auto-fill|parse-?resume|resume-?parse/i;
 export function parsesResume(doc: Document): boolean {
@@ -512,7 +512,7 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
       const shownNear = () => { for (let n = el.parentElement, i = 0; n && i < 5; n = n.parentElement, i++) if (isVisible(n)) return true; return false; };
       // Jobvite: the file box sits in a hidden "Attachment Options" pop-up (labelled "File") opened by "Select".
       const menu = el.closest('[role=dialog]');
-      if (menu && /attach|upload/i.test(menu.getAttribute('aria-label') ?? '') && RESUME_WORD.test(menu.textContent ?? '') && !/cover letter|transcript/i.test(menu.textContent ?? '')) {
+      if (menu && /attach|upload/i.test(menu.getAttribute('aria-label') ?? '') && RESUME_WORD.test(menu.textContent ?? '') && !/cover letter|transcript|references/i.test(menu.textContent ?? '')) {
         push(el, type, undefined, { label: 'Resume/CV' });
         continue;
       }
@@ -521,7 +521,7 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
       const near = !own || GENERIC_UPLOAD.test(own) ? uploadLabel(el) : null;
       const said = near ?? own;
       // Labelled only "Drag & drop or browse", but built as the resume box.
-      if (!RESUME_WORD.test(said) && !/cover|transcript/i.test(said) && resumeMarked(el)) {
+      if (!RESUME_WORD.test(said) && !/cover|transcript|reference/i.test(said) && resumeMarked(el)) {
         push(el, type, undefined, { label: 'Resume/CV' });
         continue;
       }
@@ -560,7 +560,7 @@ export function scan(doc: Document, isVisible: (el: Element) => boolean = visibl
   // The only upload on the page, labelled by nothing but "Attach" or "Drop files here", next to fields of an
   // application: almost always the resume. Filled for me to check, never silently.
   const uploads = fields.filter((f) => f.type === 'file');
-  if (uploads.length === 1 && !uploads[0]!.hint && !RESUME_WORD.test(uploads[0]!.label) && !/cover|transcript|photo|portfolio|writing|sample|letter|certificate|id\b/i.test(`${uploads[0]!.label} ${uploads[0]!.section ?? ''}`) && fields.some((f) => /\b(e-?mail|first name|last name|full name|name)\b/i.test(f.label)))
+  if (uploads.length === 1 && !uploads[0]!.hint && !RESUME_WORD.test(uploads[0]!.label) && !/cover|transcript|reference|photo|portfolio|writing|sample|letter|certificate|id\b/i.test(`${uploads[0]!.label} ${uploads[0]!.section ?? ''}`) && fields.some((f) => /\b(e-?mail|first name|last name|full name|name)\b/i.test(f.label)))
     uploads[0]!.hint = RESUME_WORD.test(uploads[0]!.section ?? '')
       ? { field: 'resume_file', confidence: 0.95, source: 'adapter', evidence: `the upload under “${uploads[0]!.section}”` }
       : { field: 'resume_file', confidence: 0.8, source: 'adapter', evidence: 'the only upload on this application page' };

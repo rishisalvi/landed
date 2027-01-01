@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.0
+
+### Added
+- **References file.** Save one in Settings → Resumes; it is uploaded wherever an application asks for a file of references. A references text box never gets a file name.
+
+### Fixed
+- Address lookups no longer pick the same street in another town: the search is matched against your city too.
+- State boxes that search as you type try your abbreviation, then the full name ("CA", then "California").
+- Work and education blocks: a section that adds its block slowly (Workday) is waited for, and one that never grows no longer stops the others, so Education is added after Work Experience.
+- Current jobs: "I currently work here" is ticked even when optional, and the empty end date is no longer listed as needed.
+- Resume dates written "Jun – Aug 2025" read as June to August 2025.
+
 ## 1.8.2
 
 ### Fixed

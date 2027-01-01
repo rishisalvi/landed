@@ -40,6 +40,9 @@ describe('pickTypeahead', () => {
     ['Seattle, WA', ['Seattle, Washington', 'Seattle, Washington, United States'], null], // two confident readings
     ['Springfield, IL', ['Springfield, Missouri', 'Springfield, Massachusetts'], null],
     ['Lakeside University', ['Lakeside Univ. Online'], null],
+    // An address lookup: the same street in another town is never picked.
+    ['1 Main St, Springfield', ['1 Main St, Riverton, CA, USA'], null],
+    ['1 Main St, Springfield', ['1 Main St, Riverton, CA', '1 Main St, Springfield, IL, USA'], '1 Main St, Springfield, IL, USA'],
   ])('%j in %j → %j', (value, options, expected) => {
     expect(pickTypeahead(value, options)).toBe(expected);
   });

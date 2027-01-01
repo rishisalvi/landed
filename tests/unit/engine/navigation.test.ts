@@ -222,6 +222,18 @@ describe('adding blocks for each job and school on my resume (Workday My Experie
     expect(blocks('Work Experience')).toBe(5);
     expect(blocks('Education')).toBe(2);
   });
+  it('a slow section (the block drawn after a first change) still counts; one that never grows does not stop Education', async () => {
+    document.body.innerHTML = section('Work-Experience', 'Work Experience') + section('Education', 'Education');
+    const [work, edu] = [...document.querySelectorAll<HTMLButtonElement>('button[data-kind]')];
+    work!.addEventListener('click', () => work!.parentElement!.insertAdjacentHTML('beforeend', '<span>loading</span>')); // never adds a block
+    edu!.addEventListener('click', () => {
+      const box = edu!.parentElement!.querySelector('.blocks')!;
+      setTimeout(() => box.insertAdjacentHTML('beforeend', '<i>…</i>'), 10);
+      setTimeout(() => box.insertAdjacentHTML('beforeend', `<div><h5>Education ${box.querySelectorAll('h5').length + 1}</h5><button type="button">Delete</button></div>`), 700);
+    });
+    expect(await expandSections(document, vis, { experience: 2, education: 2 })).toBe(2);
+    expect(blocks('Education')).toBe(2);
+  }, 15_000);
   it('never clicks a submit-type Add, and nothing on a review page', async () => {
     document.body.innerHTML = `<form>${section('Work-Experience', 'Work Experience').replace('<button data-kind', '<button type="submit" data-kind')}</form>`;
     wire();

@@ -511,6 +511,17 @@ describe('employment dates in more wordings', () => {
   it.each(['I am currently working in this role', 'Currently employed here', 'Still working here?', 'This is my current job'])('%s is current', (l) => {
     expect(match(inExp(l, { type: 'checkbox' }))?.field).toBe('exp_current');
   });
+  it('a current job: "I currently work here" is ticked even when optional, and its end date is left empty, not asked', () => {
+    const c = withJob(); Object.assign((c.resume.experience as { current: boolean; end: string | null }[])[0]!, { current: true, end: null });
+    const cur = inExp('I currently work here', { type: 'checkbox', required: 'no' });
+    expect(resolve(cur, match(cur), c)).toMatchObject({ kind: 'fill', value: 'checked' });
+    const end = inExp('To', { type: 'date', required: 'yes' });
+    expect(resolve(end, match(end), c)).toMatchObject({ kind: 'skip', reason: 'Current job: no end date' });
+  });
+  it('a job that started and ended in the same month gets that month in both', () => {
+    const c = withJob(); Object.assign(c.resume.experience[0]!, { start: '2025-06', end: '2025-06' });
+    for (const l of ['From', 'To']) { const f = inExp(l, { type: 'date', required: 'yes' }); expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: '2025-06-01' }); }
+  });
   it('split month and year: "Start date month" picks May from a list, "Start date year" gets 2025; a current job has no end', () => {
     const months = ['Month', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     const mo = inExp('Start date month', { type: 'select', options: months, datePart: 'month' });
@@ -694,6 +705,26 @@ describe('state, pronouns, preferred name', () => {
     const f = field('Which U.S. State or Canadian Province do you reside in?', { type: 'select', required: 'yes', options: ['Alberta', 'California', 'Colorado'] });
     expect(match(f)?.field).toBe('state');
     expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: 'California' });
+  });
+  it('a State box that searches as I type: my abbreviation, then the full name', () => {
+    const c = ctx(); Object.assign(c.profile.contact.address, { city: 'Cupertino', state: 'CA', country: 'United States' });
+    const f = field('State', { type: 'typeahead', required: 'yes' });
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: 'CA', alternatives: expect.arrayContaining(['California']) });
+  });
+  it('an address lookup gets my street with my city, so another town’s same street is never picked', () => {
+    const c = ctx(); Object.assign(c.profile.contact.address, { street: '1 Main St', city: 'Springfield' });
+    const f = field('Address Line 1', { type: 'typeahead', required: 'yes' });
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: '1 Main St, Springfield' });
+    const g = field('Address Line 1', { type: 'text', required: 'yes' });
+    expect(resolve(g, match(g), c)).toMatchObject({ kind: 'fill', value: '1 Main St' });
+  });
+  it('a references upload gets my saved references file; a references text box never gets a file name', () => {
+    const c = { ...ctx(), referencesFile: 'references.pdf' };
+    const f = field('Please upload a file containing 2–3 professional references:', { type: 'file', required: 'yes' });
+    expect(match(f)?.field).toBe('references_file');
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: 'references.pdf' });
+    const t = field('References (PDF)', { type: 'text', required: 'yes' });
+    expect(resolve(t, match(t), c).kind).not.toBe('fill');
   });
   it('pronouns: required → my saved ones in the list’s spelling; optional → untouched', () => {
     const c = ctx(); c.profile.contact.pronouns = 'he/him';

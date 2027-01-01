@@ -4,7 +4,7 @@ import { resumePreview } from '@/ai/preview';
 import { ask } from '@/engine/messages';
 import type { ParseResult } from '@/profile/resume/parse';
 import { readResume } from '@/profile/resume/read';
-import { deleteResumeFile, loadResumeFile, saveResumeFile, TRANSCRIPT_ID } from '@/profile/store';
+import { deleteResumeFile, loadResumeFile, REFERENCES_ID, saveResumeFile, TRANSCRIPT_ID } from '@/profile/store';
 import { DiffReview } from './DiffReview';
 import { Check, Lines, List, Review, Section, Text } from './ui';
 import { Icon } from './icons';
@@ -96,22 +96,23 @@ export function ResumesTab({ profile, onSave }: Props) {
         </div>
         {error && <p role="alert" className="error">{error}</p>}
       </Section>
-      <Transcript />
+      <OneFile id={TRANSCRIPT_ID} title="Transcript" what="transcript" />
+      <OneFile id={REFERENCES_ID} title="References" what="references file" />
     </>
   );
 }
 
-// Uploaded wherever a form asks for a transcript. One file, used for every application.
-function Transcript() {
+// Uploaded wherever a form asks for it (a transcript, a list of references). One file, used for every application.
+function OneFile({ id, title, what }: { id: string; title: string; what: string }) {
   const [name, setName] = useState<string | null>(null);
-  useEffect(() => void loadResumeFile(TRANSCRIPT_ID).then((f) => setName(f?.name ?? null)), []);
+  useEffect(() => void loadResumeFile(id).then((f) => setName(f?.name ?? null)), [id]);
   return (
-    <Section title="Transcript" note="Optional. Uploaded only where an application asks for a transcript.">
+    <Section title={title} note={`Optional. Uploaded only where an application asks for a ${what}.`}>
       <div className="row wide">
-        <span>{name ? <>Saved: <strong>{name}</strong></> : 'No transcript saved.'}</span>
-        <FilePick label={name ? 'Replace transcript' : 'Add transcript (PDF)'} onFile={(f) => void saveResumeFile(TRANSCRIPT_ID, f).then(() => setName(f.name))} />
+        <span>{name ? <>Saved: <strong>{name}</strong></> : `No ${what} saved.`}</span>
+        <FilePick label={name ? `Replace ${what}` : `Add ${what} (PDF)`} onFile={(f) => void saveResumeFile(id, f).then(() => setName(f.name))} />
         {name && (
-          <button type="button" onClick={() => void deleteResumeFile(TRANSCRIPT_ID).then(() => setName(null))}>
+          <button type="button" onClick={() => void deleteResumeFile(id).then(() => setName(null))}>
             Remove
           </button>
         )}

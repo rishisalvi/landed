@@ -16,6 +16,7 @@ export interface ResolveCtx {
   saved?: SavedAnswer[];
   resumeFile?: string; // name of the stored file for the picked resume
   transcriptFile?: string;
+  referencesFile?: string;
   otp?: string; // a one-time code found in my email for this site, this step
 }
 
@@ -87,7 +88,8 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
       const code = c.phone.match(/^\+\d{1,3}/)?.[0];
       return code ? (c.address.country ? `${c.address.country} ${code}` : code) : null;
     }
-    case 'street': return c.address.street;
+    // An address lookup lists the same street in many towns: the city goes along, so only my town's suggestion is picked.
+    case 'street': return f.type === 'typeahead' && c.address.city && !hasValue(f.currentValue) ? `${c.address.street}, ${c.address.city}` : c.address.street;
     case 'city': return c.address.city;
     case 'state': return c.address.state;
     case 'postal_code': return c.address.postal_code;
@@ -194,6 +196,7 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'pronouns': return c.pronouns;
     case 'resume_file': return ctx.resumeFile ?? null; // the engine uploads the stored file itself
     case 'transcript_file': return ctx.transcriptFile ?? null;
+    case 'references_file': return f.type === 'file' ? ctx.referencesFile ?? null : null; // never a file name typed into a box
     case 'cover_letter': return null; // Phase 6 drafts
     default: return null;
   }
@@ -420,7 +423,7 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
 }
 
 const ONLY_REQUIRED = new Set(['exp_location', 'edu_start', 'edu_end', 'highest_completed']); // highest level: my high-school diploma reads oddly when optional
-const ALWAYS = new Set(['exp_description', 'full_time_ok', 'thesis_required', 'work_in_office', 'resume_file']); // filled even when optional (most sites never mark the resume required)
+const ALWAYS = new Set(['exp_description', 'exp_current', 'full_time_ok', 'thesis_required', 'work_in_office', 'resume_file']); // filled even when optional (most sites never mark the resume required)
 
 // A job's bullets as a list, cut at a whole bullet to fit the box.
 function bulletsFit(bullets: string[], max?: number): string {
@@ -483,8 +486,10 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     const before = ctx.saved?.find((s) => normalize(s.question) === normalize(f.label));
     if (before) v = renderAnswer(before.answer, { company: ctx.company, role: ctx.role });
   }
+  // A current job has no end date: the box is left empty (it hides once "I currently work here" is ticked), not asked.
+  if (m.field === 'exp_end' && ctx.resume.experience[f.repeatIndex ?? 0]?.current) return { kind: 'skip', reason: 'Current job: no end date' };
   if (blank(v)) {
-    const why = m.field === 'otp_code' ? 'No code for this site in your Gmail (last 10 minutes): type it yourself' : m.field === 'resume_file' ? 'No PDF is attached to this resume (Settings → Resumes)' : m.field === 'transcript_file' ? 'No transcript saved (Settings → Resumes)' : 'No saved value';
+    const why = m.field === 'otp_code' ? 'No code for this site in your Gmail (last 10 minutes): type it yourself' : m.field === 'resume_file' ? 'No PDF is attached to this resume (Settings → Resumes)' : m.field === 'transcript_file' ? 'No transcript saved (Settings → Resumes)' : m.field === 'references_file' ? 'No references file saved (Settings → Resumes)' : 'No saved value';
     return required ? { kind: 'needs_user', reason: why, pause: 'missing_required' } : { kind: 'skip', reason: why };
   }
   // My resume goes in wherever it's asked for, on any site: a less certain box is uploaded and flagged for me to check.
@@ -506,6 +511,8 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     // My answer, then my order (LinkedIn first), then the careers-site wordings sites use.
     how_did_you_hear: (x) => [x, ...ctx.profile.common_answers.how_did_you_hear_order, 'LinkedIn', 'LinkedIn Jobs'],
     // Place search boxes (Ashby, Workday) often find nothing for "Cupertino, CA": then the city alone.
+    // State lists that search as you type find "California" but not "CA" (or the other way round): both are tried.
+    state: (x) => [x, ...aliasesOf(normalize(x)).map((a) => a.replace(/\b\w/g, (c) => c.toUpperCase()))],
     location: (x) => [x, ctx.profile.contact.address.city, ctx.profile.contact.address.state, ctx.profile.contact.address.country],
   };
   if (ORDERED[m.field] && typeof v === 'string' && LISTS.has(f.type)) {

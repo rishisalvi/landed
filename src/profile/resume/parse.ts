@@ -50,11 +50,16 @@ interface Dates {
 
 // A bare year ("2025 Regional Science Fair") is weak; ranges and month-years are entry dates.
 const strongDate = (text: string) => {
-  const m = text.match(RANGE);
+  const m = withYears(text).match(RANGE);
   return !!m && (m[3] !== undefined || /[A-Za-z/]/.test(m[2]!));
 };
 
+// "Jun – Aug 2025": both months share the year written once.
+const SHARED_YEAR = new RegExp(String.raw`\b(${MON})\s*(–|—|-|to)\s*(${MON})\s+(\d{4})\b`, 'i');
+const withYears = (text: string) => text.replace(SHARED_YEAR, '$1 $4 $2 $3 $4');
+
 function takeDates(text: string): { dates: Dates | null; rest: string } {
+  text = withYears(text);
   const m = text.match(RANGE);
   if (!m) return { dates: null, rest: text };
   const end = m[3];

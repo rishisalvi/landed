@@ -160,6 +160,7 @@ export const FIELDS: FieldDef[] = [
     /^(?!.*\b(headline|cover|transcript|autofill|auto fill|parse|summary|text|paste|link|url|website|gaps?|title)\b)((please )?(upload|attach|drop|add|submit)( a copy of)? )?(your )?(resume|cv)( (or|and) (resume|cv)| (resume|cv))?( \S+){0,6}$/,/^(resume|cv|resume cv|cv resume)( upload| attachment| file)?( (no file chosen|attach|drag and drop|choose file|upload|drop)\b.*)?$/, /\b(upload|attach) (your )?(resume|cv)\b/]),
   f('cover_letter', 'Cover letter', [/\bcover letter\b/]),
   f('transcript_file', 'Transcript', [/\b(unofficial |official |academic )?transcripts?\b/]),
+  f('references_file', 'References', [/\b(upload|attach|submit|provide)\b.*\b(file|document|list|pdf)\b.*\breferences?\b/, /\b(upload|attach)\b.*\breferences?\b/, /\breferences? (file|document|list|sheet|page|upload)\b/, /^(professional )?references?( \(?(pdf|file|optional)\)?)?$/]),
 ];
 
 export const FIELD_BY_ID = new Map(FIELDS.map((d) => [d.id, d]));
