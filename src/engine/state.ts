@@ -42,6 +42,7 @@ export interface RunState {
   page?: PageInfo;
   steps: { title: string; fingerprint: string }[];
   lastClick?: string; // fingerprint of the step where Next was last clicked
+  reviewed?: number; // the step I checked and resumed: Next may be clicked there without stopping again
   rows: Row[];
   links: string[]; // links already given in this application (one per form)
   runRules: Record<string, Rule>;

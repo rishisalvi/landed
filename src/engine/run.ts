@@ -4,9 +4,10 @@ import { looksLikeApplication } from './autostart';
 import type { z } from 'zod';
 import type { CustomField } from '@/profile/schema';
 import { DOC_FILES, loadProfile, saveProfile, StoredFile } from '@/profile/store';
+import { pickResume } from '@/profile/pick';
 import { FIELD_BY_ID, sensitivityOf } from '@/rules/fields';
 import { jobCountryOf, match } from '@/rules/match';
-import { resolve, resolveForm, ruleKey, type ResolveCtx } from '@/rules/resolve';
+import { resolve, resolveForm, ruleKey, websiteLinks, type ResolveCtx } from '@/rules/resolve';
 import { loadSavedAnswers } from '@/rules/saved';
 import { ClickReply, ErrorsReply, MailReply, StartReply, FillReply, NavReply, PageInfo, ScanReply, type ToContent } from './messages';
 import { control, controlKey, framesKey, loadRun, patchRun, saveRun, type Row, type RunState } from './state';
@@ -135,7 +136,7 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
   // First visit to this step: add a block for each job and school on my resume, where the page has Add buttons.
   // Not after Resume, so a block I deleted on purpose stays deleted.
   if (!earlier.length) {
-    const want = { experience: Math.min(ctx.resume.experience.length, 10), education: Math.min(ctx.resume.education.length, 10), languages: Math.min(ctx.profile.languages.length, 10) };
+    const want = { experience: Math.min(ctx.resume.experience.length, 10), education: Math.min(ctx.resume.education.length, 10), languages: Math.min(ctx.profile.languages.length, 10), websites: websiteLinks(ctx.profile).length };
     for (const frameId of await frames(tabId)) await send(tabId, frameId, { type: 'page/expand', want }).catch(() => null);
   }
 
@@ -243,6 +244,7 @@ const PAUSE_TEXT: Record<PauseReason, string> = {
   user: 'Off. Change anything you like; press Resume or Ctrl+Q to carry on.',
   interrupted: 'The run was interrupted (the browser restarted the extension). Resume to continue.',
   too_many_steps: 'Stopped after 25 steps to avoid a loop.',
+  check_step: 'Check this step, then click Next on the page yourself. I carry on filling at the next step.',
 };
 
 async function pause(tabId: number, reason: PauseReason, detail?: string) {
@@ -589,6 +591,10 @@ async function driveLoop(tabId: number): Promise<void | 'retry'> {
         return void watchChoices(tabId, step, block.reason);
       }
       if (after.action === 'unknown' || !after.id) return pause(tabId, 'unknown_nav', `${PAUSE_TEXT.unknown_nav} (${after.evidence})`);
+      // Something here is mine to type or check, or I review every step (Settings → Rules): stop before Next.
+      const mine = s.rows.filter((r) => r.step === step && (r.status === 'needs_user' || r.status === 'failed' || r.status === 'review' || r.flag));
+      if (s.reviewed !== step && !(await loadProfile()).rules.auto_next) return pause(tabId, 'check_step');
+      if (s.reviewed !== step && mine.length) return pause(tabId, 'check_step', `${mine.length} field${mine.length > 1 ? 's' : ''} to fill or check (${mine.slice(0, 3).map((r) => `“${r.label}”`).join(', ')}${mine.length > 3 ? ', …' : ''}). ${PAUSE_TEXT.check_step}`);
       if (s.lastClick === after.fingerprint) return pause(tabId, 'validation'); // never click Next twice on an unchanged step
 
       if (await control(tabId)) continue; // checked before every click
@@ -641,6 +647,7 @@ async function watchChoices(tabId: number, step: number, reason: PauseReason) {
   });
 }
 
+// resumeId '' (the on-page card): the resume that best fits this job, as the side panel would pick.
 export async function startRun(tabId: number, resumeId: string) {
   let ids = await waitForFrames(tabId, 2000);
   if (!ids.length) {
@@ -649,6 +656,7 @@ export async function startRun(tabId: number, resumeId: string) {
     ids = await waitForFrames(tabId, 3000);
   }
   const info = ids.length ? await send(tabId, ids[0]!, { type: 'page/info' }).then((r) => PageInfo.parse(r)).catch(() => null) : null;
+  if (!resumeId) resumeId = pickResume((await loadProfile()).resumes, info);
   await browser.storage.session.remove(controlKey(tabId));
   await saveRun({
     tabId, status: 'running', resumeId, startHost: info ? new URL(info.url).host : '', startUrl: info?.url, page: info ?? undefined,
@@ -699,7 +707,8 @@ export async function resumeRun(tabId: number) {
   await learnMine(tabId);
   await browser.action.setBadgeText({ tabId, text: '' }).catch(() => {});
   await browser.storage.session.remove(controlKey(tabId));
-  await patchRun(tabId, (x) => ((x.status = 'running'), (x.pause = undefined), (x.lastClick = undefined)));
+  // Any Resume on a step (mine, or my answers picked on the page) means I have been through it: Next goes ahead.
+  await patchRun(tabId, (x) => ((x.reviewed = x.steps.length), (x.status = 'running'), (x.pause = undefined), (x.lastClick = undefined)));
   void drive(tabId);
 }
 

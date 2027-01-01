@@ -8,11 +8,14 @@ const DECLINE = [
   'prefer not to say', 'prefer not to answer', 'i prefer not to answer', 'i prefer not to say', 'prefer not to disclose',
   'i choose not to disclose', 'choose not to disclose', 'i choose not to answer', 'not wish to self identify',
   'i do not wish to self identify', 'i dont wish to self identify', 'i do not wish to provide this information',
+  'not specified', 'not declared', 'not disclosed', 'undeclared', 'unspecified', 'no answer',
 ];
 // "No", "Other" and "I am not a veteran" are answers, not declines.
 export const isDecline = (option: string) => {
   const n = normalize(option);
-  return DECLINE.some((d) => n === d || n.startsWith(d + ' '));
+  return DECLINE.some((d) => n === d || n.startsWith(d + ' ')) ||
+    // "Do not wish to declare", "I prefer not to self-identify", "Choose not to specify": a refusal to say, not an answer.
+    /^(i )?(would )?(do not|dont|prefer not to|decline to|choose not to|rather not|not wish to)( wish to| want to| to)? (declare|disclose|answer|say|self identify|identify|state|provide|specify|respond)\b/.test(n);
 };
 
 const YES = ['yes', 'y', 'true', 'i am', 'i do', 'i have', 'i will', 'correct'];
@@ -145,7 +148,7 @@ export function matchOption(value: string | boolean | number, options: string[],
 export function pickTypeahead(value: string, options: string[]): string | null {
   const direct = matchOption(value, options);
   if (direct) return direct;
-  // "UC Berkeley" against "University of California, Berkeley": compare without the comma.
+  // "UC Davis" against "University of California, Davis": compare without the comma.
   const joined = options.filter((o) => canonical(o.replace(/,/g, ' ')) === canonical(value));
   if (joined.length === 1) return joined[0]!;
   const [first = '', ...rest] = value.split(',').map(normalize);

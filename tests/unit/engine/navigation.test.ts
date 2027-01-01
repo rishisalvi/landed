@@ -215,6 +215,13 @@ describe('adding blocks for each job and school on my resume (Workday My Experie
     expect(blocks('Languages')).toBe(0); // not a section I asked for
     expect(blocks('Websites')).toBe(0);
   });
+  it('a Websites section gets one block per link I saved', async () => {
+    document.body.innerHTML = section('Work-Experience', 'Work Experience') + section('Websites', 'Websites');
+    wire();
+    expect(await expandSections(document, vis, { websites: 2 })).toBe(2);
+    expect(blocks('Websites')).toBe(2);
+    expect(blocks('Work Experience')).toBe(0);
+  });
   it('counts blocks already there (a resume parse) and never removes any', async () => {
     document.body.innerHTML = section('Work-Experience', 'Work Experience', 5) + section('Education', 'Education', 1);
     wire();

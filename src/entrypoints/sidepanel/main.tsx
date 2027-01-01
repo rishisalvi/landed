@@ -7,7 +7,6 @@ import { loadKey } from '@/ai/settings';
 import { progress } from '@/tracker/xp';
 import type { ResumeEntry } from '@/profile/schema';
 import { sensitivityOf } from '@/rules/fields';
-import { tokens } from '@/rules/normalize';
 import { Icon, Logo, type IconName } from '../options/icons';
 import { openShortcuts, ShortcutKeys, useShortcut } from '../options/ui';
 import '../options/style.css';
@@ -15,6 +14,7 @@ import './panel.css';
 import '../options/y2k.css';
 import { DRAFT_ALL, DraftBox, draftable, optionalSkip } from './DraftBox';
 import { findDuplicate, loadApplications, type Application } from '@/tracker/log';
+import { pickResume } from '@/profile/pick';
 
 // ?tab=<id> pins the panel to a tab when it is opened as a page (e2e tests open it in its own tab).
 const pinned = Number(new URLSearchParams(location.search).get('tab')) || undefined;
@@ -164,16 +164,6 @@ async function pageInfo(tabId: number, retry = true): Promise<PageInfo | null> {
 }
 
 // Preselect the resume whose keywords best overlap the job title and description.
-export function pickResume(resumes: ResumeEntry[], page: PageInfo | null): string {
-  const words = new Set(tokens(`${page?.job.role ?? ''} ${page?.job.description ?? ''}`));
-  let best = resumes[0]?.id ?? '';
-  let score = 0;
-  for (const r of resumes) {
-    const s = r.keywords.filter((k) => tokens(k).every((t) => words.has(t))).length;
-    if (s > score) [best, score] = [r.id, s];
-  }
-  return best;
-}
 
 const GROUP_ICON: Record<string, IconName> = { 'Needs you': 'alert', 'Check these': 'info', Filled: 'checkCircle', Skipped: 'stop' };
 const GROUPS: { title: string; tone: string; hint: string; has: (r: Row) => boolean }[] = [
@@ -278,9 +268,8 @@ function Status({ run }: { run: RunState }) {
         <div className="banner good">
           <Icon name="checkCircle" size={18} />
           <div>
-            <span className="stage">Stage clear</span>
             <h2 className="ready">Ready for your review</h2>
-            <p>Check every value below and on the page, then submit it yourself. Landed never submits. Mark it applied for +100 XP.</p>
+            <p>Check every value below and on the page, then submit it yourself. Landed never submits.</p>
           </div>
         </div>
       );
@@ -392,7 +381,6 @@ function App() {
         <h1><Logo /> Landed</h1>
         <button type="button" className="ghost icon-btn" onClick={settings} title="Profile, resumes, rules, Claude, tracker"><Icon name="gear" /> Settings</button>
       </header>
-      <PlayerBar />
 
       {page ? (
         <section className="job card">
@@ -477,7 +465,6 @@ function App() {
               <Icon name="clipboard" /> Mark as applied
             </button>
           )}
-          {run.rows.length > 0 && <QuestBar rows={run.rows} />}
           {run.rows.length > 0 && (
             <div className="chips">
               {counts.map((c) => <span key={c.title} className={`chip ${c.tone}`}><b>{c.n}</b> {c.title.toLowerCase()}</span>)}
@@ -508,6 +495,10 @@ function App() {
           )}
         </section>
       )}
+
+      {/* The game bits sit at the bottom, out of the way of the work (my call, 2026-12-31). */}
+      {run && run.rows.length > 0 && <QuestBar rows={run.rows} />}
+      <PlayerBar />
 
       <footer>
         <Connections tabId={tabId} resumeId={resumeId} />

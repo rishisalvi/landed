@@ -29,6 +29,7 @@ const RuleMap = z.record(z.string(), Rule).default({});
 export const Rules = obj({
   default: Policy.default('required_only'),
   auto_start: z.boolean().default(false),
+  auto_next: z.boolean().default(true), // click Next by itself once a step is complete; off: I review every step and click Next
   show_card: z.boolean().default(true), // the Landed card in the corner of application pages // start filling by itself on a page that is clearly an application
   fields: RuleMap,
   companies: z.record(z.string(), RuleMap).default({}),
@@ -164,6 +165,8 @@ const ProfileShape = {
     full_time_ok: z.boolean().nullable().default(true), // my answer since 2026-12-31: only full-time roles are offered, I take them
     consider_other_roles: z.boolean().nullable().default(true), // "may we consider you for other openings?"
     sms_consent: z.boolean().nullable().default(true), // texts about this application (interviews, reminders); marketing stays marketing_opt_in
+    nights_weekends: z.boolean().nullable().default(null), // "willing to work nights and weekends?": unset until I say
+    needs_accommodation: z.boolean().nullable().default(false), // "any reasonable adjustments for a medical condition?" (No, my answer 2026-12-31)
     company_relationship: z.boolean().nullable().default(false), // funding, business or regulatory ties to the company (conflict of interest)
     thesis_required: z.boolean().nullable().default(false), // "do you need to write a thesis or report for your university?"
     marketing_opt_in: z.boolean().nullable().default(false), // job alerts, talent community, newsletters

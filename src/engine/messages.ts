@@ -65,7 +65,7 @@ export const ToContent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('page/errors') }),
   z.object({ type: z.literal('page/clear') }),
   z.object({ type: z.literal('page/announce') }),
-  z.object({ type: z.literal('page/expand'), want: z.object({ experience: z.number().int().min(0).max(10), education: z.number().int().min(0).max(10), languages: z.number().int().min(0).max(10) }) }),
+  z.object({ type: z.literal('page/expand'), want: z.object({ experience: z.number().int().min(0).max(10), education: z.number().int().min(0).max(10), languages: z.number().int().min(0).max(10), websites: z.number().int().min(0).max(10).default(0) }) }),
 ]);
 export type ToContent = z.infer<typeof ToContent>;
 

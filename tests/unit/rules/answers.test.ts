@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FieldDescriptor } from '@/engine/types';
 import { emptyProfile } from '@/profile/schema';
 import { match } from '@/rules/match';
-import { resolve, type ResolveCtx } from '@/rules/resolve';
+import { resolve, resolveForm, type ResolveCtx } from '@/rules/resolve';
 import { matchOption } from '@/rules/options';
 
 const field = (label: string, extra: Partial<FieldDescriptor> = {}): FieldDescriptor => ({ id: label, frameId: 0, label, type: 'text', required: 'yes', currentValue: null, ...extra });
 const ctx = (): ResolveCtx => {
   const profile = emptyProfile();
   const resume = {
-    education: [{ school: 'University of California, Berkeley', degree: 'Bachelor of Science', majors: ['Electrical Engineering & Computer Sciences', 'Bioengineering'], minors: [], start: '2024-08', end: '2028-05', expected: true, gpa: '', activities: [], location: '' }],
+    education: [{ school: 'Lakeside University', degree: 'Bachelor of Science', majors: ['Mechanical Engineering & Applied Sciences', 'Chemistry'], minors: [], start: '2024-08', end: '2028-05', expected: true, gpa: '', activities: [], location: '' }],
     experience: [], projects: [], awards: [], skills: {}, publications: [],
   } as never;
   return { profile, resume, saved: [], ats: 'greenhouse' };
@@ -50,17 +50,17 @@ describe('my standard answers', () => {
 
 describe('major', () => {
   it('typed: both majors, separated by a semicolon', () => {
-    expect(run(field('Major'))).toMatchObject({ kind: 'fill', value: 'Electrical Engineering & Computer Sciences; Bioengineering' });
+    expect(run(field('Major'))).toMatchObject({ kind: 'fill', value: 'Mechanical Engineering & Applied Sciences; Chemistry' });
   });
   it('a list: EECS in whatever wording the list uses', () => {
-    expect(run(select('Field of study', ['Computer Science', 'Electrical Engineering & Computer Science', 'Bioengineering']))).toMatchObject({ kind: 'fill', value: 'Electrical Engineering & Computer Science' });
-    expect(run(select('Major', ['Computer Science', 'Electrical Engineering and Computer Sciences']))).toMatchObject({ kind: 'fill', value: 'Electrical Engineering and Computer Sciences' });
+    expect(run(select('Field of study', ['Computer Science', 'Mechanical Engineering & Applied Science', 'Chemistry']))).toMatchObject({ kind: 'fill', value: 'Mechanical Engineering & Applied Science' });
+    expect(run(select('Major', ['Computer Science', 'Mechanical Engineering and Applied Sciences']))).toMatchObject({ kind: 'fill', value: 'Mechanical Engineering and Applied Sciences' });
   });
   it('a list without EECS: Computer Science', () => {
-    expect(run(select('Major', ['Bioengineering', 'Computer Science', 'Electrical Engineering']))).toMatchObject({ kind: 'fill', value: 'Computer Science' });
+    expect(run(select('Major', ['Chemistry', 'Computer Science', 'Mechanical Engineering']))).toMatchObject({ kind: 'fill', value: 'Computer Science' });
   });
   it('a list we only see after searching (Workday): EECS first, Computer Science as the fallback', () => {
-    expect(run(field('Field of Study', { type: 'typeahead' }))).toMatchObject({ kind: 'fill', value: 'Electrical Engineering & Computer Sciences', alternatives: ['Computer Science'] });
+    expect(run(field('Field of Study', { type: 'typeahead' }))).toMatchObject({ kind: 'fill', value: 'Mechanical Engineering & Applied Sciences', alternatives: ['Computer Science'] });
   });
 });
 
@@ -186,8 +186,8 @@ describe('answers I gave before', () => {
   });
   it('never for sensitive questions', () => {
     const c = ctx();
-    c.saved = [{ id: 's1', question: 'Are you a protected veteran?', answer: 'No', learned: true }];
-    const f = radio('Are you a protected veteran?', ['Yes', 'No']);
+    c.saved = [{ id: 's1', question: 'Are you Hispanic or Latino?', answer: 'No', learned: true }];
+    const f = radio('Are you Hispanic or Latino?', ['Yes', 'No']);
     expect(resolve(f, match(f, { saved: c.saved }), c)).not.toMatchObject({ kind: 'fill', value: 'No' });
   });
 });
@@ -223,10 +223,13 @@ describe('past jobs and degrees', () => {
     const f = inExp('Role Description', { type: 'textarea', required: 'no', maxLength: 40 });
     expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: '• ' + 'a'.repeat(30) });
   });
-  it.each([['Location', inExp], ['Start date', inEdu], ['End date', inEdu]] as const)('%s: only when required, even with "always"', (label, where) => {
+  it('job location: only when required, even with "always"', () => {
     const c = withHistory('always');
-    expect(resolve(where(label, { required: 'no' }), match(where(label)), c)).toMatchObject({ kind: 'skip' });
-    expect(resolve(where(label, { required: 'unknown' }), match(where(label)), c)).toMatchObject({ kind: 'skip' });
+    expect(resolve(inExp('Location', { required: 'no' }), match(inExp('Location')), c)).toMatchObject({ kind: 'skip' });
+    expect(resolve(inExp('Location', { required: 'unknown' }), match(inExp('Location')), c)).toMatchObject({ kind: 'skip' });
+  });
+  it.each(['Start date', 'End date'])('degree %s: filled even when optional (the whole education section, my call 2026-12-31)', (label) => {
+    expect(resolve(inEdu(label, { required: 'no' }), match(inEdu(label)), withHistory('required_only')).kind).toBe('fill');
   });
   it('job location when required: filled', () => {
     expect(resolve(inExp('Location', { required: 'yes' }), match(inExp('Location')), withHistory('always'))).toMatchObject({ kind: 'fill', value: 'Austin, TX' });
@@ -643,9 +646,125 @@ describe('Location search boxes', () => {
   });
 });
 
-describe('terms and conditions stay with me', () => {
-  it('"you agree to our Terms and Conditions and Applicant Privacy Policy" is not ticked', () => {
-    expect(run(field('By selecting the checkbox, you agree to our Terms and Conditions and Applicant Privacy Policy.', { type: 'checkbox', required: 'yes' })).kind).not.toBe('fill');
+describe('degree progress, gender and veteran wording', () => {
+  const student = () => { const c = ctx(); (c.resume as { education: unknown[] }).education = [{ school: 'Lakeside University', degree: 'B.S.', majors: ['Computer Science'], start: '2024-08', end: '2028-05', expected: true, gpa: '', activities: [] }]; return c; };
+  const yn = (label: string, c = student()) => { const f = radio(label, ['Yes', 'No']); return [match(f)?.field, resolve(f, match(f), c)] as const; };
+  it('"currently in the process of earning a full time Bachelor’s degree" is enrolled: Yes', () => {
+    const [field, d] = yn('Are you currently in the process of earning a full time Bachelor’s degree at an accredited four-year college or university?');
+    expect(field).toBe('currently_enrolled');
+    expect(d).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+  it('"completed one year of study in your current Bachelor’s degree" is Yes once I started a year ago, else mine', () => {
+    const q = 'Will you have completed one year of study in your current Bachelor\'s degree program prior to the potential internship commencing?';
+    expect(yn(q)).toMatchObject(['year_of_study_done', { kind: 'fill', value: 'Yes' }]);
+    const c = student(); (c.resume.education[0] as { start: string }).start = new Date().toISOString().slice(0, 7);
+    expect(yn(q, c)[1].kind).not.toBe('fill');
+  });
+  it('required gender: "Do not wish to declare" is the decline', () => {
+    const f = radio('Please select your gender.', ['Male', 'Female', 'Do not wish to declare']);
+    expect(resolve(f, match(f), ctx())).toMatchObject({ kind: 'fill', value: 'Do not wish to declare' });
+  });
+  it('required veteran question: prefer not to answer, else "I am not a protected veteran"', () => {
+    const q = 'If you believe you belong to any of the classifications of protected veterans listed above, please indicate by checking the appropriate box below.';
+    const f = radio(q, ['I identify as one or more of the classifications of protected veteran', 'I am not a protected veteran', 'I prefer not to answer']);
+    expect(resolve(f, match(f), ctx())).toMatchObject({ kind: 'fill', value: 'I prefer not to answer' });
+    const g = radio(q, ['I identify as one or more of the classifications of protected veteran', 'I am not a protected veteran']);
+    expect(resolve(g, match(g), ctx())).toMatchObject({ kind: 'fill', value: 'I am not a protected veteran' });
+  });
+});
+
+describe('Greenhouse internship questions', () => {
+  const student = (degree: string) => { const c = ctx(); (c.resume.education[0] as { degree: string }).degree = degree; return c; };
+  const sel = (label: string, options: string[]) => field(label, { type: 'select', options });
+  it('"returning to an undergraduate or graduate program": the level of the degree I am in', () => {
+    const f = sel('Will you be returning to an undergraduate or graduate program after the internship if selected?', ['Undergraduate', 'Graduate']);
+    expect(match(f)?.field).toBe('returning_program_level');
+    expect(resolve(f, match(f), student('Bachelor of Science'))).toMatchObject({ kind: 'fill', value: 'Undergraduate' });
+    expect(resolve(f, match(f), student('M.S.'))).toMatchObject({ kind: 'fill', value: 'Graduate' });
+  });
+  it('"Does the deemed export rule affect your employment?": No for a US citizen, else mine', () => {
+    const f = sel('Does the deemed export rule affect your employment by Acme?', ['Yes', 'No']);
+    const c = ctx(); c.profile.citizenship = 'United States';
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: 'No' });
+    expect(resolve(f, match(f), ctx()).kind).not.toBe('fill');
+  });
+  it('a required "Acknowledge/Confirm" box under "Personal Information Policy" is ticked for me to check', () => {
+    const f = field('Acknowledge/Confirm', { type: 'checkbox', section: 'Personal Information Policy', required: 'yes' });
+    expect(resolve(f, match(f), ctx())).toMatchObject({ kind: 'fill', value: 'checked', review: true });
+  });
+  it('the phone Country list ("United States +1") with a number saved without +1: my country finds it', () => {
+    const c = ctx(); Object.assign(c.profile.contact, { phone: '5551234567' }); c.profile.contact.address.country = 'United States';
+    const f = field('Country', { type: 'select', options: ['Canada +1', 'United States +1', 'United Kingdom +44'], hint: { field: 'phone_country_code', confidence: 1, source: 'adapter', evidence: '' } });
+    expect(resolve(f, match(f, { adapter: f.hint }), c)).toMatchObject({ kind: 'fill', value: 'United States +1' });
+  });
+});
+
+describe('nights and weekends', () => {
+  it('asked until I save an answer, then that answer', () => {
+    const f = radio('Are you willing and able to work nights and weekends?', ['Yes', 'No']);
+    expect(match(f)?.field).toBe('nights_weekends');
+    expect(resolve(f, match(f), ctx()).kind).toBe('needs_user');
+    const c = ctx(); c.profile.common_answers.nights_weekends = true;
+    expect(resolve(f, match(f), c)).toMatchObject({ kind: 'fill', value: 'Yes' });
+  });
+});
+
+describe('the disability form (CC-305)', () => {
+  it('my name and today’s date, even when not marked required; Employee ID is never filled', () => {
+    const c = ctx(); Object.assign(c.profile.contact, { first_name: 'Jordan', last_name: 'Rivera' }); const sec = 'Voluntary Self-Identification of Disability';
+    const name = field('Name', { section: sec, required: 'no' });
+    expect(resolve(name, match(name), c)).toMatchObject({ kind: 'fill', value: 'Jordan Rivera' });
+    const date = field('Date', { section: sec, type: 'date', required: 'no' });
+    expect(resolve(date, match(date), c)).toMatchObject({ kind: 'fill', value: ((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date()) });
+    const id = field('Employee ID (if applicable)', { section: sec, required: 'yes' });
+    expect(resolve(id, match(id), c)).toMatchObject({ kind: 'skip' });
+  });
+});
+
+describe('Workday Websites blocks', () => {
+  it('"URL" in Websites 1, 2, 3: my website, portfolio and GitHub, one each; none left over → nothing', () => {
+    const c = ctx(); Object.assign(c.profile.links, { website: 'https://site.example', portfolio: 'https://folio.example', github: 'https://github.com/example' });
+    const url = (i: number) => field('URL', { section: 'Websites', repeatIndex: i, required: 'yes' });
+    const out = resolveForm([0, 1, 2, 3].map((i) => ({ field: url(i), match: match(url(i)) })), c, new Set());
+    expect(out.map((d) => (d.kind === 'fill' ? d.value : d.kind))).toEqual(['https://site.example', 'https://folio.example', 'https://github.com/example', 'needs_user']);
+  });
+});
+
+describe('terms and conditions (ticked when required, at my request 2026-12-31)', () => {
+  it('required: ticked for me to check; optional: untouched; marketing never', () => {
+    expect(run(field('By selecting the checkbox, you agree to our Terms and Conditions and Applicant Privacy Policy.', { type: 'checkbox', required: 'yes' }))).toMatchObject({ kind: 'fill', value: 'checked', review: true });
+    expect(run(field('Terms and Conditions', { type: 'checkbox', required: 'yes', options: ['Yes, I have read and consent to the terms and conditions'] }))).toMatchObject({ kind: 'fill', value: 'Yes, I have read and consent to the terms and conditions' });
+    expect(run(field('Yes, I have read and consent to the terms and conditions', { type: 'checkbox', required: 'yes' }))).toMatchObject({ kind: 'fill', value: 'checked' });
+    expect(run(field('I agree to the Terms and Conditions', { type: 'checkbox', required: 'no' })).kind).not.toBe('fill');
+    expect(run(field('I agree to receive marketing emails and the terms of use', { type: 'checkbox', required: 'yes' })).kind).not.toBe('fill');
+  });
+});
+
+describe('student work permits, school, GPA and accommodations', () => {
+  const yn = (label: string, mod: (c: ResolveCtx) => void = () => {}) => { const c = ctx(); mod(c); const f = radio(label, ['Yes', 'No']); return [match(f)?.field, resolve(f, match(f), c)] as const; };
+  it('"Will you require the support of CPT or OPT?": No when I am authorized with no visa; Yes on F-1', () => {
+    const q = 'Will you require the support of CPT or OPT for this role?';
+    const citizen = (c: ResolveCtx) => (c.profile.eligibility = [{ country: 'United States', authorized_to_work: true, needs_sponsorship_now: false, needs_sponsorship_future: false, visa_status: '', on_opt: false, stem_opt_eligible: false }]);
+    expect(yn(q, citizen)).toMatchObject(['needs_cpt_opt', { kind: 'fill', value: 'No' }]);
+    expect(yn(q, (c) => (citizen(c), (c.profile.eligibility[0]!.visa_status = 'F-1'))) [1]).toMatchObject({ kind: 'fill', value: 'Yes' });
+    expect(yn(q)[1].kind).not.toBe('fill'); // nothing saved: mine
+  });
+  it('"Will you be returning to schooling after the contract ends?" is enrolled', () => {
+    expect(yn('This is a temporary role for current university students who must return to schooling after the program closes in August 2027. Will you be returning to schooling (including that of an additional degree program) after the contract ends?')[0]).toBe('currently_enrolled');
+  });
+  it('"GPA at a 3.0 or higher? ... convert to the 4.0 scale": my GPA against 3.0', () => {
+    const q = 'Is your predicted / obtained GPA for your current academic program at a 3.0 or higher? If your institution does not use US Grade Point Average (GPA), please convert your grade to the 4.0 scale.';
+    expect(yn(q, (c) => (c.profile.education_extras.gpa = '3.7'))).toMatchObject(['gpa_at_least', { kind: 'fill', value: 'Yes' }]);
+    expect(yn(q, (c) => (c.profile.education_extras.gpa = '2.8'))[1]).toMatchObject({ kind: 'fill', value: 'No' });
+  });
+  it('"reasonable adjustments ... because of a medical condition": my saved answer, No', () => {
+    expect(yn('We are committed to a fair process. If you need any reasonable adjustments to be made to help mitigate any particular challenges you face because of a medical condition, please let us know below, by clicking on ‘Yes’')).toMatchObject(['needs_accommodation', { kind: 'fill', value: 'No' }]);
+  });
+  it('required ethnicity and gender: "Not Specified" and "Not Declared" are the declines', () => {
+    const e = radio('Please select the ethnicity which most accurately describes how you identify yourself.', ['Hispanic or Latino', 'White', 'Not Specified (United States of America)']);
+    expect(resolve(e, match(e), ctx())).toMatchObject({ kind: 'fill', value: 'Not Specified (United States of America)' });
+    const g = radio('Please select your gender.', ['Male', 'Female', 'Not Declared']);
+    expect(resolve(g, match(g), ctx())).toMatchObject({ kind: 'fill', value: 'Not Declared' });
   });
 });
 

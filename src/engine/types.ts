@@ -39,7 +39,7 @@ export interface FieldMatch {
 export type PauseReason =
   | 'missing_required' | 'ask_rule' | 'validation' | 'sign_in' | 'account' | 'captcha'
   | 'signature' | 'attestation' | 'unknown_nav' | 'stalled' | 'sensitive_id'
-  | 'user' | 'interrupted' | 'too_many_steps';
+  | 'user' | 'interrupted' | 'too_many_steps' | 'check_step';
 
 export type Decision =
   | { kind: 'fill'; value: string | string[]; review: boolean; evidence: string; alternatives?: string[] } // tried in order if the list lacks value

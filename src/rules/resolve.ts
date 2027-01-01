@@ -21,7 +21,7 @@ export interface ResolveCtx {
 }
 
 type Value = string | number | boolean | string[] | null;
-type Field = Pick<FieldDescriptor, 'label' | 'type' | 'options' | 'maxLength' | 'required' | 'currentValue' | 'repeatIndex' | 'dateFormat' | 'datePart'>;
+type Field = Pick<FieldDescriptor, 'label' | 'type' | 'options' | 'maxLength' | 'required' | 'currentValue' | 'repeatIndex' | 'dateFormat' | 'datePart'> & Partial<Pick<FieldDescriptor, 'section'>>;
 
 const PAUSE: Record<string, PauseReason> = {
   signature: 'signature',
@@ -50,6 +50,9 @@ function eligibilityFor(m: FieldMatch, ctx: ResolveCtx) {
   const names = aliasesOf(normalize(country)); // "US" and "United States" are the same block
   return blocks.find((b) => names.includes(normalize(b.country))) ?? null;
 }
+
+// My links for a list of website boxes (Workday's "Websites 1", "Websites 2"): one each, no LinkedIn (it has its own box).
+export const websiteLinks = (p: ResolveCtx['profile']) => [...new Set([p.links.website, p.links.portfolio, p.links.github].map((l) => l.trim()).filter(Boolean))];
 
 export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
   const { profile: p, resume: r } = ctx;
@@ -86,7 +89,8 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'phone_country_code': {
       // "+1" alone is shared by 25 countries in a dial-code list; with the country it is one option.
       const code = c.phone.match(/^\+\d{1,3}/)?.[0];
-      return code ? (c.address.country ? `${c.address.country} ${code}` : code) : null;
+      // No code saved with my number (I keep it without +1): my country alone finds "United States +1".
+      return code ? (c.address.country ? `${c.address.country} ${code}` : code) : c.address.country || null;
     }
     // An address lookup lists the same street in many towns: the city goes along, so only my town's suggestion is picked.
     case 'street': return f.type === 'typeahead' && c.address.city && !hasValue(f.currentValue) ? `${c.address.street}, ${c.address.city}` : c.address.street;
@@ -99,7 +103,9 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'github': return p.links.github;
     case 'portfolio': return p.links.portfolio || p.links.website;
     case 'website':
-    case 'other_link': return p.links.website;
+    case 'other_link':
+      if (/\b(web ?sites?|links?)\b/i.test(f.section ?? '') && /^(url|link|web ?site( url)?)$/i.test(f.label.trim())) return websiteLinks(p)[f.repeatIndex ?? 0] ?? null;
+      return p.links.website;
     case 'publications': return r.publications.map((x) => (x.url ? `${x.citation} ${x.url}` : x.citation)).join('\n');
     case 'school': return edu?.school ?? null;
     case 'degree': return edu?.degree ?? null;
@@ -142,10 +148,48 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
       const now = new Date().toISOString().slice(0, 7);
       return r.education.some((e) => e.expected || (!!e.end && e.end >= now));
     }
+    // "Will you have completed one year of your current degree before the internship?": from my current school's
+    // start date. A year or more before today is a Yes (the internship is later still); later or unknown is mine.
+    case 'year_of_study_done': {
+      const now = new Date();
+      const cutoff = `${now.getFullYear() - 1}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const cur = r.education.find((e) => e.expected || (!!e.end && e.end >= now.toISOString().slice(0, 7)));
+      return cur?.start && /^\d{4}-\d{2}/.test(cur.start) && cur.start <= cutoff ? true : null;
+    }
+    // "Returning to an undergraduate or graduate program after the internship?": the level of the degree I'm in now.
+    case 'returning_program_level': {
+      const now = new Date().toISOString().slice(0, 7);
+      const cur = r.education.find((e) => e.expected || (!!e.end && e.end >= now));
+      if (!cur) return null;
+      if (/\b(master|m\.?s\.?|m\.?a\.?|mba|m\.?eng|ph\.? ?d|doctor|graduate)\b/i.test(cur.degree)) return 'Graduate';
+      return /\b(bachelor|b\.?s\.?|b\.?a\.?|b\.?eng|associate|undergraduate)\b/i.test(cur.degree) ? 'Undergraduate' : null;
+    }
+    // "Does the deemed export rule affect your employment?": it covers foreign nationals only, so a US citizen or
+    // permanent resident (as I saved it) is a No; anything else is mine.
+    case 'deemed_export': {
+      const us = /^(united states|usa?|u\.s\.a?\.?|united states of america)$/i;
+      const citizen = us.test(p.citizenship.split(';')[0]?.trim() ?? '');
+      const resident = p.eligibility.some((e) => us.test(e.country.trim()) && /\b(citizen|permanent resident|green card)\b/i.test(e.visa_status));
+      return citizen || resident ? false : null;
+    }
     case 'salary': return p.compensation.text_answer || p.compensation.target;
     // "What is your current work authorization?" with statuses, not Yes/No: my saved status, never inferred.
     case 'authorized_to_work': return f.options?.length && !hasYesNo(f.options) ? elig()?.visa_status || null : elig()?.authorized_to_work ?? null;
     case 'sponsorship_now': return elig()?.needs_sponsorship_now ?? null;
+    // CPT/OPT: Yes on a student visa or OPT; No when I'm authorized and need no sponsorship on no visa; else mine.
+    case 'needs_cpt_opt': {
+      const e = elig();
+      if (!e) return null;
+      if (e.on_opt || /\bf ?-?1\b|student visa|\bcpt\b|\bopt\b/i.test(e.visa_status)) return true;
+      return e.authorized_to_work === true && e.needs_sponsorship_now === false && e.needs_sponsorship_future === false && !e.visa_status.trim() ? false : null;
+    }
+    // "GPA of 3.0 or higher?": my saved GPA against the number asked (a 4.0 scale unless the question says otherwise).
+    case 'gpa_at_least': {
+      const want = Number(f.label.match(/\b(\d\.\d{1,2})\b(?!\s*scale)/)?.[1]);
+      const mine = Number.parseFloat(gpaOf(ctx));
+      const scale = Number.parseFloat(p.education_extras.gpa_scale || '4') || 4;
+      return Number.isFinite(want) && Number.isFinite(mine) && scale === 4 ? mine >= want : null;
+    }
     case 'on_opt': return elig()?.on_opt ?? null;
     case 'stem_opt_eligible': return elig()?.stem_opt_eligible ?? null;
     case 'sponsorship_now_or_future': {
@@ -166,7 +210,7 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'meets_qualifications': return p.common_answers.meets_qualifications;
     case 'internship_experience': return p.common_answers.internship_experience;
     case 'full_time_ok': return p.common_answers.full_time_ok ?? true; // profiles saved before this default have null
-    case 'drivers_license': case 'background_check': case 'security_clearance': case 'non_compete': case 'thesis_required': case 'consider_other_roles': case 'sms_consent': case 'company_relationship': case 'government_employee': case 'marketing_opt_in':
+    case 'drivers_license': case 'background_check': case 'security_clearance': case 'non_compete': case 'thesis_required': case 'consider_other_roles': case 'sms_consent': case 'company_relationship': case 'needs_accommodation': case 'nights_weekends': case 'government_employee': case 'marketing_opt_in':
       return p.common_answers[m.field as 'drivers_license'];
     case 'skill_experience':
     case 'skills_select': {
@@ -394,13 +438,17 @@ function dateFits(field: string, mine: string, question: string): boolean | null
 // Never a signature, a "true and complete" certification, or an opt-in (texts, marketing).
 const ACK = /\b(acknowledge?d?|accept(ed)?|agree[ds]?|understand|have read|certify|attest|i do|yes)\b/i;
 const NOT_ACK = /\b(not|don'?t|decline|disagree|reject|consent|opt|texts?|sms|marketing|newsletter|sign\w*|e-?sign\w*)\b/i;
-function acknowledgment(f: Field): string | null {
+// Required terms and conditions are accepted too, at my request (2026-12-31): "consent to the terms" reads as accepting them.
+const terms = (s: string) => s.replace(/\bconsent to (the |these |our )?(terms|t ?& ?cs?)\b/gi, 'accept the terms');
+function acknowledgment(field: Field): string | null {
+  const f = { ...field, label: terms(field.label), options: field.options?.map(terms) };
   if (NOT_ACK.test(f.label.replace(/\backnowledge?ments?\b/gi, '')) && !/^(arbitration|gdpr|privacy)\b/i.test(f.label.trim())) return null;
-  if (!/acknowledg|arbitration|gdpr|privacy|have read|i understand|i certify|i attest|true and (complete|correct|accurate)/i.test(f.label) || /\bterms\b/i.test(f.label)) return null; // terms and conditions: a contract, left to me // an acknowledgment, not terms to sign up to
+  if (!/acknowledg|arbitration|gdpr|privacy|have read|i understand|i certify|i attest|i (agree|accept)|you agree|terms (and|of) (conditions|service|use)|true and (complete|correct|accurate)/i.test(f.label)) return null;
   if (f.type === 'checkbox' && !f.options?.length) return ACK.test(f.label) ? 'checked' : null;
   if (!['radio', 'checkbox', 'select', 'combobox'].includes(f.type)) return null;
-  const real = (f.options ?? []).filter((o) => o.trim() && !/^(select|choose|please select)\b/i.test(o.trim()));
-  return real.length === 1 && ACK.test(real[0]!) && !NOT_ACK.test(real[0]!) ? real[0]! : null;
+  const real = (f.options ?? []).map((o, i) => ({ o, i })).filter(({ o }) => o.trim() && !/^(select|choose|please select)\b/i.test(o.trim()));
+  const only = real.length === 1 ? real[0]! : null;
+  return only && ACK.test(only.o) && !NOT_ACK.test(only.o) ? field.options![only.i]! : null; // the page's own wording
 }
 
 const fill = (value: string | string[], m: FieldMatch, review = false, alternatives?: string[]): Decision => ({ kind: 'fill', value, review, evidence: m.evidence, ...(alternatives?.length ? { alternatives } : {}) });
@@ -422,8 +470,10 @@ export function resolve(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decisi
   return optionalText && !keep ? { kind: 'skip', reason: 'Optional: skipped' } : d;
 }
 
-const ONLY_REQUIRED = new Set(['exp_location', 'edu_start', 'edu_end', 'highest_completed']); // highest level: my high-school diploma reads oddly when optional
-const ALWAYS = new Set(['exp_description', 'exp_current', 'full_time_ok', 'thesis_required', 'work_in_office', 'resume_file']); // filled even when optional (most sites never mark the resume required)
+const ONLY_REQUIRED = new Set(['exp_location', 'highest_completed']); // highest level: my high-school diploma reads oddly when optional
+// Name and today's date: the CC-305 disability form and sign-off boxes ask for them, often unmarked.
+// The whole education section, at my request (2026-12-31): school, degree, major and dates even when optional.
+const ALWAYS = new Set(['school', 'degree', 'major', 'edu_start', 'edu_end', 'exp_description', 'exp_current', 'full_name', 'todays_date', 'full_time_ok', 'thesis_required', 'work_in_office', 'resume_file']); // filled even when optional (most sites never mark the resume required)
 
 // A job's bullets as a list, cut at a whole bullet to fit the box.
 function bulletsFit(bullets: string[], max?: number): string {
@@ -486,6 +536,8 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     const before = ctx.saved?.find((s) => normalize(s.question) === normalize(f.label));
     if (before) v = renderAnswer(before.answer, { company: ctx.company, role: ctx.role });
   }
+  // Only current employees have one: never asked of me (2026-12-31).
+  if (m.field === 'employee_id') return { kind: 'skip', reason: 'Employee ID: for current employees only' };
   // A current job has no end date: the box is left empty (it hides once "I currently work here" is ticked), not asked.
   if (m.field === 'exp_end' && ctx.resume.experience[f.repeatIndex ?? 0]?.current) return { kind: 'skip', reason: 'Current job: no end date' };
   if (blank(v)) {
@@ -583,6 +635,9 @@ function demographic(f: Field, m: FieldMatch, ctx: ResolveCtx): Decision {
   // Required: decline. A list that only shows its options once opened is declined there (the filler finds the option).
   if (!f.options?.length && LISTS.has(f.type)) return fill('decline', m);
   const declines = (f.options ?? []).filter(isDecline);
+  // Veteran with no decline option: "I am not a protected veteran", which I told Landed is true (2026-12-31).
+  const notVet = m.field === 'veteran_status' && !declines.length ? (f.options ?? []).filter((o) => /\bnot\b.*\bveteran\b|^no$/.test(normalize(o))) : [];
+  if (notVet.length === 1) return fill(notVet[0]!, m);
   return declines.length ? fill(declines[0]!, m) : { kind: 'needs_user', reason: 'Required, and there is no decline option', pause: 'missing_required' };
 }
 

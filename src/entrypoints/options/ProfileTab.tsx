@@ -146,6 +146,8 @@ export function ProfileTab({ profile: p, onChange }: Props) {
         {yesNo('Open to being considered for other roles at the company', 'common_answers.consider_other_roles')}
         {yesNo('Agree to texts about my application (interviews, reminders)', 'common_answers.sms_consent')}
         {yesNo('Funding, business or regulatory ties to the company (me or family)', 'common_answers.company_relationship')}
+        {yesNo('Need adjustments or accommodations in the hiring process', 'common_answers.needs_accommodation')}
+        {yesNo('Willing to work nights and weekends', 'common_answers.nights_weekends')}
         {yesNo('Need to write a thesis or report for my university during the internship', 'common_answers.thesis_required')}
         {yesNo('Current or former government employee', 'common_answers.government_employee')}
         {yesNo('Sign up for job alerts and talent communities', 'common_answers.marketing_opt_in')}

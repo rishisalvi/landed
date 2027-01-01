@@ -24,6 +24,13 @@ export const greenhouse: Adapter = {
   refine: (f, el) => {
     if (el.closest('.iti__dropdown-content, .iti__search-input') || el.matches('.iti__search-input')) return null; // the phone country picker's own search box
     const id = el.id;
+    // The education block: school--0, degree--0, discipline--0, start-month--0 … end-year--0 (sits under a <p>, not a heading).
+    const edu = id.match(/^(school|degree|discipline|start-month|start-year|end-month|end-year)--(\d+)$/);
+    if (edu) {
+      const [kind, part] = edu[1]!.split('-') as [string, string | undefined];
+      const field = kind === 'discipline' ? 'major' : kind === 'start' ? 'edu_start' : kind === 'end' ? 'edu_end' : kind;
+      return { ...f, section: 'Education', hint: hint(field), ...(Number(edu[2]) ? { repeatIndex: Number(edu[2]) } : {}), ...(part ? { datePart: part as 'month' | 'year' } : {}) };
+    }
     return HINTS[id] ? { ...f, hint: hint(HINTS[id]) } : f;
   },
   classifyNav: (el) => (el.closest('#application-form, form.application--form') && el.matches('button[type=submit]') ? 'submit' : 'other'),

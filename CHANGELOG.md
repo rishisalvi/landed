@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.10.0
+
+### Added
+- **Go to the next step by itself** (Options → Rules, on by default). On: Landed clicks Next once a step is complete, but now stops first when anything on the step needs you or is worth checking; Resume goes on. Off: it stops on every step so you can review, and you click Next yourself.
+- Workday **Websites**: a block is added for each of your links (website, portfolio, GitHub), one link in each.
+- New answers: CPT/OPT support (from your saved visa and OPT status), returning to school after the internship, "completed one year of your degree" (from your current school's start date), "GPA of 3.0 or higher" (from your saved GPA), and hiring accommodations (a new saved answer, No by default).
+- The disability form (CC-305): your name and today's date are filled even when not marked required; Employee ID never is.
+
+### Changed
+- Required **terms and conditions** are now accepted and flagged for you to check, at your request. Optional ones and marketing opt-ins are still left alone.
+- The level, XP and quest bars moved to the bottom of the side panel; badges moved below the application list in the Tracker.
+- The on-page Autofill card now picks the resume that fits the job, as the side panel does, instead of always the first one.
+
+### Fixed
+- "How did you hear about us?" lists grouped by kind (Workday: Job Board › LinkedIn): Landed opens the group and picks the answer inside it, instead of stopping at the group.
+- Required demographic questions: "Not Declared", "Not Specified" and "Do not wish to declare" count as declines. A required veteran question with no decline option gets "I am not a protected veteran".
+- Veteran questions that say "veterans" (plural) are recognized.
+- "Currently in the process of earning a Bachelor's degree" counts as currently enrolled.
+- Test fixtures use made-up school and major names only.
+- Greenhouse: the phone **Country** list ("United States +1") is picked from your country when your number is saved without +1.
+- Greenhouse: the whole **education** block (school, degree, discipline, start and end month and year) is filled, even the parts not marked required. Degree dates used to be filled only when required; this changes that at your request.
+- Greenhouse: "Will you be returning to an undergraduate or graduate program?" is answered from the degree you're in now; "Does the deemed export rule affect your employment?" is No for a US citizen or permanent resident; a required "Acknowledge/Confirm" box (Personal Information Policy) is ticked for you to check.
+- Ashby: "Are you willing and able to work nights and weekends?" is a new saved answer in Profile (unset until you choose).
+
 ## 1.9.0
 
 ### Added

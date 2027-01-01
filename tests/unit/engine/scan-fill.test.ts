@@ -419,6 +419,21 @@ describe('dropdowns are picked from, not typed into', () => {
     }
   });
 
+  it('"How did you hear" in groups (Workday: Job Board › LinkedIn): the group opens, then the answer inside it is picked', async () => {
+    document.body.innerHTML = `<label id="l" for="c">How Did You Hear About Us?</label><div class="select__control"><div class="select__single-value"></div><input id="c" role="combobox" aria-controls="menu" aria-autocomplete="list"></div><div id="menu"></div>`;
+    const input = document.getElementById('c') as HTMLInputElement;
+    const menu = document.getElementById('menu')!;
+    const groups: Record<string, string[]> = { 'Job Board': ['Indeed', 'LinkedIn', 'Handshake'], 'Social Media': ['Instagram', 'X'] };
+    const list = (items: string[], onPick: (o: string) => void) => {
+      menu.innerHTML = items.map((o) => `<div role="option">${o}</div>`).join('');
+      menu.querySelectorAll('[role=option]').forEach((o) => o.addEventListener('click', () => onPick(o.textContent!)));
+    };
+    const top = () => list(Object.keys(groups), (g) => setTimeout(() => list(groups[g]!, (leaf) => ((document.querySelector('.select__single-value')!.textContent = leaf), (menu.innerHTML = ''))), 20));
+    input.addEventListener('mousedown', top);
+    expect(await fillOne(input, { id: 'c', type: 'typeahead', value: 'LinkedIn', heard: 'Acme Inc' })).toMatchObject({ status: 'filled' });
+    expect(document.querySelector('.select__single-value')!.textContent).toBe('LinkedIn');
+  });
+
   it('a required gender list that loads its options when opened: picks the decline option', async () => {
     const { input } = reactSelect('Gender', ['Male', 'Female', 'Non-binary', 'I prefer not to say']);
     expect(await fillOne(input, { id: 'c', type: 'typeahead', value: 'decline' })).toMatchObject({ status: 'filled' });

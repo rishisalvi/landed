@@ -29,6 +29,13 @@ describe('greenhouse (real capture)', () => {
     expect(hintOf(fields, 'Gender')).toBe('gender');
     expect(fields.some((f) => f.label === 'Search')).toBe(false);
   });
+  it('the education block (school--0 … end-year--0, under a <p>, not a heading) is mapped with its date parts', () => {
+    const at = (id: string) => a.refine!({ id, frameId: 0, label: id, type: 'typeahead', required: 'no', currentValue: null }, Object.assign(document.createElement('input'), { id }));
+    expect(at('school--0')).toMatchObject({ section: 'Education', hint: { field: 'school' } });
+    expect(at('discipline--0')).toMatchObject({ hint: { field: 'major' } });
+    expect(at('start-month--0')).toMatchObject({ hint: { field: 'edu_start' }, datePart: 'month' });
+    expect(at('end-year--1')).toMatchObject({ hint: { field: 'edu_end' }, datePart: 'year', repeatIndex: 1 });
+  });
   it('the submit button is submit', () => {
     const btn = [...doc.querySelectorAll('button')].find((b) => /submit application/i.test(b.textContent ?? ''))!;
     expect(classify(btn, doc, a).kind).toBe('submit');

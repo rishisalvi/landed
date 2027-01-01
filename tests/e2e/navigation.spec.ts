@@ -116,16 +116,13 @@ test('a sign-in page pauses and leaves the password to me', async () => {
   noSubmits();
 });
 
-test('a step waiting on my yes/no answers and the terms box carries on once I have clicked them', async () => {
+test('a step waiting on my yes/no answer carries on once I have clicked it; required terms are ticked for me to check', async () => {
   const tabId = await openAndRun('/trap/choices');
   await expect.poll(async () => (await run(tabId)).status, { timeout: 20_000 }).toBe('paused');
-  await expect(job.locator('input[name=terms]')).not.toBeChecked(); // the attestation is mine
+  await expect(job.locator('input[name=terms]')).toBeChecked(); // required terms: accepted at my request (2026-12-31)
   await job.waitForTimeout(2000);
-  expect(job.url()).toContain('/trap/choices'); // nothing moves until both are answered
+  expect(job.url()).toContain('/trap/choices'); // nothing moves until the question is answered
   await job.locator('input[name=fork][value=n]').check();
-  await job.waitForTimeout(2500);
-  expect(job.url()).toContain('/trap/choices'); // one of two is not enough
-  await job.locator('input[name=terms]').check();
   await expect(job).toHaveURL(/\/multi\/review/, { timeout: 15_000 });
   await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
   noSubmits();
@@ -200,6 +197,7 @@ test('no Gmail tab: the code is left to me', async () => {
 });
 
 test('Workday My Experience: adds a block per job and school on my resume and fills each, then moves on', async () => {
+  test.setTimeout(120_000);
   const jobs = [
     { company: 'Northwind Labs', title: 'Software Engineer', start: '2025-06', end: null, current: true, bullets: ['Built mapping tools.'] },
     { company: 'Contoso Research', title: 'Research Intern', start: '2024-06', end: '2024-08', current: false, bullets: ['Trained models.'] },
@@ -218,8 +216,9 @@ test('Workday My Experience: adds a block per job and school on my resume and fi
     const tabId = await tabIdFor(panel, `${WD}/my-experience`);
     await panel.goto(`chrome-extension://${extId}/sidepanel.html?tab=${tabId}`);
     await panel.getByRole('button', { name: 'Fill this page' }).click();
-    await expect(job).toHaveURL(/\/review$/, { timeout: 30_000 });
-    await expect.poll(async () => (await run(tabId)).status, { timeout: 15_000 }).toBe('review');
+    // Slow under a full parallel run (three blocks added one by one): a pause says why instead of timing out.
+    await expect.poll(async () => { const r = (await run(tabId)) as { status: string; pause?: { detail?: string } }; return r.status === 'paused' ? `paused: ${r.pause?.detail}` : r.status; }, { timeout: 80_000 }).toBe('review');
+    await expect(job).toHaveURL(/\/review$/);
     const filled = (await run(tabId)) as unknown as { rows: { label: string; status: string; value?: string }[] };
     const values = (label: string) => filled.rows.filter((r) => r.label === label && r.status === 'filled').map((r) => r.value);
     expect(values('Job Title')).toEqual(['Software Engineer', 'Research Intern', 'Teaching Assistant']);

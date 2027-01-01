@@ -16,12 +16,12 @@
 
 - **Fills the whole application.** Contact details, links, education, work history, work authorization, demographics as you saved them, and common yes/no questions, across Greenhouse, Lever, Ashby, Workday and most company careers sites.
 - **Uploads your resume** to file boxes, hidden uploaders and "Upload Resume" buttons, without opening a file window. A transcript and a references file saved in **Resumes** go wherever an application asks for them.
-- **Moves step to step** and stops on the review page. It clicks Next only when it's sure the button means Next, follows an **Apply** button to the real form, and saves entry forms ("Save education entry") it filled.
+- **Moves step to step** and stops on the review page. It clicks Next only when it's sure the button means Next, follows an **Apply** button to the real form, and saves entry forms ("Save education entry") it filled. It adds a block for each job, school and website of yours where the page has Add buttons. Before clicking Next it stops if anything on the step needs you or is worth checking; turn off **Go to the next step by itself** (Options → Rules) to review every step and click Next yourself.
 - **Finds embedded forms.** If nothing is detected, **Force detect** in the side panel rescans every frame and opens an embedded board's form as its own page.
 - **Survives a reinstall.** A copy of everything is kept in `Downloads/Landed/landed-backup.json`, and a fresh install offers to restore it.
 - **Stays out of your way.** A small tab sits folded on the edge of the page. Fields you're typing in are left alone, and **Ctrl+Q** turns it off and on.
 - **Leaves you the hard parts.** Passwords, CAPTCHAs, signatures, legal attestations and government IDs are always left to you, along with anything it isn't sure of, listed under **Needs you**.
-- **Plays like a game.** Every application earns XP toward your next level, with a daily streak, a quest bar for each page, and badges in the Tracker. It's all worked out from your own log, in your browser.
+- **Plays like a game.** Every application earns XP toward your next level, with a daily streak, a quest bar for each page, and badges in the Tracker, kept at the bottom of the panel and the Tracker, out of the way. It's all worked out from your own log, in your browser.
 - **Claude drafts on request.** Open questions can be drafted from your own facts. Nothing reaches the page until you click **Insert**.
 
 ### Privacy
@@ -75,10 +75,12 @@ Optional: to use Claude drafting, add a key in **Options → Claude** and click 
 
 ### What it answers for you
 
-- Your profile: name, contact, links, education, work history (role descriptions as bullets; past-job locations and degree dates only when required), work authorization and sponsorship as saved, demographics as saved.
-- Yes/no questions from your saved data: age, relocation, in-office or hybrid, local to an area, currently enrolled, graduation and start dates asked as yes/no, travel, full time (and full-time internships), driver's license, background check, clearance, non-compete, previous employment (including as an intern or contractor), family or business ties to the company, a thesis for your university, being considered for other roles, and texts about your application.
+- Your profile: name, contact, links, education, work history (role descriptions as bullets; past-job locations only when required; the whole education section, dates included, always), work authorization and sponsorship as saved, demographics as saved.
+- Yes/no questions from your saved data: age, relocation, in-office or hybrid, local to an area, currently enrolled, graduation and start dates asked as yes/no, travel, full time (and full-time internships), driver's license, background check, clearance, non-compete, previous employment (including as an intern or contractor), family or business ties to the company, a thesis for your university, being considered for other roles, texts about your application, CPT/OPT (from your saved visa status), returning to school, a year of your degree completed (from its start date), a GPA of at least X (from your saved GPA), and hiring accommodations (your saved answer).
 - Location, state and country dropdowns from your profile; pronouns and preferred name (your first name) only when required.
-- Required acknowledgments: certifications that your answers are true, and at-will statements. Never signatures, terms and conditions, or marketing opt-ins.
+- Required acknowledgments: certifications that your answers are true, at-will statements, and required terms and conditions, each flagged for you to check. Never signatures or marketing opt-ins.
+- Demographic questions: optional ones are left alone; required ones get the decline option ("Prefer not to say", "Not Declared", "Not Specified"). A required veteran question with no decline option gets "I am not a protected veteran".
+- The disability form (CC-305): your name and today's date. Employee ID is never filled.
 - Skills: "Experience with React?" and "Select skills that align with your background" from the skills on your resume. Missing skills and years of experience are left to you.
 - "How did you hear about us?": your saved answer, else LinkedIn, else the company's careers site.
 - Verification codes from your Gmail (see above), today's date, and answers it learned from what you typed before (shown in **Options → Saved answers**).

@@ -86,7 +86,10 @@ export const FIELDS: FieldDef[] = [
   f('local_to', 'Local to the job', [/\b(are you|do you) (currently )?(local to|located in|based in|(currently )?(live|living|reside|residing) (in|near)|(live )?within commuting distance)\b/]),
   f('work_in_office', 'Willing to work in the office', [/\b(able|willing|available) to (work|be|commute|report) (on ?site|in (the |our )?office|in person)\b/, /\b(work|working|be) (on ?site|in person|in (the |our )?office)\b.*\b(duration|internship|weeks|headquarters|hq|days a week|office)\b/, /\bfor the (full |entire |whole )?duration of the (internship|program|co ?op)\b/, /\b(willing|able|open|comfortable|ok|okay)\b.*\b(in (the )?office|on ?site|in person|hybrid)\b/]),
   f('willing_to_travel', 'Willing to travel', [/\b(willing|able|open|comfortable)\b.*\btravel\b/]),
-  f('currently_enrolled', 'Currently a student', [/\breturning to (school|university|college|your studies)\b/, /\b(currently )?(enrolled|pursuing)\b.*\b(degree|program|student|university|college|school|bachelor|master|phd)/, /\b(are you )?(a )?current(ly)? (a )?(full time |part time )?(student|enrolled)\b/]),
+  f('currently_enrolled', 'Currently a student', [/\breturn(ing)? to (school|schooling|university|college|your studies|studies)\b/, /\b(currently )?(enrolled|pursuing)\b.*\b(degree|program|student|university|college|school|bachelor|master|phd)/, /\bcurrently\b.*\b(earning|working (toward|towards|on)|completing|studying for)\b.*\b(degree|bachelor|master|phd|diploma)/, /\b(are you )?(a )?current(ly)? (a )?(full time |part time )?(student|enrolled)\b/]),
+  f('returning_program_level', 'Returning to which program', [/\breturning to (an? )?(undergraduate|graduate)\b.*\b(or|\/)\b.*\b(undergraduate|graduate)\b/]),
+  f('deemed_export', 'Deemed export rule applies', [/\bdeemed export\b/], { sensitivity: 'eligibility' }),
+  f('year_of_study_done', 'A year of study done', [/\b(completed|finished)\b.*\b(one|1|a|first) (full )?(year|academic year) of (study|school|college|university|your)\b/, /\b(completed|finished) (your |the )?first year\b/]),
   f('travel_percent', 'Travel %', [/\b(percent|percentage) (of )?travel\b/, /\btravel (percent|percentage)\b/, /\bhow much travel\b/]),
 
   // Compensation. current_salary is matched only to refuse it.
@@ -119,6 +122,10 @@ export const FIELDS: FieldDef[] = [
   f('thesis_required', 'University thesis or report', [/\b(write|writing|complete|submit|prepare)\b.*\b(thesis|dissertation|report)\b.*\b(university|school|college|degree|studies)\b/, /\b(need|required?) to write a (thesis|dissertation)\b/]),
   f('consider_other_roles', 'Consider me for other roles', [/\bconsider(ed)? (me |you )?for (other|additional|future|similar) (job |career )?(opportunities|openings|positions|roles|jobs)\b/]),
   f('sms_consent', 'Texts about my application', [/\b(sms|text message)s? (message )?consent\b/, /\b(consent|agree|opt in)\b.*\b(receiv\w*|to get|being sent)\b.*\b(text|sms)( messages?)?\b/]),
+  f('nights_weekends', 'Nights and weekends', [/\b(nights?|evenings?)\b.*\bweekends?\b|\bweekends?\b.*\b(nights?|evenings?)\b/, /\b(willing|able|available)\b.*\bweekends?\b/]),
+  f('needs_accommodation', 'Needs hiring accommodations', [/\b(reasonable )?(adjustments?|accommodations?)\b.*\b(need|require|request)/, /\b(need|require|request)\w*\b.*\b(reasonable )?(adjustments?|accommodations?)\b/]),
+  f('needs_cpt_opt', 'Needs CPT or OPT', [], { sensitivity: 'eligibility' }),
+  f('gpa_at_least', 'GPA at least', [/\bgpa\b.*\b\d[. ]\d{1,2}\b.*\b(or (higher|above|greater|more|better))\b/, /\b(at least|minimum( of)?|above) (a )?\d[. ]\d{1,2}\b.*\bgpa\b/, /\bgpa\b.*\b(at least|minimum( of)?|above) (a )?\d[. ]\d{1,2}\b/], { scope: 'any' }),
   f('company_relationship', 'Business or funding ties to the company', [/\brecipient of (any )?funding\b/, /\b(business|regulatory|financial) relationship\b/, /\bconflicts? of interest\b/]),
   f('government_employee', 'Government employee', [/\b(current|former|current or former) (federal |state |us |u s )?government (employee|official|worker)\b/]),
   f('marketing_opt_in', 'Job alerts and updates', [/\b(receive|get|sign up for|subscribe to) (job )?(updates|alerts|newsletters?|marketing|communications|emails)\b/, /\btalent (community|network|pool)\b/, /\bjob alerts?\b/]),
@@ -126,6 +133,7 @@ export const FIELDS: FieldDef[] = [
   f('skill_experience', 'Experience with a skill', [/\b(do you have|have you had) (any )?(professional |hands on |prior )?experience (with|using|in)\b/, /\b(are you )?(proficient|experienced|skilled) (in|with)\b/, /\bhave you (worked|built|developed|programmed) (with|using|in)\b/, /\bhave you (ever )?used\b/]),
   f('years_experience', 'Years of experience', [/^(total )?(number of )?years of (relevant |professional |work |industry |full[- ]time )?(work )?experience$/, /^how many years of (relevant |professional |work |industry |full[- ]time )*(work )?experience (do you have)?( related to (this|the) (position|role|job)| for (this|the) (position|role|job))?\??$/]),
   f('terminated_before', 'Ever terminated', [/\b(been )?(terminated|fired|discharged|dismissed|let go)\b.*\b(job|employ|position|termination|resign|company|employer)\w*/, /\bresign(ed)? in lieu of\b/, /\basked to resign\b/]),
+  f('employee_id', 'Employee ID', [/\b(employee|worker|staff) (id|number|no)\b/, /^employee id\b/]),
   f('todays_date', "Today's date", [/^(todays?|current) date$/, /^date$/, /^(signature )?date signed$/, /^date of (signature|signing)$/, /^signature date$/]),
   f('ai_screening_consent', 'AI screening consent', [/\b(use|using|uses) (of )?artificial intelligence\b/, /\bopt (in|out)\b.*\b(artificial intelligence|ai)\b/]),
   f('language', 'Language', [/^language$/], { scope: 'languages' }),
@@ -139,7 +147,7 @@ export const FIELDS: FieldDef[] = [
   f('gender', 'Gender', [/\bgender\b(?! identity same)/, /^sex$/], { sensitivity: 'demographic', autocomplete: ['sex'] }),
   f('race_ethnicity', 'Race / ethnicity', [], { sensitivity: 'demographic' }),
   f('hispanic_latino', 'Hispanic or Latino', [], { sensitivity: 'demographic' }),
-  f('veteran_status', 'Veteran status', [/\bveteran\b/, /\bmilitary (service|status)\b/, /\barmed forces\b/], { sensitivity: 'demographic' }),
+  f('veteran_status', 'Veteran status', [/\bveterans?\b/, /\bmilitary (service|status)\b/, /\barmed forces\b/], { sensitivity: 'demographic' }),
   f('disability_status', 'Disability status', [/\bdisabilit(y|ies)\b/, /\bhandicap/], { sensitivity: 'demographic' }),
   f('sexual_orientation', 'Sexual orientation', [/\bsexual orientation\b/, /\blgbt/], { sensitivity: 'demographic' }),
   f('transgender', 'Transgender', [/\btransgender\b/, /\btrans experience\b/, /\bgender identity same as\b/], { sensitivity: 'demographic' }),
@@ -148,7 +156,7 @@ export const FIELDS: FieldDef[] = [
   // Legal, and things I always do myself (hard rule 5)
   f('criminal_history', 'Criminal history', [/\bconvicted\b/, /\bfelony\b/, /\bcriminal\b/, /\bmisdemeanor\b/], { sensitivity: 'legal' }),
   f('signature', 'Signature', [/\bsignature\b/, /\b(e ?sign|electronic(ally)? sign)/, /^sign (here|your name)/, /\btype your (full )?name to sign\b/], { sensitivity: 'left_to_you', scope: 'any' }),
-  f('attestation', 'Attestation', [/\b(acknowledge?ments?|arbitration (agreement|policy|statement))\b/, /^i (certify|attest|acknowledge|agree|confirm|understand|have read)\b/, /\bterms (and|of) (conditions|service|use)\b/, /\bprivacy (policy|notice)\b/, /\bconsent\b/], { sensitivity: 'left_to_you', scope: 'any' }),
+  f('attestation', 'Attestation', [/\b(acknowledge?ments?|arbitration (agreement|policy|statement))\b/, /^(i )?acknowledge( (and|or) | )?(confirm|agree|accept)?$/, /^i (certify|attest|acknowledge|agree|confirm|understand|have read)\b/, /\bterms (and|of) (conditions|service|use)\b/, /\bprivacy (policy|notice)\b/, /\bconsent\b/], { sensitivity: 'left_to_you', scope: 'any' }),
   f('government_id', 'SSN or government ID', [/\bsocial security\b/, /\bssn\b/, /\bnational (id|insurance)\b/, /\bgovernment (issued )?id\b/, /\bpassport number\b/, /\bdrivers? licen[cs]e number\b/, /\btax id\b/], { sensitivity: 'left_to_you', scope: 'any' }),
   f('password', 'Password', [/^(?!.*\bone time\b).*\bpassword\b/, /^(?!.*\bone time\b).*\bpasscode\b/], { sensitivity: 'left_to_you', scope: 'any' }),
   // A one-time code from my email (the one exception to rule 5, my call 2026-12-29): never learned or saved.

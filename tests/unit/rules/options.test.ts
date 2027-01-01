@@ -72,8 +72,8 @@ describe('real-site wording (Greenhouse, Ashby, Workday)', () => {
   });
   it('majors and schools written differently', () => {
     expect(matchOption('Electrical Engineering & Computer Sciences', ['Electrical Engineering and Computer Science', 'Computer Science'])).toBe('Electrical Engineering and Computer Science');
-    expect(matchOption('UC Berkeley', ['University of California, Berkeley', 'University of California, Los Angeles'])).toBe('University of California, Berkeley');
-    expect(pickTypeahead('UC Berkeley', ['University of California, Berkeley', 'Berkeley College'])).toBe('University of California, Berkeley');
+    expect(matchOption('UC Davis', ['University of California, Davis', 'University of California, Los Angeles'])).toBe('University of California, Davis');
+    expect(pickTypeahead('UC Davis', ['University of California, Davis', 'Davis College'])).toBe('University of California, Davis');
   });
 });
 

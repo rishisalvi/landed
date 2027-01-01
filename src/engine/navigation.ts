@@ -148,7 +148,7 @@ export function clickStart(el: HTMLElement, doc: Document): boolean {
 
 // Repeated sections (Workday's My Experience): one block per job and school on my resume. Clicking "Add"
 // only makes an empty block; it never submits, so it's allowed here under the same checks as Next.
-export type Repeatable = 'experience' | 'education' | 'languages';
+export type Repeatable = 'experience' | 'education' | 'languages' | 'websites';
 const ADD = /^\+?\s*add( another| new| more| an?)?( (work )?experience| education| (a )?(job|position|employer|school|degree))?( entry| entries| item)?$/;
 // A button's words: its text, else its accessible name (icon buttons, <spl-button aria-label="Add experience entry">).
 const words = (el: HTMLElement) => textOf(el) || normalize(el.getAttribute('aria-label') ?? el.getAttribute('splarialabel') ?? el.getAttribute('tooltip') ?? el.getAttribute('title') ?? '');
@@ -157,6 +157,7 @@ const KINDS: [Repeatable, RegExp][] = [
   ['experience', /\b(work|employment|professional|job) (experience|history)\b|^experience\b|\bemployment\b/],
   ['education', /\beducation\b/],
   ['languages', /\blanguages?\b/],
+  ['websites', /\bweb ?sites?\b/],
 ];
 const kindOf = (text: string) => KINDS.find(([, re]) => re.test(normalize(text)))?.[0] ?? null;
 // Never marked submit, never a submit inside a form (an untyped <button> outside one submits nothing), never a link.

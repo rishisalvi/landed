@@ -84,7 +84,7 @@ async function handle(msg: ToWorker, sender: Browser.runtime.MessageSender): Pro
       const profile = await loadProfile();
       if (msg.action === 'fill') {
         if (!profile.resumes[0]) return void browser.sidePanel.open({ tabId }).catch(() => {}), { ok: false, error: 'Add a resume in Settings first' };
-        await startRun(tabId, profile.resumes[0].id);
+        await startRun(tabId, ''); // the best resume for this job, not just the first
         return { ok: true };
       }
       return { ok: true, show: profile.rules.show_card, status: cardStatus((await loadRun(tabId)) ?? undefined) };

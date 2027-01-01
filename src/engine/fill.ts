@@ -149,14 +149,37 @@ function remember(trigger: Element) {
 // My answer, then its fallbacks in order (major: EECS, then Computer Science).
 const candidates = (item: FillItem) => [one(item.value), ...(item.alternatives ?? [])];
 // The option to click from what a list shows: pickHeard's order for how-did-you-hear, else my answer and fallbacks.
+// Lists grouped by kind of source (Workday): the group my answer sits in, then the answer inside it (see drill).
+const HEARD_GROUPS = [/\b(company |corporate |career )?web ?sites?\b|\bcareers? (site|page)s?\b/i, /\bjob (boards?|sites?|postings?)\b|\bonline\b|\binternet\b/i, /\bsocial (media|networks?)\b/i];
+const heardGroup = (texts: string[]) => HEARD_GROUPS.map((re) => texts.filter((t) => re.test(t))).find((hits) => hits.length === 1)?.[0] ?? null;
 const choose = (item: FillItem, texts: string[], pick: (c: string, t: string[]) => string | null) =>
-  one(item.value) === 'decline' ? matchOption('decline', texts) : item.heard !== undefined ? pickHeard(texts, item.heard, candidates(item)) : (candidates(item).map((c) => pick(c, texts)).find(Boolean) ?? null);
+  one(item.value) === 'decline' ? matchOption('decline', texts) : item.heard !== undefined ? pickHeard(texts, item.heard, candidates(item)) ?? heardGroup(texts) : (candidates(item).map((c) => pick(c, texts)).find(Boolean) ?? null);
 // What to type to search such a list: the words decline options use; for how-did-you-hear its website, then the
 // company, then LinkedIn; otherwise my answer and its fallbacks.
 const queries = (item: FillItem): string[] =>
   one(item.value) === 'decline' ? ['Decline', 'Prefer not', 'Not wish', 'Choose not', 'Not to']
     : item.heard !== undefined ? [...new Set(['Website', 'Careers', ...(item.heard ? [item.heard] : []), ...candidates(item)])]
       : candidates(item);
+
+// A pick that opens a second list (Workday's "Job Board" › "LinkedIn") isn't an answer yet: choose again inside it.
+// A list that closes, stays the same, or still shows what I picked means the pick took.
+async function drill(doc: Document, input: Element, item: FillItem, picked: string, seen: string[]): Promise<string | null> {
+  for (let depth = 0; depth < 2; depth++) {
+    const text = (o: HTMLElement) => (o.textContent ?? '').trim();
+    const inner = await waitFor(doc, () => {
+      const o = optionsOf(input);
+      const t = o.map(text);
+      return o.length && t.join('|') !== seen.join('|') && !t.includes(picked) ? o : null;
+    }, 800);
+    if (!inner) return picked;
+    const texts = inner.map(text);
+    const next = choose(item, texts, pickTypeahead);
+    if (!next) return null;
+    safeClick(inner[texts.indexOf(next)]!, true);
+    [picked, seen] = [next, texts];
+  }
+  return picked;
+}
 
 function optionsOf(trigger: Element): HTMLElement[] {
   const listId = trigger.getAttribute('aria-controls') ?? trigger.getAttribute('aria-owns');
@@ -202,7 +225,7 @@ function partHolds(ctl: Element | undefined, n: string | undefined, monthIndex?:
 }
 
 // What to type into a search box, best first: "United States +1" → itself, then "United States";
-// "Cupertino, CA" → "Cupertino"; "UC Berkeley" → also "Berkeley" (the list says "University of California, Berkeley").
+// "Cupertino, CA" → "Cupertino"; "UC Davis" → also "Davis" (the list says "University of California, Davis").
 export function searches(v: string): string[] {
   const head = v.split(',')[0]!.trim();
   const noCode = head.replace(/\(?\+\s?\d{1,4}\)?/g, '').trim();
@@ -343,7 +366,7 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
         const pick = choose(item, texts, pickTypeahead);
         if (pick) {
           safeClick(shown[texts.indexOf(pick)]!, true);
-          return pick;
+          return (await drill(doc, input, item, pick, texts)) ?? { id: item.id, status: 'needs_user', reason: `“${pick}” opened a list with no matching option` };
         }
       }
       const enter = !!opts.enterToSearch && !input.closest('form');
@@ -371,8 +394,9 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
         }
         const hit = matchIn();
         if (hit) {
+          const texts = optionsOf(input).map((o) => (o.textContent ?? '').trim());
           safeClick(hit.el, true);
-          return hit.pick;
+          return (await drill(doc, input, item, hit.pick, texts)) ?? { id: item.id, status: 'needs_user', reason: `“${hit.pick}” opened a list with no matching option` };
         }
       }
       typeText(input, ''); // never leave raw text behind

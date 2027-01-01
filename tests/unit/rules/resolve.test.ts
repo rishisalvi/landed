@@ -37,7 +37,8 @@ describe('resolve: acceptance checks', () => {
     expect(run(field('Gender', { type: 'select', options: opts, required: 'no' }))).toMatchObject({ kind: 'skip', reason: expect.stringContaining('untouched') });
     expect(run(field('Gender', { type: 'select', options: opts, required: 'yes' }))).toEqual(expect.objectContaining({ kind: 'fill', value: 'Decline to self-identify' }));
     expect(run(field('Gender', { type: 'select', options: ['Male', 'Female'], required: 'yes' }))).toMatchObject({ kind: 'needs_user' });
-    expect(run(field('Veteran status', { type: 'radio', options: ['I am a veteran', 'I am not a veteran'], required: 'yes' }))).toMatchObject({ kind: 'needs_user' });
+    // No decline option on a required veteran question: "not a veteran", which I told Landed is true (2026-12-31).
+    expect(run(field('Veteran status', { type: 'radio', options: ['I am a veteran', 'I am not a veteran'], required: 'yes' }))).toMatchObject({ kind: 'fill', value: 'I am not a veteran' });
     expect(run(field('Gender', { type: 'select', options: opts, required: 'unknown' }))).toMatchObject({ kind: 'skip', flag: true });
   });
 
@@ -317,6 +318,7 @@ describe('answers I gave myself during a pause', () => {
     expect(resolve(field('Do you hold a forklift license?', 'radio', null), null, ctx)).toMatchObject({ kind: 'needs_user' });
     const terms = { field: 'attestation', confidence: 0.9, source: 'synonym', evidence: '' } as never;
     expect(resolve(field('I agree to the Terms', 'checkbox', 'checked'), terms, ctx)).toMatchObject({ kind: 'skip', flag: true });
-    expect(resolve(field('I agree to the Terms', 'checkbox', null), terms, ctx)).toMatchObject({ kind: 'needs_user', pause: 'attestation' });
+    expect(resolve(field('I agree to the Terms', 'checkbox', null), terms, ctx)).toMatchObject({ kind: 'fill', value: 'checked', review: true }); // required terms: ticked for me to check (2026-12-31)
+    expect(resolve(field('By typing my name I electronically sign and agree', 'checkbox', null), terms, ctx)).toMatchObject({ kind: 'needs_user', pause: 'attestation' });
   });
 });

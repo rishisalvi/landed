@@ -63,6 +63,8 @@ function classify(n: string): Omit<FieldMatch, 'source' | 'confidence'> | null {
     if (new RegExp(String.raw`\b(at least|over|older than) (${age}|${word})\b|\b${age} (years )?(of age )?or older\b|\b(${age}|${word}) years (of age|old)\b`).test(n))
       return { field: `over_${age}`, evidence: `asks if ${age} or older` };
   }
+  // "Will you require the support of CPT or OPT?": a student-visa work permit, not sponsorship.
+  if (/\bcpt\b|\bopt\b(?! (in|out)\b)/.test(n) && /\b(require|need|support|use|using)\b/.test(n) && !/\bstem\b|\bcurrently (in|on) (a period of )?opt\b/.test(n)) return { field: 'needs_cpt_opt', evidence: 'CPT/OPT question' };
   // "Require employer support to obtain authorization" asks about sponsorship, not current authorization.
   const support = /\b(require|need)\b.*\b(employer|company|immigration|visa) support\b|\bimmigration support\b|\bsupport to (obtain|maintain|get)\b.*\b(authori[sz]ation|visa|work permit|status)\b/.test(n);
   if (support || /\bsponsor(ship|ed)?\b|\bh ?1 ?b\b|\bvisa (support|transfer)\b/.test(n)) {
@@ -129,7 +131,9 @@ export function match(input: Input, ctx: MatchCtx = {}): FieldMatch | null {
   const preferred = hits.filter((h) => FIELD_BY_ID.get(h.id)!.scope === section);
   const wide = preferred.length ? preferred : hits;
   // "Do you consent to texts…" also reads as a generic consent; the texts question is the specific one.
-  const pool = wide.some((h) => h.id === 'sms_consent') ? wide.filter((h) => h.id !== 'attestation') : wide;
+  // The more specific reading wins: SMS consent over a generic attestation, "GPA of 3.0 or higher?" over my GPA.
+  const narrower: Record<string, string> = { sms_consent: 'attestation', gpa_at_least: 'gpa' };
+  const pool = wide.filter((h) => !wide.some((o) => narrower[o.id] === h.id));
   const full = pool.filter((h) => h.full);
   const pick = pool.length === 1 ? pool[0] : full.length === 1 ? full[0] : null;
   if (pick) return { field: pick.id, confidence: pick.full ? 0.95 : 0.9, source: 'synonym', evidence: `label matches “${pick.pattern}”` };

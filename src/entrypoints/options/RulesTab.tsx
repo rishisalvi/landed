@@ -100,6 +100,13 @@ export function RulesTab({ profile, onSave }: Props) {
           </span>
         </label>
         <label className="toggle">
+          <input type="checkbox" checked={rules.auto_next} onChange={(e) => setRules({ ...rules, auto_next: e.target.checked })} />
+          <span>
+            <b>Go to the next step by itself</b>
+            <small className="block">On: once a step is complete, Landed clicks Next. It still stops first when something on the step needs you or is worth checking. Off: it stops on every step so you can review, and you click Next yourself; filling carries on at the next step.</small>
+          </span>
+        </label>
+        <label className="toggle">
           <input type="checkbox" checked={rules.auto_start} onChange={(e) => setRules({ ...rules, auto_start: e.target.checked })} />
           <span>
             <b>Start filling by itself when I open an application</b>

@@ -10,3 +10,7 @@ node_modules/
 .wxt/
 test-results/
 playwright-report/
+
+# Landed backups hold everything, the API key too: never commit one
+landed-backup*.json
+*backup*.json
