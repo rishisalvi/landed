@@ -30,6 +30,7 @@ const serve = {
   [`${BASE}/multi/job-newtab`]: 'fixtures/multi-step/job-newtab.html',
   [`${BASE}/uploads`]: 'fixtures/uploads/index.html',
   [`${BASE}/uploads-async`]: 'fixtures/uploads/async.html',
+  [`${BASE}/upload-notice`]: 'fixtures/uploads/notice.html',
   [`${BASE}/hidden-upload`]: 'fixtures/uploads/hidden.html',
   [`${BASE}/btn-upload`]: 'fixtures/uploads/button.html',
   [`${BASE}/menu-upload`]: 'fixtures/uploads/button-menu.html',
@@ -318,6 +319,14 @@ test('an uploader that clears its box and later says "uploaded" (no file name) c
   const rows = (await panel.evaluate(async (id) => (await chrome.storage.session.get(`run:${id}`))[`run:${id}`], tabId)) as { rows: { field?: string; status: string; reason: string }[] };
   expect(await job.evaluate(() => (window as unknown as { __uploads: Record<string, string> }).__uploads)).toEqual({ resume: 'jordan-rivera.pdf' });
   expect(rows.rows.find((r) => r.field === 'resume_file')).toMatchObject({ status: 'filled' });
+});
+
+test('a pop-up that only says my resume was uploaded is answered Yes; one that asks to submit is not', async () => {
+  await openAndRun('/upload-notice');
+  // Playwright cancels any box that really opens, so the second one answers false.
+  await expect.poll(() => job.evaluate(() => (window as unknown as { __answers: unknown[] }).__answers), { timeout: 20_000 }).toEqual([true, false, 'yes']);
+  expect(await job.evaluate(() => (window as unknown as { __submitCount: number }).__submitCount)).toBe(0);
+  noSubmits();
 });
 
 test('a resume box hidden away from its Upload button (careers-site uploaders) still gets the resume', async () => {

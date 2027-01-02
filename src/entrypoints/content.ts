@@ -2,7 +2,7 @@ import { adapterFor } from '@/adapters';
 import { isGmail, readGmailList } from '@/adapters/gmail';
 import { fillOne, type FillOutcome } from '@/engine/fill';
 import { ToContent, type ContentHello, type NavReply, type PageInfo } from '@/engine/messages';
-import { clickNext, clickStart, expandSections, findNav, findStart, saveEntries, stepInfo } from '@/engine/navigation';
+import { clickNext, clickStart, confirmUpload, expandSections, findNav, findStart, saveEntries, stepInfo } from '@/engine/navigation';
 import { clearMarks, mark, pulse } from '@/engine/outline';
 import { setCardStatus, showCard, type CardAction, type CardStatus } from '@/engine/card';
 import { looksLikeApplication } from '@/engine/autostart';
@@ -57,6 +57,13 @@ export default defineContentScript({
       const inside = (x: Element | null) => !!x && (x === el || el.contains(x));
       return (inside(active) && active !== document.body) || [el, ...el.querySelectorAll('input, textarea, select, [contenteditable]')].some((x) => touched.has(x));
     };
+    // After an upload: answer a "your resume has been uploaded" pop-up, if one shows within 20 seconds.
+    let uploadWatch: ReturnType<typeof setInterval> | undefined;
+    const watchUpload = () => {
+      clearInterval(uploadWatch);
+      let tries = 0;
+      uploadWatch = setInterval(() => (stopped || confirmUpload(document, visible) || ++tries >= 40) && clearInterval(uploadWatch), 500);
+    };
     const adapter = () => adapterFor(new URL(location.href), document);
 
     const info = (): PageInfo => {
@@ -67,14 +74,15 @@ export default defineContentScript({
     // A company page that only embeds the application (a Greenhouse or Lever board in an iframe) steps aside,
     // so the run and the panel talk to the board's frame, as they did before every site had this script.
     const BOARD = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|icims\.com|smartrecruiters\.com|workable\.com|jobvite\.com|bamboohr\.com|recruitee\.com|teamtailor\.com)$/;
-    const boardUrl = () => {
-      for (const f of document.querySelectorAll('iframe')) {
-        try { const u = new URL(f.src, location.href); if (BOARD.test(u.hostname)) return u.href; } catch { /* not an address */ }
-      }
-      return '';
-    };
+    const isBoard = (f: HTMLIFrameElement) => URL.canParse(f.src) && BOARD.test(new URL(f.src).hostname);
+    const boardUrl = () => [...document.querySelectorAll('iframe')].find(isBoard)?.src ?? '';
     // The page's own boxes (a newsletter, a search) don't make it the application: only a real form does.
-    const hostsBoard = () => window === window.top && !!boardUrl() && !looksLikeApplication(scan(document).fields, adapter().id);
+    const hostsBoard = () => {
+      if (window !== window.top || !boardUrl() || looksLikeApplication(scan(document).fields, adapter().id)) return false;
+      // Databricks: the board's frame is lazy, so its form isn't there until I scroll to it. Load it now.
+      for (const f of document.querySelectorAll<HTMLIFrameElement>('iframe[loading=lazy]')) if (isBoard(f)) f.loading = 'eager';
+      return true;
+    };
 
     const title = () => (document.querySelector('h1, h2, [role=heading]')?.textContent ?? document.title).trim().slice(0, 300);
     // What identifies a step: where we are, its heading, its step number and the questions on it.
@@ -129,6 +137,7 @@ export default defineContentScript({
             const caret = me instanceof HTMLInputElement || me instanceof HTMLTextAreaElement ? { start: me.selectionStart, end: me.selectionEnd } : null;
             const custom = strategies[item.type];
             out.push((custom && (await custom(el, item))) || (await fillOne(el, item)));
+            if (item.type === 'file' && out.at(-1)!.status === 'filled') watchUpload();
             if (me?.isConnected && document.activeElement !== me) {
               me.focus({ preventScroll: true });
               if (caret?.start != null) try { (me as HTMLInputElement).setSelectionRange(caret.start, caret.end ?? caret.start); } catch { /* not a text type */ }

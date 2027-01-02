@@ -2,6 +2,7 @@ import type { Decision, FieldDescriptor, FieldMatch, PauseReason } from '@/engin
 import type { Policy, Profile, ResumeData, Rule } from '@/profile/schema';
 import { FIELD_BY_ID, NEVER_ANSWER, sensitivityOf } from './fields';
 import { normalize } from './normalize';
+import { GLYPH } from '@/profile/resume/lines';
 import { aliasesOf, hasYesNo, isDecline, matchOption, pickHeard, pickTypeahead } from './options';
 import { renderAnswer, type SavedAnswer } from './saved';
 
@@ -124,7 +125,7 @@ export function valueOf(m: FieldMatch, f: Field, ctx: ResolveCtx): Value {
     case 'exp_start': return job?.start ?? null;
     case 'exp_end': return job && !job.current ? job.end : null;
     case 'exp_current': return job ? job.current : null;
-    case 'exp_description': return job?.bullets.length ? bulletsFit(job.bullets, f.maxLength) : null;
+    case 'exp_description': return job?.bullets.length ? bulletsFit(job.bullets, f.maxLength, f.type === 'text' ? ' ' : '\n') : null;
     case 'current_company': return current?.company ?? null; // a past job is not a current one
     case 'current_title': return current?.title ?? null;
     case 'earliest_start': return p.availability.earliest_start;
@@ -451,6 +452,15 @@ function acknowledgment(field: Field): string | null {
   return only && ACK.test(only.o) && !NOT_ACK.test(only.o) ? field.options![only.i]! : null; // the page's own wording
 }
 
+const stateCase = (s: string) => (s.length === 2 ? s.toUpperCase() : s.replace(/\b\w/g, (c) => c.toUpperCase()));
+// "Cupertino, CA", "Cupertino, California", "Cupertino, California, United States"; none without a city and state.
+function places({ profile }: ResolveCtx): string[] {
+  const { city, state, country } = profile.contact.address;
+  if (!city || !state) return [];
+  const both = [state, ...aliasesOf(normalize(state)).map(stateCase).filter((s) => s.length === 2 || s.length > 3)].map((s) => `${city}, ${s}`);
+  const long = both.reduce((a, b) => (b.length > a.length ? b : a));
+  return [...new Set([...both, ...(country ? [`${long}, ${country}`] : [])])];
+}
 const fill = (value: string | string[], m: FieldMatch, review = false, alternatives?: string[]): Decision => ({ kind: 'fill', value, review, evidence: m.evidence, ...(alternatives?.length ? { alternatives } : {}) });
 
 const LISTS = new Set(['select', 'combobox', 'typeahead', 'radio']);
@@ -475,13 +485,13 @@ const ONLY_REQUIRED = new Set(['exp_location', 'highest_completed']); // highest
 // The whole education section, at my request (2026-12-31): school, degree, major and dates even when optional.
 const ALWAYS = new Set(['school', 'degree', 'major', 'edu_start', 'edu_end', 'exp_description', 'exp_current', 'full_name', 'todays_date', 'full_time_ok', 'thesis_required', 'work_in_office', 'resume_file']); // filled even when optional (most sites never mark the resume required)
 
-// A job's bullets as a list, cut at a whole bullet to fit the box.
-function bulletsFit(bullets: string[], max?: number): string {
-  const lines = bullets.map((b) => `• ${b.trim()}`);
-  if (!max) return lines.join('\n');
+// A job's bullets as a list, cut at a whole bullet to fit the box. A one-line box drops line breaks: a space there.
+function bulletsFit(bullets: string[], max: number | undefined, sep: string): string {
+  const lines = bullets.map((b) => `• ${b.replace(GLYPH, '').trim()}`);
+  if (!max) return lines.join(sep);
   const out: string[] = [];
-  for (const l of lines) if ([...out, l].join('\n').length <= max) out.push(l); else break;
-  return out.join('\n') || lines[0]!.slice(0, max);
+  for (const l of lines) if ([...out, l].join(sep).length <= max) out.push(l); else break;
+  return out.join(sep) || lines[0]!.slice(0, max);
 }
 
 function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
@@ -562,15 +572,16 @@ function decide(f: Field, m: FieldMatch | null, ctx: ResolveCtx): Decision {
     language_level: (x) => [x, 'Fluent'],
     // My answer, then my order (LinkedIn first), then the careers-site wordings sites use.
     how_did_you_hear: (x) => [x, ...ctx.profile.common_answers.how_did_you_hear_order, 'LinkedIn', 'LinkedIn Jobs'],
-    // Place search boxes (Ashby, Workday) often find nothing for "Cupertino, CA": then the city alone.
     // State lists that search as you type find "California" but not "CA" (or the other way round): both are tried.
-    state: (x) => [x, ...aliasesOf(normalize(x)).map((a) => a.replace(/\b\w/g, (c) => c.toUpperCase()))],
-    location: (x) => [x, ctx.profile.contact.address.city, ctx.profile.contact.address.state, ctx.profile.contact.address.country],
+    state: (x) => [x, ...aliasesOf(normalize(x)).map((a) => stateCase(a))],
+    // Place lists word my city many ways (pickPlace); the city always goes with its state, so another state's is never picked.
+    location: (x) => [x, ...places(ctx), ...ORDERED.state!(ctx.profile.contact.address.state), ctx.profile.contact.address.country],
+    city: (x) => (x === ctx.profile.contact.address.city ? [...places(ctx), x].filter((p, _, all) => p !== x || all.length === 1) : [x]),
   };
   if (ORDERED[m.field] && typeof v === 'string' && LISTS.has(f.type)) {
     const tries = [...new Set(ORDERED[m.field]!(v).filter((x) => x.trim()))];
     // How did you hear: the company's website, then the company by name, then LinkedIn (pickHeard).
-    const found = !f.options?.length ? undefined : m.field === 'how_did_you_hear' ? pickHeard(f.options, ctx.company ?? '', tries) : m.field === 'location' ? (tries.map((t) => pickTypeahead(t, f.options!)).find(Boolean) ?? undefined) : tries.find((t) => matchOption(t, f.options!));
+    const found = !f.options?.length ? undefined : m.field === 'how_did_you_hear' ? pickHeard(f.options, ctx.company ?? '', tries) : m.field === 'location' || m.field === 'city' ? (tries.map((t) => pickTypeahead(t, f.options!)).find(Boolean) ?? undefined) : tries.find((t) => matchOption(t, f.options!));
     v = found || tries[0]!;
     if (!f.options?.length) alternatives = tries.slice(1); // a list seen only while filling (Workday): tried there
   }

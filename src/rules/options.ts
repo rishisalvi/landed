@@ -133,6 +133,12 @@ export function matchOption(value: string | boolean | number, options: string[],
     const generic = same.filter((o) => degree(o)!.field === '');
     if (generic.length) return one(generic); // "Bachelor's Degree" fits any bachelor's; "Bachelor of Arts" never fits a B.S.
     if (!d.field && same.length) return one(same);
+    // "Bachelor's (BA/BS)", "Bachelor's degree (in progress)", "BS/BA", "Undergraduate": the level, no one field of it.
+    const level = real.filter((o) => {
+      const n = normalize(o.replace(/\./g, ''));
+      return !degree(o) && !/ (of|in) (?!progress)/.test(n) && (n.match(/^(bachelor|master|doctor|associate)/)?.[1] === d.level || (d.level === 'bachelor' && /^(ba bs|bs ba)\b|^undergraduate( degree| student)?$/.test(n)));
+    });
+    if (level.length) return one(level);
   }
 
   const c = canonical(value);
@@ -144,10 +150,35 @@ export function matchOption(value: string | boolean | number, options: string[],
   return null;
 }
 
+// "City, State" (or a state alone) against the ways lists write a place: "Cupertino, CA 95014, USA", "US-CA-Cupertino",
+// "CupertinoCA, USA" (two glued lines), "Cupertino, Santa Clara County, California". Any word left over is another
+// place, so no match. undefined: my value isn't a US place.
+function pickPlace(value: string, options: string[]): string | null | undefined {
+  const [first = '', second] = value.split(',').map(normalize);
+  const state = Object.entries(US_STATES).find((s) => s.includes(second ?? first));
+  if (!state) return undefined;
+  const city = second === undefined ? '' : first;
+  const rank = (text: string): number | null => {
+    let words = ` ${normalize(text)} `;
+    const take = (w: string) => words !== (words = words.replace(` ${w} `, ' '));
+    if (city && !take(city)) return null;
+    const inState = [take(state[1]), take(state[0])].some(Boolean);
+    for (const c of ['united states of america', 'united states', 'usa', 'us', 'u s a', 'u s']) take(c);
+    if (!/^([a-z ]+ county)?( ?\d{5}( \d{4})?)?$/.test(words.trim())) return null;
+    return inState ? (words.trim() ? 1 : 0) : city ? 2 : null;
+  };
+  const ranked = options.map((o) => ({ o, r: rank(o) ?? rank(o.replace(/([a-z])([A-Z])/g, '$1 $2')) }));
+  const at = (r: number) => ranked.filter((x) => x.r === r).map((x) => x.o);
+  const noState = at(2); // "Cupertino" alone: only if it is the one such option
+  return at(0)[0] ?? at(1)[0] ?? (noState.length === 1 ? noState[0]! : null);
+}
+
 // Typeahead results ("Seattle, Washington, United States"): pick only a single confident match.
 export function pickTypeahead(value: string, options: string[]): string | null {
   const direct = matchOption(value, options);
   if (direct) return direct;
+  const place = pickPlace(value, options);
+  if (place !== undefined) return place;
   // "UC Davis" against "University of California, Davis": compare without the comma.
   const joined = options.filter((o) => canonical(o.replace(/,/g, ' ')) === canonical(value));
   if (joined.length === 1) return joined[0]!;

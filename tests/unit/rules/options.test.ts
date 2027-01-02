@@ -37,7 +37,7 @@ describe('pickTypeahead', () => {
   it.each<[string, string[], string | null]>([
     ['Lakeside University', ['Lakeside College', 'Lakeside University'], 'Lakeside University'],
     ['Seattle, WA', ['Seattle, Washington, United States', 'Seattle Heights, Washington', 'Portland, Oregon'], 'Seattle, Washington, United States'],
-    ['Seattle, WA', ['Seattle, Washington', 'Seattle, Washington, United States'], null], // two confident readings
+    ['Seattle, WA', ['Seattle, Washington', 'Seattle, Washington, United States'], 'Seattle, Washington'], // the same place twice
     ['Springfield, IL', ['Springfield, Missouri', 'Springfield, Massachusetts'], null],
     ['Lakeside University', ['Lakeside Univ. Online'], null],
     // An address lookup: the same street in another town is never picked.
@@ -45,6 +45,23 @@ describe('pickTypeahead', () => {
     ['1 Main St, Springfield', ['1 Main St, Riverton, CA', '1 Main St, Springfield, IL, USA'], '1 Main St, Springfield, IL, USA'],
   ])('%j in %j → %j', (value, options, expected) => {
     expect(pickTypeahead(value, options)).toBe(expected);
+  });
+});
+
+describe('my city in every wording a location list uses', () => {
+  it.each([
+    'Cupertino', 'Cupertino, CA', 'Cupertino, California', 'Cupertino, CA, USA', 'Cupertino, CA, US', 'Cupertino, CA 95014, USA', 'Cupertino, California, United States',
+    'Cupertino, California, United States of America', 'Cupertino, Santa Clara County, California, United States', 'Cupertino CA', 'Cupertino (CA)', 'Cupertino - California',
+    'CupertinoCA, USA', 'CupertinoCalifornia, United States', 'US-CA-Cupertino', 'USA - CA - Cupertino', 'United States, California, Cupertino', 'California - Cupertino', 'Cupertino, United States',
+  ])('%s', (option) => {
+    for (const mine of ['Cupertino, California', 'Cupertino, CA', 'Cupertino, California, United States'])
+      expect(pickTypeahead(mine, ['Cupertino, Texas, United States', 'San Jose, California, United States', option])).toBe(option);
+  });
+  it('never another place', () => {
+    for (const o of ['Cupertino, Texas, United States', 'Cupertino, CA, Canada', 'South Cupertino, CA', 'Cupertino Hills, California', 'California, United States'])
+      expect(pickTypeahead('Cupertino, California', [o])).toBeNull();
+    expect(pickTypeahead('California', ['California, Maryland, United States'])).toBeNull();
+    expect(pickTypeahead('California', ['California, Maryland, United States', 'California, United States'])).toBe('California, United States');
   });
 });
 
@@ -69,6 +86,11 @@ describe('real-site wording (Greenhouse, Ashby, Workday)', () => {
     expect(matchOption('B.S.', ["Associate's Degree", "Bachelor's Degree", "Master's Degree"])).toBe("Bachelor's Degree");
     expect(matchOption('Bachelor of Science', ['Bachelors', 'Masters', 'PhD'])).toBe('Bachelors');
     expect(matchOption('B.S.', ['Bachelor of Arts', 'Master of Science'])).toBeNull();
+  });
+  it('a degree level with anything after it, but never another field or level', () => {
+    for (const o of ["Bachelor's (BA/BS)", "Bachelor's degree (in progress)", 'BS/BA', 'Undergraduate', "Bachelor's"]) expect(matchOption('B.S.', [o, "Master's (MS)", 'PhD'])).toBe(o);
+    expect(matchOption('B.S.', ["Bachelor's of Arts (BA)", "Master's (MS)"])).toBeNull();
+    expect(matchOption('B.S.', ['Undergraduate Certificate', 'Graduate'])).toBeNull();
   });
   it('majors and schools written differently', () => {
     expect(matchOption('Electrical Engineering & Computer Sciences', ['Electrical Engineering and Computer Science', 'Computer Science'])).toBe('Electrical Engineering and Computer Science');

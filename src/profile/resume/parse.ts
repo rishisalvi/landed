@@ -1,4 +1,4 @@
-import { emptyResume, type Education, type Experience, type Project, type ResumeData } from '../schema';
+import { emptyResume, newestFirst, type Education, type Experience, type Project, type ResumeData } from '../schema';
 import type { Line } from './lines';
 
 // Local heuristic parser. When unsure it sets needs_review and leaves the field empty; it never invents.
@@ -201,7 +201,7 @@ export function parseResume(lines: Line[]): ParseResult {
   }
 
   const get = (s: Section) => bySection.get(s) ?? [];
-  resume.experience = blocks(get('experience')).map(experience);
+  resume.experience = blocks(get('experience')).map(experience).sort(newestFirst);
   resume.education = blocks(get('education')).map(education);
   resume.projects = blocks(get('projects')).map(project);
   resume.awards = get('awards').map((l) => l.text);

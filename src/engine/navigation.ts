@@ -2,6 +2,7 @@ import { deepAll, digitBoxes, labelOf } from './scan';
 import type { Adapter, NavKind } from '@/adapters/types';
 import { normalize } from '@/rules/normalize';
 import { isSubmitLike } from './fill';
+import { isUploadNotice } from './notice';
 
 // The one place that clicks navigation controls (hard rule 1). Failing to advance is a small
 // annoyance; submitting by accident can't be undone, so anything uncertain stops.
@@ -239,4 +240,23 @@ export async function expandSections(doc: Document, isVisible: (el: Element) => 
     else added++;
   }
   return added;
+}
+
+// The Yes/OK of a pop-up that only says my file was uploaded. Never a submit, a link, or a pop-up with questions in it.
+const POPUP = 'dialog, [role=dialog], [role=alertdialog], [role=alert], [role=status], [aria-modal=true], [class*=modal i], [class*=popup i], [class*=toast i], [class*=snackbar i], [class*=notification i]';
+// The pop-up's own words: without its buttons, and with a space between elements ("attached" + "OK" isn't "attachedOK").
+function said(box: Element): string {
+  const copy = box.cloneNode(true) as Element;
+  copy.querySelectorAll(`${BUTTONS}, style, script, svg`).forEach((b) => b.remove());
+  return copy.innerHTML.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+export function confirmUpload(doc: Document, isVisible: (el: Element) => boolean): boolean {
+  for (const box of deepAll(doc)) {
+    if (!box.matches(POPUP) || !isVisible(box) || !isUploadNotice(said(box)) || box.querySelector('input, select, textarea')) continue;
+    const yes = [...box.querySelectorAll<HTMLElement>(BUTTONS)].filter((b) => isVisible(b) && /^(yes|ok|okay|got it)$/.test(words(b)) && !b.closest('a[href]') && !(b instanceof HTMLButtonElement && b.type === 'submit' && b.form));
+    if (yes.length !== 1) continue;
+    yes[0]!.click();
+    return true;
+  }
+  return false;
 }

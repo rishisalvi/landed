@@ -53,6 +53,27 @@ for (const file of ['b-two-column.pdf', 'c-docx.docx']) {
   });
 }
 
+test('adds, keeps and removes a references file', async () => {
+  await page.getByRole('tab', { name: 'Resumes' }).click();
+  const chooser = page.waitForEvent('filechooser', { timeout: 5000 });
+  await page.getByText('Add references file (PDF)').click();
+  await (await chooser).setFiles('fixtures/resumes/b-two-column.pdf');
+  await expect(page.getByText('Saved: b-two-column.pdf')).toBeVisible();
+  await page.reload();
+  await page.getByRole('tab', { name: 'Resumes' }).click();
+  await expect(page.getByText('Saved: b-two-column.pdf')).toBeVisible();
+  // A scanned file well past Chrome's default 10 MB limit.
+  await page.getByLabel('Replace references file').setInputFiles({ name: 'scan.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(15.5e6) });
+  await expect(page.getByText('Saved: scan.pdf')).toBeVisible();
+  // A save that fails says so, and keeps the file already saved.
+  await page.evaluate(() => void (chrome.storage.local.set = () => Promise.reject(new Error('disk full'))));
+  await page.getByLabel('Replace references file').setInputFiles('fixtures/resumes/b-two-column.pdf');
+  await expect(page.getByRole('alert')).toContainText('Could not save b-two-column.pdf: disk full');
+  await expect(page.getByText('Saved: scan.pdf')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('No references file saved.')).toBeVisible();
+});
+
 test('imports profile.example.yaml through the diff, then exports it', async () => {
   await page.getByRole('tab', { name: 'Import / export' }).click();
   await page.locator('label', { hasText: 'Import profile.yaml' }).locator('input[type=file]').setInputFiles('profile.example.yaml');

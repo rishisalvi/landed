@@ -105,18 +105,29 @@ export function ResumesTab({ profile, onSave }: Props) {
 // Uploaded wherever a form asks for it (a transcript, a list of references). One file, used for every application.
 function OneFile({ id, title, what }: { id: string; title: string; what: string }) {
   const [name, setName] = useState<string | null>(null);
+  const [error, setError] = useState('');
   useEffect(() => void loadResumeFile(id).then((f) => setName(f?.name ?? null)), [id]);
+  async function onFile(f: File) {
+    setError('');
+    try {
+      await saveResumeFile(id, f);
+      setName(f.name);
+    } catch (e) {
+      setError(`Could not save ${f.name}: ${(e as Error).message}`);
+    }
+  }
   return (
     <Section title={title} note={`Optional. Uploaded only where an application asks for a ${what}.`}>
       <div className="row wide">
         <span>{name ? <>Saved: <strong>{name}</strong></> : `No ${what} saved.`}</span>
-        <FilePick label={name ? `Replace ${what}` : `Add ${what} (PDF)`} onFile={(f) => void saveResumeFile(id, f).then(() => setName(f.name))} />
+        <FilePick label={name ? `Replace ${what}` : `Add ${what} (PDF)`} onFile={(f) => void onFile(f)} />
         {name && (
           <button type="button" onClick={() => void deleteResumeFile(id).then(() => setName(null))}>
             Remove
           </button>
         )}
       </div>
+      {error && <p role="alert" className="error">{error}</p>}
     </Section>
   );
 }

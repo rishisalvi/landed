@@ -10,7 +10,8 @@ export default defineConfig({
     name: 'Landed',
     description: 'Fills job applications from your local profile and stops before submit.',
     // downloads: the automatic backup file in Downloads/Landed (src/profile/autobackup.ts); .ui hides its bubble.
-    permissions: ['storage', 'sidePanel', 'scripting', 'downloads', 'downloads.ui'],
+    // unlimitedStorage: scanned references and transcripts can pass storage.local's 10 MB limit.
+    permissions: ['storage', 'unlimitedStorage', 'sidePanel', 'scripting', 'downloads', 'downloads.ui'],
     // Every site, granted at install, so no site asks first (SPEC §7). The page script stays idle until I
     // click Fill; nothing leaves the browser either way. `tabs` stays optional: it isn't needed any more.
     host_permissions: ['https://*/*', 'http://*/*'],

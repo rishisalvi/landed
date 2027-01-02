@@ -52,6 +52,7 @@ Optional: to use Claude drafting, add a key in **Options → Claude** and click 
 | Permission | Why |
 | :- | :- |
 | `storage` | Your profile, resumes, saved answers and tracker, in this browser only |
+| `unlimitedStorage` | Lets saved files pass Chrome's 10 MB limit, such as a scanned references PDF |
 | `sidePanel` | The side panel |
 | `scripting` | Adding the form filler to tabs that were open before Landed was installed or reloaded |
 | All `http` and `https` sites | Applications live on many sites (ATS boards, company careers pages, embedded iframes), so the filler runs everywhere without asking each time. It does nothing on a page until it looks like an application or you start a run. Gmail is read only for verification codes |

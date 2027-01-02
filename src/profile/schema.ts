@@ -64,12 +64,16 @@ export const Experience = z.strictObject({
   ...review,
 });
 
+// Resume order: latest end date first (an ongoing job is the latest of all), then latest start date.
+const endOf = (j: { end: string | null; current: boolean }) => (j.current || j.end === null ? '9999' : j.end);
+export const newestFirst = (a: z.infer<typeof Experience>, b: z.infer<typeof Experience>) => endOf(b).localeCompare(endOf(a)) || b.start.localeCompare(a.start);
+
 export const Project = z.strictObject({ name: str, context: str, start: ym, end: ym, bullets: strs, ...review });
 export const Publication = z.strictObject({ citation: z.string(), url: str });
 
 export const ResumeData = obj({
   education: z.array(Education).default([]),
-  experience: z.array(Experience).default([]),
+  experience: z.array(Experience).default([]).transform((jobs) => [...jobs].sort(newestFirst)), // every load, save and import
   publications: z.array(Publication).default([]),
   projects: z.array(Project).default([]),
   awards: strs,

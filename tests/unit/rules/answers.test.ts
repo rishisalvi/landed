@@ -217,6 +217,14 @@ describe('past jobs and degrees', () => {
     const f = inExp('Role Description', { type: 'textarea', required: 'no' });
     expect(resolve(f, match(f), withHistory(policy))).toMatchObject({ kind: 'fill', value: '• Built a thing\n• Shipped another' });
   });
+  it('bullets in a one-line box are spaced, and a bullet typed with its own mark is not doubled', () => {
+    const c = withHistory('always');
+    (c.resume as { experience: { bullets: string[] }[] }).experience[0]!.bullets = ['• Built a thing', '- Shipped another'];
+    const at = (type: FieldDescriptor['type']) => { const f = inExp('Job duties', { type }); return resolve(f, match(f), c); };
+    expect(at('textarea')).toMatchObject({ kind: 'fill', value: '• Built a thing\n• Shipped another' });
+    expect(at('richtext')).toMatchObject({ kind: 'fill', value: '• Built a thing\n• Shipped another' });
+    expect(at('text')).toMatchObject({ kind: 'fill', value: '• Built a thing • Shipped another' });
+  });
   it('a role description longer than the box allows is cut at a whole bullet', () => {
     const c = withHistory('always');
     (c.resume as { experience: { bullets: string[] }[] }).experience[0]!.bullets = ['a'.repeat(30), 'b'.repeat(30)];
@@ -636,13 +644,17 @@ describe('required acknowledgments (rule 5, second exception)', () => {
 });
 
 describe('Location search boxes', () => {
-  it('"Cupertino, CA", then the city alone when the list loads as I type', () => {
+  it('the city with its state both ways, then the state, then the country, when the list loads as I type', () => {
     const c = ctx();
-    Object.assign(c.profile.contact.address, { city: 'Seattle', state: 'WA' });
+    Object.assign(c.profile.contact.address, { city: 'Seattle', state: 'WA', country: 'United States' });
     const f = field('Location', { type: 'typeahead', required: 'yes' });
     const d = resolve(f, match(f), c);
     expect(d.kind).toBe('fill');
-    expect(d).toMatchObject({ value: 'Seattle, WA', alternatives: ['Seattle', 'WA'] });
+    expect(d).toMatchObject({ value: 'Seattle, WA', alternatives: ['Seattle, Washington', 'Seattle, Washington, United States', 'WA', 'Washington', 'United States'] });
+    const city = field('City', { type: 'typeahead', required: 'yes' });
+    expect(resolve(city, match(city), c)).toMatchObject({ value: 'Seattle, WA', alternatives: ['Seattle, Washington', 'Seattle, Washington, United States'] });
+    const text = field('City', { type: 'text', required: 'yes' });
+    expect(resolve(text, match(text), c)).toMatchObject({ value: 'Seattle' });
   });
 });
 

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Upload notices (fixture)</title></head><body>
+<h1>Apply</h1>
+<form action="/submitted" method="post">
+<label for="first">First name *</label><input id="first" required>
+<label for="email">Email *</label><input id="email" type="email" required>
+<label for="resume">Resume *</label><input id="resume" type="file" required>
+<button type="submit">Submit application</button>
+</form>
+<script>
+// SIMULATED: reports the upload in the browser's own box, then in a pop-up on the page.
+window.__submitCount = 0; window.__answers = [];
+document.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); window.__submitCount++; });
+document.getElementById('resume').addEventListener('change', () => {
+  window.__answers.push(confirm('Your resume has been uploaded properly.'));
+  window.__answers.push(confirm('Resume uploaded. Submit your application now?'));
+  setTimeout(() => {
+    document.body.insertAdjacentHTML('afterbegin', '<div role="dialog">Resume has been uploaded successfully! <button type="button" id="yes">Yes</button><button type="button">No</button></div>');
+    document.getElementById('yes').onclick = (e) => (window.__answers.push('yes'), e.target.parentElement.remove());
+  }, 700);
+});
+</script></body></html>

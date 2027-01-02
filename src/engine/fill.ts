@@ -229,8 +229,9 @@ function partHolds(ctl: Element | undefined, n: string | undefined, monthIndex?:
 export function searches(v: string): string[] {
   const head = v.split(',')[0]!.trim();
   const noCode = head.replace(/\(?\+\s?\d{1,4}\)?/g, '').trim();
+  // Last, the whole answer: some lists only narrow down to my town with its state.
   const longest = noCode.split(/\s+/).filter((w) => !/^(uc|of|the|and|&|university|college)$/i.test(w)).sort((a, b) => b.length - a.length)[0] ?? '';
-  return [...new Set([/\+\d/.test(v) ? v.trim() : head, noCode, longest].filter((q) => q.length >= 2))];
+  return [...new Set([/\+\d/.test(v) ? v.trim() : head, noCode, longest, v.trim()].filter((q) => q.length >= 2))];
 }
 
 // Returns an early outcome, the exact text the page should now show (pickers), or null.
@@ -392,7 +393,9 @@ async function apply(el: Element, item: FillItem, opts: FillOpts = {}): Promise<
           const first = await waitFor(doc, () => optionsOf(input)[0], i ? 1500 : 3000);
           if (first?.parentElement) await settle(first.parentElement, 150, 1500);
         }
-        const hit = matchIn();
+        // A "Loading…" row isn't the result yet.
+        const loading = !enter && optionsOf(input).some((o) => /^(loading|searching)\b/i.test((o.textContent ?? '').trim()));
+        const hit = loading ? await waitFor(doc, matchIn, 3000) : matchIn();
         if (hit) {
           const texts = optionsOf(input).map((o) => (o.textContent ?? '').trim());
           safeClick(hit.el, true);
@@ -519,7 +522,9 @@ function holds(el: Element, item: FillItem, shown: string | null): boolean {
     const { year, month, day } = dateParts(el);
     return !!m && partHolds(year, m[1]) && partHolds(month, m[2], Number(m[2]) - 1) && partHolds(day, m[3]);
   }
-  if (shown !== null) return normalize(one(got)) === normalize(shown);
+  // Spaces aside: an option's two lines read as "CupertinoCA, USA" and land in the box as "Cupertino, CA, USA".
+  const flat = (s: string) => normalize(s).replace(/ /g, '');
+  if (shown !== null) return flat(one(got)) === flat(shown);
   if (Array.isArray(item.value)) return [...item.value].map(normalize).sort().join('|') === [got].flat().map(normalize).sort().join('|');
   return normalize(one(got)) === normalize(item.value);
 }

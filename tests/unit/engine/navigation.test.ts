@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { classify, clickNext, clickStart, expandSections, findNav, findStart, saveEntries, stepInfo } from '@/engine/navigation';
+import { classify, clickNext, clickStart, confirmUpload, expandSections, findNav, findStart, saveEntries, stepInfo } from '@/engine/navigation';
 
 const vis = () => true;
 beforeEach(() => (document.body.innerHTML = ''));
@@ -330,5 +330,26 @@ describe('saving an entry form I filled', () => {
     expect(saveEntries(document, vis)).toEqual(['save education entry']);
     expect(clicks).toEqual(['edu']); // the untyped button in a form would submit it: left alone
     expect(saveEntries(document, vis)).toEqual([]); // once per page
+  });
+});
+
+describe('upload pop-ups', () => {
+  const popup = (text: string, buttons = '<button type="button">Yes</button><button type="button">No</button>') => {
+    document.body.innerHTML = `<div role="dialog"><p>${text}</p>${buttons}</div>`;
+    const clicked: string[] = [];
+    document.querySelectorAll('button, a').forEach((b) => b.addEventListener('click', (e) => (e.preventDefault(), clicked.push(b.textContent!))));
+    return [confirmUpload(document, vis), clicked] as const;
+  };
+  it('says Yes or OK to one that only reports the upload', () => {
+    expect(popup('Resume has been uploaded successfully')).toEqual([true, ['Yes']]);
+    expect(popup('resume.pdf: your file was attached', '<button type="button">OK</button>')).toEqual([true, ['OK']]);
+  });
+  it.each([
+    ['Resume uploaded. Submit your application now?'], ['Your resume could not be uploaded'], ["Your file wasn't uploaded"], ['File already uploaded. Replace it?'],
+    ['Resume uploaded. Autofill the form from it?'], ['Resume uploaded. Do you agree to the terms?'], ['Leave this page?'],
+  ])('leaves “%s” to me', (text) => expect(popup(text)).toEqual([false, []]));
+  it('never a submit button in a form, or a link', () => {
+    expect(popup('Resume uploaded', '<form><button>OK</button></form>')).toEqual([false, []]);
+    expect(popup('Resume uploaded', '<a href="/x"><button type="button">OK</button></a>')).toEqual([false, []]);
   });
 });

@@ -3,7 +3,7 @@ import { Profile, emptyProfile } from './schema';
 
 // Trusted contexts only (storage.local is locked by the worker). Files live under their own keys so
 // profile saves don't rewrite megabytes.
-// shortcut: base64 files share storage.local's 10 MB quota; move to IndexedDB if several large resumes hit it.
+// Files are base64 in storage.local; the unlimitedStorage permission lifts its 10 MB quota.
 
 export const StoredFile = z.strictObject({ name: z.string(), mime: z.string(), dataB64: z.string() });
 export type StoredFile = z.infer<typeof StoredFile>;

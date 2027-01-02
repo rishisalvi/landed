@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.11.0
+
+### Added
+- A pop-up that only says your resume or file was uploaded is answered Yes/OK for you, whether it is on the page or the browser's own box. One that reports a problem or asks anything more (replace, autofill, submit, agree) is left to you.
+
+### Fixed
+- Company pages whose embedded Greenhouse form loads only when you scroll to it (Databricks): Landed loads it right away, instead of saying it can't read the page.
+- "What is your degree level?", "What degree are you pursuing?" and "What is your major?" are recognized, and "Bachelor's (BA/BS)", "BS/BA" or "Undergraduate" count as a bachelor's.
+- Job descriptions: always one bullet per line item, spaced in one-line boxes, never a doubled bullet mark; "Job duties", "Responsibilities and accomplishments", "Describe your role" and similar boxes are recognized.
+- Location and city lists: your city is recognized in many more wordings ("Cupertino, CA 95014, USA", "US-CA-Cupertino", "California - Cupertino", with the county, or on two lines), the same place listed twice no longer stops it, more searches are typed, and slow lists that show "Loading…" are waited for. A town of the same name in another state is never picked.
+- Jobs are always in resume order, whatever order the file or YAML had them: ongoing roles first, then latest end date, then latest start date. Saved resumes are reordered when loaded.
+- Large references files and transcripts (tested to 15.5 MB) can be saved; before, adding one over Chrome's 10 MB storage limit did nothing. Uses the new `unlimitedStorage` permission. If a save does fail, the page now says so.
+
 ## 1.10.1
 
 ### Fixed

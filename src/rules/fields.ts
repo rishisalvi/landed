@@ -58,9 +58,9 @@ export const FIELDS: FieldDef[] = [
 
   // Education (newest entry unless the form gives a repeat index)
   f('school', 'School', [/^(school|university|college|institution)( name)?$/, /^(school|college) or (university|college)( name)?$/, /^name of (school|university|college|institution)$/, /^most recent (school|university|college)$/], { scope: 'education' }),
-  f('degree', 'Degree', [/^degree( type| earned| name)?$/, /^type of degree$/], { scope: 'education' }),
+  f('degree', 'Degree', [/^degree( type| earned| name)?$/, /^type of degree$/, /^(what is your |what s your |whats your )?(current )?(degree( level| type| program)?|level of degree)$/, /^(what|which) (level of )?degree( level| type)? are you (currently )?(pursuing|working towards?|studying for|enrolled in|seeking|earning)$/], { scope: 'education' }),
   f('highest_completed', 'Highest degree completed', [/\bhighest (level of )?(education|degree|qualification)\b/]),
-  f('major', 'Major', [/^(major|majors|field of study|area of study|discipline|concentration)$/, /^major field of study$/], { scope: 'education' }),
+  f('major', 'Major', [/^(major|majors|field of study|area of study|discipline|concentration)$/, /^major field of study$/, /^(what is|what s|whats|what was|what are) your (current |primary |intended |undergraduate |college )?(majors?|(major )?(field|area) of study|discipline|concentration)( (or )?((field|area) of study|concentration|discipline))?$/], { scope: 'education' }),
   f('edu_start', 'Education start', [/^start (date|year|month)$/, /^from$/, /^(date|year) started$/], { scope: 'education' }),
   f('edu_end', 'Education end', [/^end (date|year|month)$/, /^to$/, /^(date|year) (ended|completed)$/], { scope: 'education' }),
   f('gpa', 'GPA', [/\bgpa\b(?! scale)/, /\bgrade point average\b/, /^cumulative gpa/], { scope: 'any' }),
@@ -76,7 +76,7 @@ export const FIELDS: FieldDef[] = [
   f('exp_start', 'Job start', span('start|started|from|begin|beginning', 'started|from|joined|hired|of hire|began'), { scope: 'experience' }),
   f('exp_end', 'Job end', span('end|ended|to|until|finish|finished', 'ended|left|to|of leaving|finished'), { scope: 'experience' }),
   f('exp_current', 'I currently work here', [/^i currently work here$/, /^current(ly)? (job|role|position|employer)$/, /\bcurrently (work|working|employed)\b/, /\bstill (work|working|employed)\b/, /^(present|to present|current|till now)$/, /\b(this|it) is my current (job|role|position)\b/], { scope: 'experience' }),
-  f('exp_description', 'Job description', [/^(role |job )?(description|responsibilities|summary)( of responsibilities)?$/], { scope: 'experience' }),
+  f('exp_description', 'Job description', [/^((role|job|position|work|brief) )?(description|responsibilities|duties|summary)( of ((your|job|work) )?(responsibilities|duties|role|work|position|experience))?$/, /^(key |main |primary |job )?(responsibilities|duties|accomplishments|achievements)( (and|or) (key )?(responsibilities|duties|accomplishments|achievements))?$/, /^(please )?describe your (role|responsibilities|duties|work|job duties|position)( (and|or) (responsibilities|duties|accomplishments|achievements))?$/], { scope: 'experience' }),
   f('current_company', 'Current employer', [/^(current|present|most recent) (company|employer|organization)( name)?$/]),
   f('current_title', 'Current title', [/^(current|present|most recent) (job )?(title|role|position)$/]),
 

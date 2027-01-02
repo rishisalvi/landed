@@ -3,6 +3,7 @@ import { feedAccount, findCode, hintsFor, parseAtom, type Mail } from './otp';
 import { looksLikeApplication } from './autostart';
 import type { z } from 'zod';
 import type { CustomField } from '@/profile/schema';
+import { ASKS_MORE, UPLOADED } from '@/engine/notice';
 import { DOC_FILES, loadProfile, saveProfile, StoredFile } from '@/profile/store';
 import { pickResume } from '@/profile/pick';
 import { FIELD_BY_ID, sensitivityOf } from '@/rules/fields';
@@ -199,6 +200,7 @@ async function fillStep(tabId: number, step: number): Promise<boolean> {
       // An upload button with no file box: hand my file to the picker it opens (one use, a few seconds).
       const viaButton = items.find((it) => it.type === 'file' && it.file && fresh.find((f) => f.id === it.id && f.frameId === frameId)?.viaButton);
       if (viaButton?.file) await catchPicker(tabId, frameId, viaButton.file);
+      if (items.some((it) => it.file)) await okUploadNotice(tabId, frameId);
       const outcomes = await fillFrame(tabId, frameId, items);
       await patchRun(tabId, (s) => {
         for (const o of outcomes) {
@@ -372,6 +374,23 @@ async function catchPicker(tabId: number, frameId: number, file: { name: string;
       if (showPicker) proto.showPicker = function (this: HTMLInputElement) { if (this.type === 'file' && !used) return give(this); return showPicker.call(this); };
       if (openPicker) w.showOpenFilePicker = async () => { used = true; restore(); return [{ kind: 'file', name, getFile: async () => make() }]; };
       setTimeout(restore, 8000);
+    },
+  }).catch(() => {});
+}
+
+// Some sites report an upload in the browser's own box ("site says: Resume uploaded"), which only the page's script
+// can answer: for a minute after an upload, that one is answered OK. Every other message still shows.
+async function okUploadNotice(tabId: number, frameId: number) {
+  await browser.scripting.executeScript({
+    target: { tabId, frameIds: [frameId] },
+    world: 'MAIN',
+    args: [UPLOADED.source, UPLOADED.flags, ASKS_MORE.source, ASKS_MORE.flags],
+    func: (yes: string, yf: string, no: string, nf: string) => {
+      const notice = (m: unknown) => String(m).length <= 300 && new RegExp(yes, yf).test(String(m)) && !new RegExp(no, nf).test(String(m));
+      const { confirm, alert } = window;
+      const c = (window.confirm = (m) => notice(m) || confirm.call(window, m));
+      const a = (window.alert = (m) => { if (!notice(m)) alert.call(window, m); });
+      setTimeout(() => { if (window.confirm === c) window.confirm = confirm; if (window.alert === a) window.alert = alert; }, 60_000);
     },
   }).catch(() => {});
 }

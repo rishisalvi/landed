@@ -407,6 +407,22 @@ describe('dropdowns are picked from, not typed into', () => {
     expect(typed.filter(Boolean)).toEqual([]); // never typed
   });
 
+  it('a location search: waits past "Loading…", and takes an option whose city and state are glued together', async () => {
+    document.body.innerHTML = `<label for="c">Location</label><input id="c" role="combobox" aria-autocomplete="list" aria-controls="menu"><div id="menu"></div>`;
+    const input = document.getElementById('c') as HTMLInputElement;
+    const menu = document.getElementById('menu')!;
+    input.addEventListener('input', () => {
+      if (!input.value) return void (menu.innerHTML = '');
+      menu.innerHTML = '<div role="option">Loading…</div>';
+      setTimeout(() => {
+        menu.innerHTML = '<div role="option"><span>Cupertino</span><span>CA, USA</span></div>';
+        menu.firstElementChild!.addEventListener('click', () => ((input.value = 'Cupertino, CA, USA'), (menu.innerHTML = '')));
+      }, 600);
+    });
+    expect(await fillOne(input, { id: 'c', type: 'typeahead', value: 'Cupertino, California' })).toMatchObject({ status: 'filled' });
+    expect(input.value).toBe('Cupertino, CA, USA');
+  });
+
   it('"How did you hear" opened on the page: the company website over LinkedIn, else the company by name, else LinkedIn', async () => {
     for (const [options, want] of [
       [['Job board', 'LinkedIn', 'Company Website', 'Other'], 'Company Website'],

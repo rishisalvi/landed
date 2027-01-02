@@ -6,3 +6,4 @@ declare module 'node:fs' {
   export function mkdirSync(path: string, opts?: { recursive?: boolean }): void;
 }
 declare const process: { env: Record<string, string | undefined> };
+declare const Buffer: { alloc(size: number): Uint8Array & { toString(encoding?: string): string } };
